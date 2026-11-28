@@ -622,6 +622,9 @@ struct Opened {
     session: Value,
     commands: Vec<String>,
     stalled: bool,
+    /// The turn was stopped and the agent answered the cancel: it is idle and
+    /// still holds the conversation, so the next turn can use it as it is.
+    stop_answered: bool,
 }
 
 struct Reused {
@@ -926,7 +929,15 @@ impl Provider for Acp {
             ))),
             other => other,
         };
-        let reusable = matches!(outcome, Ok(TurnEnd::Completed)) && !opened.stalled;
+        // A stopped turn the agent answered leaves it idle with the whole
+        // conversation loaded. Killing it made the next message start the agent
+        // and load the conversation again, which on a long session took over a
+        // minute with nothing on screen.
+        let reusable = match &outcome {
+            Ok(TurnEnd::Completed) => !opened.stalled,
+            Ok(TurnEnd::Interrupted) => opened.stop_answered,
+            _ => false,
+        };
         if reusable && !opened.sid.is_empty() && can_resume(&conn.init) {
             park_live(Live {
                 id: 0,
@@ -1775,7 +1786,9 @@ async fn drive(
                         let _ = events.send(ProviderEvent::Context { used, limit });
                     }
                 }
-                let end = match answer.get("stopReason").and_then(Value::as_str).unwrap_or("end_turn") {
+                let reason = answer.get("stopReason").and_then(Value::as_str).unwrap_or("end_turn");
+                opened.stop_answered = reason == "cancelled" || interrupting;
+                let end = match reason {
                     "cancelled" => Ok(TurnEnd::Interrupted),
                     "refusal" => Err(ProviderError::new(ErrorClass::BadRequest, format!("{} refused to continue", agent.name))),
                     "max_tokens" => {
@@ -3006,6 +3019,7 @@ mod tests {
         let (tx, _rx) = mpsc::unbounded_channel();
         let mut s = spec(None);
         s.model = None;
+        let mut opened = Opened::default();
         let end = drive(
             &peer,
             &mut incoming,
@@ -3016,11 +3030,15 @@ mod tests {
             &tx,
             &cancel,
             None,
-            &mut Opened::default(),
+            &mut opened,
         )
         .await
         .unwrap();
         assert_eq!(end, TurnEnd::Interrupted);
+        assert!(
+            opened.stop_answered,
+            "an answered stop keeps the agent for the next turn"
+        );
         server.await.unwrap();
     }
 
@@ -3044,6 +3062,7 @@ mod tests {
             PermissionDecision::Allow,
             std::sync::Mutex::new(vec![]),
         ));
+        let mut opened = Opened::default();
         let end = drive(
             &peer,
             &mut incoming,
@@ -3054,11 +3073,15 @@ mod tests {
             &tx,
             &cancel,
             None,
-            &mut Opened::default(),
+            &mut opened,
         )
         .await
         .unwrap();
         assert_eq!(end, TurnEnd::Interrupted);
+        assert!(
+            !opened.stop_answered,
+            "a stop before the prompt leaves the agent mid-request"
+        );
         server.await.unwrap();
     }
 
@@ -3800,5 +3823,93 @@ mod tests {
             "{}",
             failed.message
         );
+    }
+
+    #[tokio::test]
+    #[ignore = "needs Antigravity installed and signed in"]
+    async fn antigravity_live_keeps_the_agent_after_a_stop() {
+        let provider = Acp::new(agent("antigravity").unwrap(), "", Billing::Subscription);
+        let gate = Arc::new(Gate(
+            PermissionDecision::Deny("no tools in this check".into()),
+            std::sync::Mutex::new(vec![]),
+        ));
+        let mut first = spec(None);
+        first.model = None;
+        first.tools = None;
+        first.cwd = std::env::temp_dir();
+        first.prompt = "Write a 2000-word essay about rivers. No tools.".into();
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let cancel = CancellationToken::new();
+        let stop = cancel.clone();
+        let watch = tokio::spawn(async move {
+            let mut sid = None;
+            let mut text = 0;
+            while let Some(e) = rx.recv().await {
+                match e {
+                    ProviderEvent::Session { resume } => {
+                        sid = resume["session_id"].as_str().map(str::to_string);
+                    }
+                    ProviderEvent::TextDelta(_) => {
+                        text += 1;
+                        if text == 3 {
+                            stop.cancel();
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            sid
+        });
+        let end = provider
+            .run_turn(first, gate.clone(), tx, cancel)
+            .await
+            .unwrap();
+        assert_eq!(end, TurnEnd::Interrupted);
+        let sid = watch.await.unwrap().expect("a session id");
+        let program = provider.program().unwrap();
+        assert!(
+            LIVE.lock()
+                .unwrap()
+                .iter()
+                .any(|l| l.program == program && l.sid == sid),
+            "the stopped agent is kept for the next turn"
+        );
+        let mut next = spec(Some(json!({"session_id": sid})));
+        next.model = None;
+        next.tools = None;
+        next.cwd = std::env::temp_dir();
+        next.prompt = "Reply with the single word: ok".into();
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let t = std::time::Instant::now();
+        let end = provider
+            .run_turn(next, gate, tx, CancellationToken::new())
+            .await
+            .unwrap();
+        let mut reply = String::new();
+        while let Ok(e) = rx.try_recv() {
+            if let ProviderEvent::TextDelta(piece) = e {
+                reply.push_str(&piece);
+            }
+        }
+        println!("next turn {end:?} in {:?}: {reply:?}", t.elapsed());
+        assert_eq!(end, TurnEnd::Completed);
+        // What the next message cost before: a new agent loading the conversation.
+        drop_parked();
+        let mut cold = spec(Some(json!({"session_id": sid})));
+        cold.model = None;
+        cold.tools = None;
+        cold.prompt = "Reply with the single word: ok".into();
+        let (tx, _rx) = mpsc::unbounded_channel();
+        let gate = Arc::new(Gate(
+            PermissionDecision::Deny("no tools in this check".into()),
+            std::sync::Mutex::new(vec![]),
+        ));
+        let t = std::time::Instant::now();
+        let end = provider
+            .run_turn(cold, gate, tx, CancellationToken::new())
+            .await
+            .unwrap();
+        println!("same turn on a new agent {end:?} in {:?}", t.elapsed());
+        drop_parked();
     }
 }
