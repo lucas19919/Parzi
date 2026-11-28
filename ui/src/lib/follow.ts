@@ -6,6 +6,8 @@ export interface Follower {
 
 const NEAR = 24;
 const GLIDE_MS = 360;
+/** The share of the way left that following covers each frame. */
+const CHASE = 0.3;
 
 export function follower(onChange?: (holding: boolean) => void): Follower {
   let el: HTMLElement | null = null;
@@ -26,11 +28,43 @@ export function follower(onChange?: (holding: boolean) => void): Follower {
     lastTop = el.scrollTop;
   };
 
+  /** Following a reply: each new line eases the view down over a few
+   *  frames rather than jumping it a line at a time. A view moved up
+   *  meanwhile (the scrollbar dragged) lets go. */
+  let chase = 0;
+  const chaseStep = () => {
+    chase = 0;
+    if (!el || !hold || glide) return;
+    const left = el.scrollHeight - el.clientHeight - el.scrollTop;
+    // Up, and not because the page got shorter (that leaves it at the bottom).
+    if (el.scrollTop < lastTop - 2 && left > 2) {
+      set(false);
+      return;
+    }
+    if (left < 1) {
+      lastTop = el.scrollTop;
+      return;
+    }
+    if (left > el.clientHeight) {
+      pin();
+      return;
+    }
+    el.scrollTop += Math.max(1, Math.ceil(left * CHASE));
+    lastTop = el.scrollTop;
+    chase = requestAnimationFrame(chaseStep);
+  };
+  const follow = () => {
+    if (reduced) pin();
+    else if (!chase) chase = requestAnimationFrame(chaseStep);
+  };
+
   function toBottom(smooth = false) {
     set(true);
     if (!el) return;
     cancelAnimationFrame(glide);
     glide = 0;
+    cancelAnimationFrame(chase);
+    chase = 0;
     if (!smooth || reduced || gap() < 2) {
       pin();
       return;
@@ -70,10 +104,12 @@ export function follower(onChange?: (holding: boolean) => void): Follower {
         cancelAnimationFrame(glide);
         glide = 0;
       }
+      cancelAnimationFrame(chase);
+      chase = 0;
       if (gap() > 0 || el?.scrollTop) set(false);
     };
     const grew = () => {
-      if (hold && !glide) pin();
+      if (hold && !glide) follow();
     };
     const ro = new ResizeObserver(grew);
     ro.observe(node);
@@ -94,6 +130,7 @@ export function follower(onChange?: (holding: boolean) => void): Follower {
         node.removeEventListener("wheel", takeOver);
         node.removeEventListener("keydown", takeOver);
         cancelAnimationFrame(glide);
+        cancelAnimationFrame(chase);
         if (el === node) el = null;
       },
     };

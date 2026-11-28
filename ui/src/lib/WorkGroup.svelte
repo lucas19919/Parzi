@@ -1,3 +1,6 @@
+<!-- Props are compared by reference: a finished turn hands the same blocks every frame, so it is left alone while a reply streams. -->
+<svelte:options immutable />
+
 <script lang="ts">
   import { duration } from "./format";
   import Icon from "./Icon.svelte";
@@ -12,6 +15,9 @@
   export let items: ToolItem[] = [];
   /** The newest thing in a running turn: open while it works. */
   export let live = false;
+  /** Nothing has come in since this group's last step finished: its line
+   *  shines until something does, in place of a separate waiting row. */
+  export let waiting = false;
 
   const ICON: Record<ToolKind, IconName> = {
     read: "file",
@@ -50,7 +56,7 @@
   {#if one}
     <button class="head" disabled={!one.output} aria-expanded={one.output ? shown.has(one.id) : undefined} on:click={() => toggle(one.id)}>
       <span class="ico"><Icon name={ICON[tool]} size={14} /></span>
-      <span class="verb" class:shine={one.running}>{one.running ? one.active : one.done}</span>
+      <span class="verb" class:shine={one.running || waiting}>{one.running ? one.active : one.done}</span>
       {#if one.target}<span class="chip" class:code={one.code} use:tooltip={one.full !== one.target ? one.full : ""}>{one.target}</span>{/if}
       {#if !one.running && one.ok === false}<span class="bad">Failed</span>{:else if one.ms && one.ms >= 1000}<span class="ms">{duration(one.ms)}</span>{/if}
     </button>
@@ -60,7 +66,7 @@
   {:else}
     <button class="head" aria-expanded={open} on:click={() => (chosen = !open)}>
       <span class="chev" class:open><Icon name="chevDown" size={12} /></span>
-      <span class="verb" class:shine={running}>{line}</span>
+      <span class="verb" class:shine={running || waiting}>{line}</span>
       {#if failed}<span class="bad">{failed} failed</span>{/if}
     </button>
     <!-- Folds by its rows' height in CSS: nothing to finish if the turn moves on mid-fold. -->

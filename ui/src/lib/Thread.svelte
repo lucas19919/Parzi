@@ -9,9 +9,7 @@
   import Widget from "./widgets/Widget.svelte";
   import ArtifactCard from "./widgets/ArtifactCard.svelte";
   import Viz from "./viz/Viz.svelte";
-  import WorkGroup from "./WorkGroup.svelte";
   import WorkRun from "./WorkRun.svelte";
-  import Thinking from "./Thinking.svelte";
   import Icon from "./Icon.svelte";
   import { api, type AgentRequest, type ChatEvent, type Proposal, type ProviderStatus, type Question } from "./api";
   import type { Approval } from "./live";
@@ -407,26 +405,15 @@
               </div>
             {/if}
           </div>
-        {:else if b.kind === "thinking"}
-          <div class="work"><Thinking text={b.text} live={isLive(turn, i, liveTurn)} /></div>
-        {:else if b.kind === "group"}
-          {@const tests = b.tool === "run" ? lastTestRun(b.items) : null}
-          <div class="work">
-            <WorkGroup tool={b.tool} items={b.items} live={isLive(turn, i, liveTurn)} />
-            {#if tests}<TestCard run={tests.run} command={tests.command} />{/if}
-            <ToolPictures {session} paths={picturesIn(b.items.map((t) => t.output ?? ""))} />
-          </div>
         {:else if b.kind === "run"}
           <!-- A test result and pictures the work made stay in view when the run folds. -->
           {@const items = b.blocks.flatMap((p) => (p.kind === "group" ? p.items : []))}
           {@const tests = lastTestRun(items.filter((t) => t.kind === "run"))}
           <div class="work">
-            <WorkRun blocks={b.blocks} live={isLive(turn, i, liveTurn)} />
+            <WorkRun blocks={b.blocks} live={isLive(turn, i, liveTurn)} waiting={waiting && isLive(turn, i, liveTurn)} />
             {#if tests}<TestCard run={tests.run} command={tests.command} />{/if}
             <ToolPictures {session} paths={picturesIn(items.map((t) => t.output ?? ""))} />
           </div>
-        {:else if b.kind === "echo"}
-          <div class="work echo">{b.text}</div>
         {:else if b.kind === "stop"}
           <div class="work stopped">{workedLine(turn) || "Stopped"}</div>
         {:else if b.kind === "error"}
@@ -466,7 +453,7 @@
           {/if}
         {/if}
       {/each}
-      {#if turn === liveTurn && waiting}
+      {#if turn === liveTurn && waiting && turn.blocks[turn.blocks.length - 1]?.kind !== "run"}
         <div class="work waiting"><span class="shine">Thinking</span></div>
       {/if}
     </div>
@@ -559,6 +546,12 @@
     flex-direction: column;
     gap: calc(var(--space) * 3);
     min-width: 0;
+    /* Turns out of view are not laid out or painted, so a long thread
+       costs a streaming reply nothing. The clip margin leaves room for a
+       wide table that reaches past the column. */
+    content-visibility: auto;
+    contain-intrinsic-size: auto 400px;
+    overflow-clip-margin: 240px;
   }
   .turn + .turn {
     margin-top: calc(var(--space) * 4);
@@ -571,12 +564,6 @@
     flex-direction: column;
     gap: calc(var(--space) * 2);
     min-width: 0;
-  }
-  .echo {
-    font-family: var(--mono);
-    font-size: var(--fs-sm);
-    color: var(--muted);
-    overflow-wrap: anywhere;
   }
   .stopped,
   .waiting {

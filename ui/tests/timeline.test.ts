@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { ChatEvent } from "../src/lib/api.ts";
-import { buildTurns, workedLine } from "../src/lib/timeline.ts";
+import { buildTurns, runFolds, workedLine } from "../src/lib/timeline.ts";
 import { describeTool, groupLine, runLine } from "../src/lib/toolWords.ts";
 import { addCall, addReasoning, addResult, addText, emptyLive, reconcile, reveal, settle } from "../src/lib/liveEvents.ts";
 
@@ -101,12 +101,26 @@ test("a fresh read keeps what came after it and drops what it saved", () => {
 
 test("a single group stays a group; back-and-forth work is one line", () => {
   const one = buildTurns([{ kind: "user", text: "go" }, call("1", "Read", { path: "a" }), call("2", "Read", { path: "b" }), say("done")]);
-  assert.deepEqual(one[0].blocks.map((b) => b.kind), ["group", "text"]);
+  assert.deepEqual(one[0].blocks.map((b) => b.kind), ["run", "text"]);
+  const lone = one[0].blocks[0];
+  assert.ok(lone.kind === "run" && !runFolds(lone.blocks));
+  assert.deepEqual(lone.blocks.map((b) => b.kind), ["group"]);
   const ev: ChatEvent[] = [{ kind: "user", text: "go" }];
   for (let i = 0; i < 6; i++) ev.push(call(`r${i}`, "Read", { path: `f${i % 3}` }), call(`b${i}`, "Bash", { command: "ls" }));
   const [t] = buildTurns(ev);
   assert.equal(t.blocks.length, 1);
   const run = t.blocks[0];
-  assert.ok(run.kind === "run");
+  assert.ok(run.kind === "run" && runFolds(run.blocks));
   assert.equal(runLine(run.blocks.flatMap((b) => (b.kind === "group" ? [b] : []))), "Read 3 files, ran 6 commands");
+});
+
+test("a stretch keeps its key from its first part as it grows into a run", () => {
+  const ev: ChatEvent[] = [{ kind: "user", text: "go" }, { kind: "reasoning", text: "look" }, call("1", "Read", { path: "a" })];
+  const before = buildTurns(ev)[0].blocks;
+  const after = buildTurns([...ev, done("1", "Read"), call("2", "Bash", { command: "ls" })])[0].blocks;
+  assert.deepEqual(before.map((b) => b.key), ["e1"]);
+  assert.deepEqual(after.map((b) => b.key), ["e1"]);
+  const run = after[0];
+  assert.ok(run.kind === "run" && runFolds(run.blocks));
+  assert.deepEqual(run.blocks.map((b) => b.key), ["e1", "e2", "e4"]);
 });

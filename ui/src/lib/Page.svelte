@@ -48,6 +48,9 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
+    /* Behind a page the picture is blurred already: cards that scroll stay
+       plain glass rather than re-blurring on every frame. */
+    --blur: none;
   }
   .column {
     display: flex;

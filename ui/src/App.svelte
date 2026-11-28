@@ -2441,6 +2441,10 @@
     container-type: inline-size;
     padding-bottom: calc(var(--dock) + calc(var(--space) * 8));
     user-select: text;
+    /* The picture behind a session is blurred already, so cards in the
+       thread stay plain glass: frosting them again re-blurs every one on
+       every scrolled frame, which halved the frame rate while following. */
+    --blur: none;
   }
 
   .composer {

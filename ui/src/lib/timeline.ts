@@ -18,8 +18,8 @@ export type Block =
   | { key: string; kind: "text"; text: string; at?: number }
   | { key: string; kind: "thinking"; text: string }
   | { key: string; kind: "group"; tool: ToolKind; items: ToolItem[] }
-  /** A stretch of work between two pieces of text with more than one group
-   *  in it: one line ("Read 7 files, ran 9 commands") over its groups. */
+  /** A stretch of work between two pieces of text. With more than one group
+   *  in it, one line ("Read 7 files, ran 9 commands") over its groups. */
   | { key: string; kind: "run"; blocks: RunPart[] }
   /** An agent's echo of a tool call, said as text. */
   | { key: string; kind: "echo"; text: string }
@@ -33,8 +33,11 @@ export type RunPart = Extract<Block, { kind: "group" | "thinking" | "echo" }>;
 
 const inRun = (b: Block): b is RunPart => b.kind === "group" || b.kind === "thinking" || b.kind === "echo";
 
-/** Folds each stretch of work with two or more groups into one run, so a
- *  long back-and-forth of reads and commands is one line once it is over. */
+/** Gathers each stretch of work (thinking, steps, echoes) between two pieces
+ *  of text into one run, keyed by its first part. The key holds from the
+ *  stretch's first thought to its last step, so a running stretch is never
+ *  drawn again from scratch as it grows; with two or more groups the run is
+ *  one line ("Read 7 files, ran 9 commands") over them. */
 export function foldRuns(blocks: Block[]): Block[] {
   const out: Block[] = [];
   for (let i = 0; i < blocks.length; ) {
@@ -44,11 +47,14 @@ export function foldRuns(blocks: Block[]): Block[] {
     }
     const parts: RunPart[] = [];
     while (i < blocks.length && inRun(blocks[i])) parts.push(blocks[i++] as RunPart);
-    if (parts.filter((p) => p.kind === "group").length > 1) out.push({ key: `run-${parts[0].key}`, kind: "run", blocks: parts });
-    else out.push(...parts);
+    out.push({ key: parts[0].key, kind: "run", blocks: parts });
   }
   return out;
 }
+
+/** A run with more than one group folds under one line; one with a single
+ *  group or only thinking shows its parts as they are. */
+export const runFolds = (parts: RunPart[]): boolean => parts.filter((p) => p.kind === "group").length > 1;
 
 export interface Turn {
   key: string;
