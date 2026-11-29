@@ -6,6 +6,7 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+- A finished turn folds all its work into one line above the reply, "Worked 14m · 63 steps"; click it to see every step again. While the agent works, the line it's on says what it's doing in words: a thought shows its own newest sentence instead of "Thought", and a step shows the purpose the agent gave it ("Run the UI tests"). Parzi's shell tool now asks agents for that purpose.
 - Streaming is smoother. Following a reply eases the view down instead of jumping a line at a time, and the thread scrolls at full frame rate again (the cards in it were re-blurring the background on every frame, which halved it). A stretch of work grows in place, with no redraw or jump when a second kind of step joins it, and no extra "Thinking" row comes and goes between steps; the last line shines instead. Long threads cost a streaming reply much less: turns out of view are skipped and finished turns are left alone.
 - Stopping an agent keeps it ready. Sending a queued message now (or any message after Stop) no longer starts the agent again and reloads the whole conversation: on a long Antigravity session the next message used to sit for over a minute with nothing on screen, and now starts in seconds.
 - A long stretch of work between two things the agent says folds into one line, such as "Read 7 files, ran 9 commands, searched once". It stays open while the agent works and folds shut once the agent writes again; click it to see every step.

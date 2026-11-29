@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { ChatEvent } from "../src/lib/api.ts";
-import { buildTurns, runFolds, workedLine } from "../src/lib/timeline.ts";
+import { buildTurns, foldTurn, headline, runFolds, workedLine } from "../src/lib/timeline.ts";
 import { describeTool, groupLine, runLine } from "../src/lib/toolWords.ts";
 import { addCall, addReasoning, addResult, addText, emptyLive, reconcile, reveal, settle } from "../src/lib/liveEvents.ts";
 
@@ -123,4 +123,39 @@ test("a stretch keeps its key from its first part as it grows into a run", () =>
   const run = after[0];
   assert.ok(run.kind === "run" && runFolds(run.blocks));
   assert.deepEqual(run.blocks.map((b) => b.key), ["e1", "e2", "e4"]);
+});
+
+test("a finished turn folds its work above the reply; cards and errors stay out", () => {
+  const ev: ChatEvent[] = [
+    { kind: "user", text: "go" },
+    say("Looking."),
+    call("1", "Read", { path: "a" }),
+    done("1", "Read"),
+    { kind: "artifact", id: "x", title: "Report", artifact_kind: "doc", version: 1, payload: {} } as ChatEvent,
+    call("2", "Bash", { command: "ls" }),
+    done("2", "Bash"),
+    say("All done."),
+  ];
+  const [t] = buildTurns(ev);
+  const f = foldTurn(t);
+  assert.ok(f);
+  assert.deepEqual(f.work.map((b) => b.kind), ["text", "run", "run"]);
+  assert.deepEqual(f.rest.map((b) => b.kind), ["artifact", "text"]);
+  // No steps, nothing to fold.
+  assert.equal(foldTurn(buildTurns([{ kind: "user", text: "hi" }, say("Hello.")])[0]), null);
+  // A turn that stopped at work folds all of it, and the stop goes into the line.
+  const [s] = buildTurns([{ kind: "user", text: "go" }, say("On it."), call("3", "Bash", { command: "npm test" }), { kind: "system", text: "Stopped" }]);
+  const g = foldTurn(s);
+  assert.ok(g);
+  assert.deepEqual(g.work.map((b) => b.kind), ["text", "run"]);
+  assert.deepEqual(g.rest, []);
+  assert.equal(workedLine(s), "Stopped");
+});
+
+test("a thought reads as its newest sentence; a step as its purpose", () => {
+  assert.equal(headline("First idea.\n\nThe portrait crop was **too narrow** for wide sites. So widen it."), "The portrait crop was too narrow for wide sites.");
+  assert.equal(headline("Checking the logs for"), "Checking the logs for");
+  assert.equal(describeTool("shell.exec", { arguments: { cmd: "npm ci --offline", description: "Install app packages offline" } }).why, "Install app packages offline");
+  assert.equal(describeTool("Run edit_file?", { TargetFile: "D:/a/b.ts", Description: "Remove unused type" }).why, "Remove unused type");
+  assert.equal(describeTool("Read", { file_path: "a.ts" }).why, undefined);
 });

@@ -43,7 +43,11 @@
   /** The tree is drawn once it has been open, and kept for folding shut. */
   let drawn = false;
   $: if (open) drawn = true;
-  $: line = groupLine(tool, items, running);
+  /** While a step runs, the line says what for when the agent said so. */
+  $: why = [...items].reverse().find((i) => i.running)?.why ?? "";
+  $: line = why || groupLine(tool, items, running);
+  /** A command reads as its purpose when the agent gave one; the command stays in its chip. */
+  const label = (it: ToolItem) => (it.kind === "run" && it.why ? it.why : it.running ? it.active : it.done);
 
   function toggle(id: string) {
     shown = new Set(shown);
@@ -56,7 +60,7 @@
   {#if one}
     <button class="head" disabled={!one.output} aria-expanded={one.output ? shown.has(one.id) : undefined} on:click={() => toggle(one.id)}>
       <span class="ico"><Icon name={ICON[tool]} size={14} /></span>
-      <span class="verb" class:shine={one.running || waiting}>{one.running ? one.active : one.done}</span>
+      <span class="verb" class:shine={one.running || waiting} use:tooltip={one.kind !== "run" ? (one.why ?? "") : ""}>{label(one)}</span>
       {#if one.target}<span class="chip" class:code={one.code} use:tooltip={one.full !== one.target ? one.full : ""}>{one.target}</span>{/if}
       {#if !one.running && one.ok === false}<span class="bad">Failed</span>{:else if one.ms && one.ms >= 1000}<span class="ms">{duration(one.ms)}</span>{/if}
     </button>
@@ -78,7 +82,7 @@
           <div class="branch">
             <button class="item" disabled={!it.output} aria-expanded={it.output ? shown.has(it.id) : undefined} on:click={() => toggle(it.id)}>
               <span class="ico"><Icon name={ICON[it.kind]} size={14} /></span>
-              <span class="verb" class:shine={it.running}>{it.running ? it.active : it.done}</span>
+              <span class="verb" class:shine={it.running} use:tooltip={it.kind !== "run" ? (it.why ?? "") : ""}>{label(it)}</span>
               {#if it.target}<span class="chip" class:code={it.code} use:tooltip={it.full !== it.target ? it.full : ""}>{it.target}</span>{/if}
               {#if !it.running && it.ok === false}<span class="bad">Failed</span>{:else if it.ms && it.ms >= 1000}<span class="ms">{duration(it.ms)}</span>{/if}
             </button>

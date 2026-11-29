@@ -28,7 +28,9 @@
   $: groups = blocks.flatMap((b) => (b.kind === "group" ? [b] : []));
   $: running = groups.some((g) => g.items.some((i) => i.running));
   $: failed = groups.reduce((n, g) => n + g.items.filter((i) => !i.running && i.ok === false).length, 0);
-  $: line = runLine(groups);
+  /** While a step runs, the line says what for when the agent said so. */
+  $: why = groups.flatMap((g) => g.items).reverse().find((i) => i.running)?.why ?? "";
+  $: line = why || runLine(groups);
 </script>
 
 <div class="run">

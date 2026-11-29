@@ -826,6 +826,7 @@ fn shell_defs() -> Vec<ToolDef> {
                 "type": "object",
                 "properties": {
                     "cmd": {"type": "string"},
+                    "description": {"type": "string", "description": "A few words on what this is for, shown to the person: \"Run the UI tests\"."},
                     "workdir": {"type": "string"},
                     "timeout_ms": {"type": "number"},
                 },
@@ -839,6 +840,7 @@ fn shell_defs() -> Vec<ToolDef> {
                 "type": "object",
                 "properties": {
                     "cmd": {"type": "string"},
+                    "description": {"type": "string", "description": "A few words on what this is for, shown to the person: \"Run the UI tests\"."},
                     "workdir": {"type": "string"},
                 },
                 "required": ["cmd"],

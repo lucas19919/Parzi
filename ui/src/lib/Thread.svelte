@@ -9,7 +9,9 @@
   import Widget from "./widgets/Widget.svelte";
   import ArtifactCard from "./widgets/ArtifactCard.svelte";
   import Viz from "./viz/Viz.svelte";
-  import WorkRun from "./WorkRun.svelte";
+  import RunBlock from "./RunBlock.svelte";
+  import Said from "./Said.svelte";
+  import WorkedTurn from "./WorkedTurn.svelte";
   import Icon from "./Icon.svelte";
   import { api, type AgentRequest, type ChatEvent, type Proposal, type ProviderStatus, type Question } from "./api";
   import type { Approval } from "./live";
@@ -21,11 +23,8 @@
   import ReplyButtons from "./ReplyButtons.svelte";
   import DraftCard from "./DraftCard.svelte";
   import QuestionCard from "./QuestionCard.svelte";
-  import ToolPictures, { picturesIn } from "./ToolPictures.svelte";
-  import TestCard from "./TestCard.svelte";
-  import { testRunOf, type TestRun } from "./testRuns";
   import { board, nextStep, setupWaits } from "./providerStore";
-  import { buildTurns, lastTurnStart, replyOf, workedLine, type Block, type ToolItem, type Turn } from "./timeline";
+  import { buildTurns, foldTurn, lastTurnStart, replyOf, workedLine, type Block, type Turn } from "./timeline";
 
   function when(at: number | undefined): string {
     if (!at) return "";
@@ -141,6 +140,13 @@
     if (b.kind === "run") return atWork(b.blocks[b.blocks.length - 1]);
     return b.kind === "text" || b.kind === "thinking" || (b.kind === "group" && b.items.some((i) => i.running));
   }
+  /** The turn that just finished in view: its work folds shut where it stood. */
+  let endedKey = "";
+  let wasLive: Turn | null = null;
+  $: {
+    if (wasLive && !liveTurn) endedKey = wasLive.key;
+    wasLive = liveTurn;
+  }
   // Takes the live turn as an argument so the template re-runs it when the turn ends.
   const isLive = (t: Turn, i: number, now: Turn | null) => t === now && i === t.blocks.length - 1;
 
@@ -175,17 +181,6 @@
   $: liveSegs = liveTail?.kind === "text" ? splitSegments(liveTail.text, false) : [];
   $: tailIdx = liveSegs.map((s) => s.kind).lastIndexOf("md");
   $: liveBlockHtml = tailIdx >= 0 ? liveHtml(String(liveSegs[tailIdx].body), $richReady) : [];
-
-  /** The last finished test run among a group's steps. */
-  function lastTestRun(tools: ToolItem[]): { run: TestRun; command: string } | null {
-    for (let i = tools.length - 1; i >= 0; i--) {
-      const t = tools[i];
-      if (t.running || !t.output) continue;
-      const run = testRunOf(t.output);
-      if (run) return { run, command: t.cmd ?? "" };
-    }
-    return null;
-  }
 
   function attachedImages(text: string): string[] {
     const m = /\[attached: ([^\]]+)\]/.exec(text);
@@ -309,6 +304,7 @@
   {/if}
   {#each shownTurns as turn (turn.key)}
     {@const reply = turn === liveTurn ? null : replyOf(turn)}
+    {@const folded = turn === liveTurn ? null : foldTurn(turn)}
     <div class="turn">
       {#if turn.user}
         {@const u = turn.user}
@@ -356,7 +352,12 @@
           {/if}
         </div>
       {/if}
-      {#each turn.blocks as b, i (b.key)}
+      {#if folded}
+        <div class="work">
+          <WorkedTurn blocks={folded.work} line={workedLine(turn)} {session} closing={turn.key === endedKey} />
+        </div>
+      {/if}
+      {#each folded ? folded.rest : turn.blocks as b, i (b.key)}
         {#if b.kind === "text"}
           <div class="row">
             <div class="body">
@@ -376,17 +377,7 @@
                   {/if}
                 {/each}
               {:else}
-                {#each splitSegments(b.text) as seg}
-                  {#if seg.kind === "md"}
-                    <div class="msg">{@html mdHtml(seg.body, $richReady)}</div>
-                  {:else if seg.kind === "widget"}
-                    <Widget data={seg.body} />
-                  {:else if seg.kind === "artifact"}
-                    <ArtifactCard data={seg.body} inline />
-                  {:else if seg.kind === "viz"}
-                    <Viz spec={seg.body} />
-                  {/if}
-                {/each}
+                <Said text={b.text} />
               {/if}
             </div>
             {#if reply === b}
@@ -401,18 +392,13 @@
                 <button class="copy" use:tooltip={"Fork: go on in a copy of this thread"} on:click={() => dispatch("forked")}>
                   <Icon name="fork" />
                 </button>
-                {#if workedLine(turn)}<span class="when">{workedLine(turn)}</span>{/if}
+                {#if !folded && workedLine(turn)}<span class="when">{workedLine(turn)}</span>{/if}
               </div>
             {/if}
           </div>
         {:else if b.kind === "run"}
-          <!-- A test result and pictures the work made stay in view when the run folds. -->
-          {@const items = b.blocks.flatMap((p) => (p.kind === "group" ? p.items : []))}
-          {@const tests = lastTestRun(items.filter((t) => t.kind === "run"))}
           <div class="work">
-            <WorkRun blocks={b.blocks} live={isLive(turn, i, liveTurn)} waiting={waiting && isLive(turn, i, liveTurn)} />
-            {#if tests}<TestCard run={tests.run} command={tests.command} />{/if}
-            <ToolPictures {session} paths={picturesIn(items.map((t) => t.output ?? ""))} />
+            <RunBlock blocks={b.blocks} live={isLive(turn, i, liveTurn)} waiting={waiting && isLive(turn, i, liveTurn)} {session} />
           </div>
         {:else if b.kind === "stop"}
           <div class="work stopped">{workedLine(turn) || "Stopped"}</div>

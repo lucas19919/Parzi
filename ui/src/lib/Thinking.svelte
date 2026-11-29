@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icon from "./Icon.svelte";
   import { mdHtml, richReady } from "./md";
+  import { headline } from "./timeline";
 
   /** The agent's thinking: one quiet line, its words inside. */
   export let text = "";
@@ -10,12 +11,14 @@
   let open = false;
   let drawn = false;
   $: if (open) drawn = true;
+  /** What it is thinking about, in its own first sentence, rather than a bare "Thought". */
+  $: line = headline(text) || (live ? "Thinking" : "Thought");
 </script>
 
 <div class="thinking">
   <button class="head" aria-expanded={open} on:click={() => (open = !open)}>
     <span class="chev" class:open><Icon name="chevDown" size={12} /></span>
-    <span class="verb" class:shine={live}>{live ? "Thinking" : "Thought"}</span>
+    <span class="verb" class:shine={live}>{line}</span>
   </button>
   <div class="fold" class:open inert={!open}>
     <div class="fold-in">
@@ -42,10 +45,18 @@
     color: var(--muted);
     font: inherit;
     font-size: var(--fs-md);
+    max-width: 100%;
+    text-align: left;
     cursor: pointer;
   }
   .head:hover {
     color: var(--text);
+  }
+  .verb {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .chev {
     display: inline-flex;

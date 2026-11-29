@@ -205,6 +205,40 @@ function spent(secs: number, fine = false): string {
   return `${Math.floor(m / 60)}h ${m % 60}m`;
 }
 
+/** A finished turn's work under one line ("Worked 14m · 63 steps") above
+ *  its reply: every step, thought and in-between word before the reply.
+ *  What the person needs to see (cards, pictures, errors) stays out, and a
+ *  stop goes into the line ("Stopped after 44s"). The reply is the text
+ *  after the last step; a turn that ended at work folds all of it. Null for
+ *  a turn without steps. */
+export function foldTurn(t: Turn): { work: Block[]; rest: Block[] } | null {
+  if (!t.steps) return null;
+  let end = t.blocks.length;
+  for (let i = t.blocks.length - 1; i >= 0; i--) {
+    const k = t.blocks[i].kind;
+    if (k === "run" || k === "group") break;
+    if (k === "text") end = i;
+  }
+  const work: Block[] = [];
+  const rest: Block[] = [];
+  t.blocks.forEach((b, i) => {
+    if (b.kind === "stop") return;
+    if (i < end && (b.kind === "text" || b.kind === "run" || b.kind === "group" || b.kind === "thinking" || b.kind === "echo")) work.push(b);
+    else rest.push(b);
+  });
+  return work.length ? { work, rest } : null;
+}
+
+/** The newest thing a thought says, as one line: the first sentence of its
+ *  last paragraph ("The portrait crop was too narrow for wide websites."). */
+export function headline(text: string, max = 110): string {
+  const paras = text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+  const last = paras[paras.length - 1] ?? "";
+  const plain = last.replace(/[*_`#>]+/g, "").replace(/\s+/g, " ").trim();
+  const first = /^(.+?[.!?])(?:\s|$)/.exec(plain)?.[1] ?? plain;
+  return first.length > max ? `${first.slice(0, max - 1).trimEnd()}…` : first;
+}
+
 /** The last text block of a turn: the reply its footer copies. */
 export function replyOf(t: Turn): Extract<Block, { kind: "text" }> | null {
   for (let i = t.blocks.length - 1; i >= 0; i--) {

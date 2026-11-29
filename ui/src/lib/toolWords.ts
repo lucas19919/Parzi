@@ -18,6 +18,9 @@ export interface ToolWords {
   code: boolean;
   /** The command, for a shell step. */
   cmd: string;
+  /** Why, in the agent's own words, when it gave them ("Install app
+   *  packages offline"). Empty when it said nothing or only repeated the target. */
+  why?: string;
 }
 
 type Args = Record<string, unknown>;
@@ -108,6 +111,13 @@ function shell(cmd: string, background = false): ToolWords {
 
 /** How a step reads in the thread. One table for every agent. */
 export function describeTool(rawName: string, rawArgs: unknown): ToolWords {
+  const { args } = unwrap(rawName, rawArgs);
+  const w = describe(rawName, rawArgs);
+  const why = firstLine(str(args, "description", "Description", "toolSummary", "summary", "explanation"), 100);
+  return why && why !== w.target && why !== w.full ? { ...w, why } : w;
+}
+
+function describe(rawName: string, rawArgs: unknown): ToolWords {
   const { name, args } = unwrap(rawName, rawArgs);
   const n = name.toLowerCase();
   const path = str(args, ...PATH_KEYS);
