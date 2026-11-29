@@ -10,10 +10,10 @@
   import { duration } from "./format";
   import { commandIntent, isShellStepLabel, stepIntent } from "./intentLabel";
 
-  /** What the agent is doing in this session, oldest first: the steps of its
-   *  latest run, the commands it ran and the helper sessions it started.
-   *  One plain mark each: a spinner while it runs, a check or a cross when
-   *  done, the agent mark for a helper. */
+  /** What the agent is doing in this session. First the sessions it started,
+   *  always in view, each with what it is doing now; then, oldest first, the
+   *  steps of its latest run and the commands it ran. One plain mark each:
+   *  a spinner while it runs, a check or a cross when done. */
   export let session = "";
   export let helpers: SessionMeta[] = [];
   export let running: Set<string> = new Set();
@@ -42,7 +42,6 @@
 
   type Row =
     | { key: string; at: number; kind: "step"; step: LogStep }
-    | { key: string; at: number; kind: "helper"; helper: SessionMeta }
     | { key: string; at: number; kind: "job"; job: ShellJob };
 
   $: rawSteps = $runLogs.get(session)?.steps ?? [];
@@ -54,7 +53,6 @@
   });
   $: rows = [
     ...steps.map((s): Row => ({ key: `s:${s.id}`, at: s.at, kind: "step", step: s })),
-    ...helpers.map((h): Row => ({ key: `h:${h.id}`, at: Date.parse(h.created) || 0, kind: "helper", helper: h })),
     ...commands.map((j): Row => ({ key: `j:${j.id}`, at: j.started, kind: "job", job: j })),
   ].sort((a, b) => a.at - b.at);
   $: earlier = showAll ? 0 : Math.max(0, rows.length - SHOWN);
@@ -69,13 +67,13 @@
     return `${Math.floor(m / 60)}h ${m % 60}m`;
   }
 
-  /** What a subagent is on (its current step), or what it reported. */
+  /** What a session it started is on now (its current step), or what it reported. */
   function detail(h: SessionMeta, tone: string, act: Map<string, { label: string }>): string {
-    if (tone === "need") return "Needs you";
     if (tone === "live") {
       const raw = act.get(h.id)?.label ?? "";
-      return raw ? stepIntent(raw, true) : "";
+      return raw ? stepIntent(raw, true) : "Working";
     }
+    if (tone === "need") return "Waiting for you";
     return (h.last_run?.summary ?? "").split("\n")[0].trim();
   }
 
@@ -113,9 +111,28 @@
 </script>
 
 <!-- Nothing done yet, nothing to list: the card is gone. -->
-{#if rows.length}
+{#if rows.length || helpers.length}
 <InfoCard id="running" title="Running">
   <svelte:fragment slot="aside">{busy ? `${busy} running` : ""}</svelte:fragment>
+  <!-- Sessions it started: open one to look into it. -->
+  {#each helpers as h (h.id)}
+    {@const tone = sessionTone(h, running, waiting)}
+    {@const doing = detail(h, tone, $activity)}
+    <button class="info-line row sub" class:quiet={tone !== "live" && tone !== "need"} use:tooltip={"Open this session"} on:click={() => dispatch("openSession", { id: h.id })}>
+      <span class="mark">
+        {#if tone === "live"}
+          <svg class="spin" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.5" /></svg>
+        {:else}
+          <Icon name={tone === "need" ? "alert" : tone === "bad" ? "close" : tone === "ok" ? "check" : "chat"} size={12} />
+        {/if}
+      </span>
+      <span class="sub-text">
+        <span class="info-v">{h.title || "Untitled"}</span>
+        {#if doing}<span class="sub-now" class:shine={tone === "live"}>{doing}</span>{/if}
+      </span>
+      <span class="info-time">{TONE_WORDS[tone]}</span>
+    </button>
+  {/each}
   {#if earlier || (showAll && rows.length > SHOWN)}
     <button class="info-line row quiet" aria-expanded={showAll} on:click={() => (showAll = !showAll)}>
       <span class="chev" class:open={showAll}><Icon name="chevDown" size={12} /></span>
@@ -133,15 +150,8 @@
           <span class="mark"><Icon name={s.ok ? "check" : "close"} size={12} /></span>
         {/if}
         <span class="info-v" use:tooltip={s.ok || s.running ? s.label : `${s.label} (failed)`}>{short}</span>
-        <span class="info-time">{s.running ? span(now - s.at) : s.ms ? duration(s.ms) : ""}</span>
+        <span class="info-time">{s.running ? span(Math.max(0, now - s.at)) : s.ms ? duration(s.ms) : ""}</span>
       </div>
-    {:else if r.kind === "helper"}
-      {@const h = r.helper}
-      {@const tone = sessionTone(h, running, waiting)}
-      <button class="info-line row" class:quiet={tone !== "live" && tone !== "need"} use:tooltip={detail(h, tone, $activity) ? `${TONE_WORDS[tone]}: ${detail(h, tone, $activity)}` : TONE_WORDS[tone]} on:click={() => dispatch("openSession", { id: h.id })}>
-        <span class="mark"><Icon name="bot" size={12} /></span>
-        <span class="info-v">{h.title || "Untitled"}</span>
-      </button>
     {:else}
       {@const j = r.job}
       {@const short = commandIntent(j.cmd, j.urls, j.running)}
@@ -163,6 +173,27 @@
 {/if}
 
 <style>
+  /* A session it started: its title, and under it what it is doing now. */
+  .sub {
+    align-items: flex-start;
+    padding-block: calc(var(--space) * 1.5);
+  }
+  .sub .mark {
+    margin-top: calc(var(--space) * 0.5);
+  }
+  .sub-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .sub-now {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--fs-xs);
+    color: var(--muted);
+  }
   .mark {
     flex: none;
     display: inline-flex;

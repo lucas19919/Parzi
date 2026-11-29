@@ -159,3 +159,20 @@ test("a thought reads as its newest sentence; a step as its purpose", () => {
   assert.equal(describeTool("Run edit_file?", { TargetFile: "D:/a/b.ts", Description: "Remove unused type" }).why, "Remove unused type");
   assert.equal(describeTool("Read", { file_path: "a.ts" }).why, undefined);
 });
+
+test("a session the agent starts reads apart from its own subagents", () => {
+  const started = describeTool("mcp__parzi__session_spawn", { title: "Audit: CRM", prompt: "x" });
+  assert.equal(started.kind, "session");
+  assert.equal(started.done, "Started session");
+  assert.equal(started.target, "Audit: CRM");
+  const asked = describeTool("Agent", { description: "Clean the mail app", prompt: "x" });
+  assert.equal(asked.kind, "subagent");
+  assert.equal(asked.done, "Asked a subagent");
+  assert.equal(asked.target, "Clean the mail app");
+  assert.equal(describeTool("Run invoke_subagent?", { Subagents: [{}, {}, {}] }).done, "Asked 3 subagents");
+  const read = describeTool("session.read", { session_id: "9eb2f2b0-0cd0-471e-8071-7eb4a578e320" });
+  assert.equal(read.done, "Checked on a session");
+  assert.equal(read.session, "9eb2f2b0-0cd0-471e-8071-7eb4a578e320");
+  assert.equal(groupLine("session", [started, { ...started, target: "Audit: Mail", full: "Audit: Mail" }], false), "Started 2 sessions");
+  assert.equal(groupLine("subagent", [asked, asked], true), "Asking 2 subagents");
+});

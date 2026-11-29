@@ -13,7 +13,8 @@
   import Said from "./Said.svelte";
   import WorkedTurn from "./WorkedTurn.svelte";
   import Icon from "./Icon.svelte";
-  import { api, type AgentRequest, type ChatEvent, type Proposal, type ProviderStatus, type Question } from "./api";
+  import { api, type AgentRequest, type ChatEvent, type Proposal, type ProviderStatus, type Question, type SessionMeta } from "./api";
+  import { provideSessionLinks } from "./sessionLinks";
   import type { Approval } from "./live";
   import { splitQuotes } from "./oldQuotes";
   import { toast, toastError } from "./toast";
@@ -68,6 +69,13 @@
     rewind: { nth: number; text: string };
     pickModel: void;
   }>();
+
+  /** Every session, so a step that names one by id can show its title. */
+  export let sessions: SessionMeta[] = [];
+  provideSessionLinks({
+    open: (id) => dispatch("openSession", { id }),
+    title: (id) => sessions.find((s) => s.id === id)?.title ?? "",
+  });
 
   // The board is a parameter so the template re-runs this when limits arrive.
   function resetLine(p: string, all: ProviderStatus[]): string {

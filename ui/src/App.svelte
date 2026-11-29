@@ -2021,6 +2021,7 @@
             <div class="workarea">
               <div class="scroll" style:--dock="{dockHeight}px" bind:this={scrollEl} use:follow.attach>
                 <Thread
+                  sessions={threads}
                   {events}
                   liveEvents={live.events}
                   draft={meta?.status === "draft" ? { title: meta.title, brief: meta.brief ?? "" } : null}

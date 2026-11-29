@@ -186,6 +186,8 @@ if (new URLSearchParams(location.search).get("stream")) {
     for (const [n, f] of files.entries()) await step(`r${n}`, "Read", { file_path: `D:/Repos/Parzi/${f}` }, 350, `// ${f}`);
     await think("It measures scrollHeight on every input event, so long drafts force a layout per key.");
     await step("g1", "Grep", { pattern: "autosize(" }, 600, "ui/src/lib/Omnibar.svelte:212");
+    await step("h1", "mcp__parzi__session_spawn", { title: "Time autosize on long drafts", prompt: "Time it." }, 300, '{"session_id":"s1a","status":"running","title":"Time autosize on long drafts"}');
+    await step("a1", "Agent", { description: "Check the other textareas", prompt: "Look." }, 500, "Both measure once per frame.");
     await step("b1", "Bash", { command: "npm test", description: "Run the UI tests" }, 1400, ["tests 221", "pass 221", "fail 0"].join("\n"));
     await say("Found it: the measure runs on every key.");
     await step("e1", "Edit", { file_path: "D:/Repos/Parzi/ui/src/lib/autosize.ts" }, 600);

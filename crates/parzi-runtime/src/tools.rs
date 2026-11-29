@@ -1216,13 +1216,10 @@ pub fn humanize_tool_call(name: &str, args: &serde_json::Value) -> String {
             "Searching the web: {}",
             one_line(&str_arg("query").unwrap_or_default(), 60)
         ),
-        "Task" | "Agent" => format!(
-            "Delegating: {}",
-            one_line(
-                &str_arg("description").unwrap_or_else(|| "a subtask".into()),
-                60
-            )
-        ),
+        "Task" | "Agent" | "task" | "invoke_subagent" => match str_arg("description") {
+            Some(d) => format!("Asking a subagent: {}", one_line(&d, 60)),
+            None => "Asking a subagent".into(),
+        },
         "TodoWrite" => "Updating the todo list".into(),
         "edit" => match args.get("paths").and_then(|p| p.as_array()) {
             Some(paths) if paths.len() > 1 => format!(
@@ -1238,15 +1235,15 @@ pub fn humanize_tool_call(name: &str, args: &serde_json::Value) -> String {
         "fs.read" => format!("Reading {}", str_arg("path").unwrap_or_else(|| "?".into())),
         "fs.write" => format!("Writing {}", str_arg("path").unwrap_or_else(|| "?".into())),
         "session.spawn" => format!(
-            "Starting a helper: {}",
+            "Starting session: {}",
             one_line(&str_arg("title").unwrap_or_else(|| "untitled".into()), 60)
         ),
         "session.send" => format!(
             "Messaging {}",
             session_label(&str_arg("session_id").unwrap_or_else(|| "session".into()))
         ),
-        "session.read" => "Checking on a helper".into(),
-        "session.list" => "Listing helpers".into(),
+        "session.read" => "Checking on a session".into(),
+        "session.list" => "Listing sessions".into(),
         "session.draft" => format!(
             "Drafting a session: {}",
             one_line(&str_arg("title").unwrap_or_else(|| "untitled".into()), 60)
@@ -1574,7 +1571,7 @@ mod tests {
                 "session.spawn",
                 &j(r#"{"title":"auth worker","prompt":"x"}"#)
             ),
-            "Starting a helper: auth worker"
+            "Starting session: auth worker"
         );
         assert_eq!(
             humanize_tool_call("gh.issue_get", &j(r#"{"number":"12"}"#)),

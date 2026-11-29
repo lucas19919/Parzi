@@ -1,7 +1,10 @@
 import { commandIntent, mainCommand } from "./intentLabel.ts";
 
 /** What sort of work a step is: steps of one sort in a row are shown as one line. */
-export type ToolKind = "read" | "edit" | "search" | "list" | "run" | "web" | "browser" | "helper" | "plan" | "other";
+/** "session" is a Parzi session the agent started or talks to: it can be
+ *  opened. "subagent" runs inside the agent itself (Claude's Agent tool,
+ *  Antigravity's invoke_subagent): only its answer comes back. */
+export type ToolKind = "read" | "edit" | "search" | "list" | "run" | "web" | "browser" | "session" | "subagent" | "plan" | "other";
 
 /** One step, worded the same while it runs and once it is saved. */
 export interface ToolWords {
@@ -18,6 +21,8 @@ export interface ToolWords {
   code: boolean;
   /** The command, for a shell step. */
   cmd: string;
+  /** The Parzi session the step started or talks to, when its arguments name it. */
+  session?: string;
   /** Why, in the agent's own words, when it gave them ("Install app
    *  packages offline"). Empty when it said nothing or only repeated the target. */
   why?: string;
@@ -90,14 +95,20 @@ function file(kind: ToolKind, done: string, active: string, path: string, fallba
   return path ? words(kind, done, active, path, baseName(path)) : words(kind, `${done} ${fallback}`, `${active} ${fallback}`);
 }
 
-/** A helper by its title; a bare session id says only "a helper". */
-function helperName(s: string): string {
-  return !s || /^[0-9a-f-]{16,}$/i.test(s) ? "" : s;
+/** A session by its title; a bare id says only "a session" (the thread
+ *  looks its title up). */
+function sessionStep(done: string, active: string, name: string, id = ""): ToolWords {
+  const who = !name || /^[0-9a-f-]{16,}$/i.test(name) ? "" : name;
+  const w = who ? words("session", done, active, who, who) : words("session", `${done} a session`, `${active} a session`);
+  return id ? { ...w, session: id } : w;
 }
 
-function helper(done: string, active: string, name: string): ToolWords {
-  const who = helperName(name);
-  return who ? words("helper", done, active, who, who) : words("helper", `${done} a helper`, `${active} a helper`);
+/** Work the agent hands to its own subagents, by what it asked for. */
+function subagent(args: Args): ToolWords {
+  const many = Array.isArray(args.Subagents) ? args.Subagents.length : 0;
+  if (many > 1) return words("subagent", `Asked ${many} subagents`, `Asking ${many} subagents`);
+  const what = str(args, "description", "Description");
+  return what ? words("subagent", "Asked a subagent", "Asking a subagent", what, what) : words("subagent", "Asked a subagent", "Asking a subagent");
 }
 
 function shell(cmd: string, background = false): ToolWords {
@@ -251,22 +262,26 @@ function describe(rawName: string, rawArgs: unknown): ToolWords {
       const k = str(args, "key");
       return words("browser", "Pressed", "Pressing", k, k, true);
     }
-    // Helpers
+    // Parzi sessions the agent starts or talks to
     case "session.spawn":
-    case "task":
-    case "agent":
-      return helper("Started", "Starting", title);
+      return sessionStep("Started session", "Starting session", str(args, "title"));
     case "session.send":
     case "session.send_message":
-    case "sendmessage":
-      return helper("Messaged", "Messaging", session);
+      return sessionStep("Messaged", "Messaging", session, str(args, "session_id", "SessionId", "session"));
     case "session.read":
     case "session.read_session":
-      return helper("Checked on", "Checking on", session);
+      return sessionStep("Checked on", "Checking on", session, str(args, "session_id", "SessionId", "session"));
     case "session.list":
-      return words("helper", "Listed helpers", "Listing helpers");
+      return words("session", "Listed sessions", "Listing sessions");
     case "session.draft":
-      return title ? words("helper", "Drafted", "Drafting", title, title) : words("helper", "Drafted a session", "Drafting a session");
+      return title ? words("session", "Suggested a session", "Suggesting a session", title, title) : words("session", "Suggested a session", "Suggesting a session");
+    // Subagents inside the agent
+    case "task":
+    case "agent":
+    case "invoke_subagent":
+      return subagent(args);
+    case "sendmessage":
+      return words("subagent", "Messaged a subagent", "Messaging a subagent");
     // Plans
     case "plan.write":
     case "todo.write":
@@ -316,7 +331,8 @@ const NOUNS: Record<ToolKind, [string, string]> = {
   run: ["command", "commands"],
   web: ["page", "pages"],
   browser: ["step", "steps"],
-  helper: ["step", "steps"],
+  session: ["session", "sessions"],
+  subagent: ["subagent", "subagents"],
   plan: ["update", "updates"],
   other: ["tool", "tools"],
 };
@@ -342,8 +358,12 @@ export function groupLine(kind: ToolKind, items: { done: string; active: string;
       return `${running ? "Browsing" : "Browsed"} ${n} ${noun}`;
     case "browser":
       return `${running ? "Using" : "Used"} the browser`;
-    case "helper":
-      return `${running ? "Working" : "Worked"} with helpers`;
+    case "session":
+      return items.every((i) => i.done.startsWith("Started"))
+        ? `${running ? "Starting" : "Started"} ${n} ${noun}`
+        : `${running ? "Working" : "Worked"} with sessions`;
+    case "subagent":
+      return `${running ? "Asking" : "Asked"} ${n} ${noun}`;
     case "plan":
       return running ? "Updating the plan" : "Updated the plan";
     default:

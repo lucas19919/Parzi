@@ -9,6 +9,7 @@
   import type { ToolItem } from "./timeline";
   import { groupLine, type ToolKind } from "./toolWords";
   import { tooltip } from "./tooltip";
+  import { sessionLinks, sessionOf } from "./sessionLinks";
 
   /** Steps of one kind in a row: "Read 5 files", opened into a tree. */
   export let tool: ToolKind;
@@ -27,7 +28,8 @@
     run: "terminal",
     web: "globe",
     browser: "browser",
-    helper: "bot",
+    session: "chat",
+    subagent: "bot",
     plan: "plan",
     other: "wrench",
   };
@@ -49,6 +51,17 @@
   /** A command reads as its purpose when the agent gave one; the command stays in its chip. */
   const label = (it: ToolItem) => (it.kind === "run" && it.why ? it.why : it.running ? it.active : it.done);
 
+  const links = sessionLinks();
+  /** A step on a Parzi session opens that session; others show their output. */
+  const opens = (it: ToolItem) => (it.kind === "session" && links && sessionOf(it) ? sessionOf(it) : "");
+  /** A session step that knows only an id is named by the session's title. */
+  const chipOf = (it: ToolItem) => it.target || (it.kind === "session" && links && sessionOf(it) ? links.title(sessionOf(it)) : "");
+  function press(it: ToolItem) {
+    const id = opens(it);
+    if (id && links) links.open(id);
+    else toggle(it.id);
+  }
+
   function toggle(id: string) {
     shown = new Set(shown);
     if (shown.has(id)) shown.delete(id);
@@ -58,10 +71,11 @@
 
 <div class="group">
   {#if one}
-    <button class="head" disabled={!one.output} aria-expanded={one.output ? shown.has(one.id) : undefined} on:click={() => toggle(one.id)}>
+    <button class="head" disabled={!one.output && !opens(one)} aria-expanded={one.output && !opens(one) ? shown.has(one.id) : undefined} use:tooltip={opens(one) ? "Open this session" : ""} on:click={() => press(one)}>
       <span class="ico"><Icon name={ICON[tool]} size={14} /></span>
       <span class="verb" class:shine={one.running || waiting} use:tooltip={one.kind !== "run" ? (one.why ?? "") : ""}>{label(one)}</span>
-      {#if one.target}<span class="chip" class:code={one.code} use:tooltip={one.full !== one.target ? one.full : ""}>{one.target}</span>{/if}
+      {#if chipOf(one)}<span class="chip" class:code={one.code} use:tooltip={one.full !== one.target ? one.full : ""}>{chipOf(one)}</span>{/if}
+      {#if opens(one)}<span class="go"><Icon name="arrowRight" size={12} /></span>{/if}
       {#if !one.running && one.ok === false}<span class="bad">Failed</span>{:else if one.ms && one.ms >= 1000}<span class="ms">{duration(one.ms)}</span>{/if}
     </button>
     {#if one.output && shown.has(one.id)}
@@ -80,10 +94,11 @@
       <div class="tree" data-ui-list>
         {#each items as it (it.id)}
           <div class="branch">
-            <button class="item" disabled={!it.output} aria-expanded={it.output ? shown.has(it.id) : undefined} on:click={() => toggle(it.id)}>
+            <button class="item" disabled={!it.output && !opens(it)} aria-expanded={it.output && !opens(it) ? shown.has(it.id) : undefined} use:tooltip={opens(it) ? "Open this session" : ""} on:click={() => press(it)}>
               <span class="ico"><Icon name={ICON[it.kind]} size={14} /></span>
               <span class="verb" class:shine={it.running} use:tooltip={it.kind !== "run" ? (it.why ?? "") : ""}>{label(it)}</span>
-              {#if it.target}<span class="chip" class:code={it.code} use:tooltip={it.full !== it.target ? it.full : ""}>{it.target}</span>{/if}
+              {#if chipOf(it)}<span class="chip" class:code={it.code} use:tooltip={it.full !== it.target ? it.full : ""}>{chipOf(it)}</span>{/if}
+              {#if opens(it)}<span class="go"><Icon name="arrowRight" size={12} /></span>{/if}
               {#if !it.running && it.ok === false}<span class="bad">Failed</span>{:else if it.ms && it.ms >= 1000}<span class="ms">{duration(it.ms)}</span>{/if}
             </button>
             {#if it.output && shown.has(it.id)}
@@ -99,6 +114,15 @@
 </div>
 
 <style>
+  .go {
+    flex: none;
+    display: inline-flex;
+    color: var(--faint);
+  }
+  .head:hover .go,
+  .item:hover .go {
+    color: var(--text);
+  }
   .group {
     display: flex;
     flex-direction: column;
