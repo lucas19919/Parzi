@@ -290,10 +290,13 @@
     min-width: 0;
     height: var(--h-sm);
     padding: 0 calc(var(--space) * 2);
-    background: var(--fill);
+    /* The composer's glass, so the thread scrolling behind never shows through the words. */
+    background: var(--surface-raised);
+    -webkit-backdrop-filter: var(--blur);
+    backdrop-filter: var(--blur);
     border: 1px solid var(--edge);
     border-radius: var(--radius);
-    color: var(--muted);
+    color: var(--text);
     font: inherit;
     font-size: var(--fs-sm);
     cursor: pointer;
@@ -301,15 +304,15 @@
   }
   .pin:hover,
   .pin.on {
-    background: var(--hover);
+    background: linear-gradient(var(--fill-hover), var(--fill-hover)), var(--surface-raised);
     border-color: var(--line);
-    color: var(--text);
   }
   .pin:active {
     transform: scale(0.97);
   }
   .pin :global(svg) {
     flex: none;
+    color: var(--muted);
   }
   .text {
     min-width: 0;

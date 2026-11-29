@@ -1210,6 +1210,15 @@ struct Seen {
     /// Tool calls not yet reported finished, with the reply-text count when
     /// each started.
     open_tools: HashMap<String, u64>,
+    /// Open commands, which run until they report finished however much the
+    /// agent writes meanwhile (Antigravity sends a command to the background
+    /// after a few seconds and narrates while it runs).
+    open_commands: HashSet<String>,
+    /// The agent started subagents of its own this turn (Antigravity's
+    /// `invoke_subagent`). It says "waiting for the other one" and goes quiet
+    /// while they think, then answers the prompt when they are done, so its
+    /// silence is not a wedge.
+    subagents: bool,
     /// How many non-empty reply chunks have streamed this turn.
     text_seq: u64,
     usage_after_reply: bool,
@@ -1222,7 +1231,7 @@ impl Seen {
     /// their read and edit calls finished when the whole prompt ends, and
     /// those must not hold the turn open once the reply is written.
     fn tools_running(&self) -> bool {
-        self.open_tools.values().any(|&at| at == self.text_seq)
+        !self.open_commands.is_empty() || self.open_tools.values().any(|&at| at == self.text_seq)
     }
 }
 
@@ -1665,6 +1674,8 @@ async fn drive(
         commands,
         context: None,
         open_tools: HashMap::new(),
+        open_commands: HashSet::new(),
+        subagents: false,
         text_seq: 0,
         usage_after_reply: false,
     };
@@ -1735,6 +1746,7 @@ async fn drive(
                                 }
                             } else if !interrupting
                                 && !background.busy()
+                                && !seen.subagents
                                 && seen.usage_after_reply
                                 && !seen.tools_running()
                             {
@@ -2049,7 +2061,18 @@ fn update(u: &Value, sid: &str, resumable: bool, seen: &mut Seen, events: &Event
                 name: name.clone(),
                 input: u.get("rawInput").cloned().unwrap_or(Value::Null),
             });
+            let input = u.get("rawInput").unwrap_or(&Value::Null);
+            if input
+                .get("Subagents")
+                .and_then(Value::as_array)
+                .is_some_and(|a| !a.is_empty())
+            {
+                seen.subagents = true;
+            }
             if !finish_tool(u, &id, &name, events) && !id.is_empty() {
+                if u.get("kind").and_then(Value::as_str) == Some("execute") {
+                    seen.open_commands.insert(id.clone());
+                }
                 seen.open_tools.insert(id, seen.text_seq);
             }
         }
@@ -2068,6 +2091,7 @@ fn update(u: &Value, sid: &str, resumable: bool, seen: &mut Seen, events: &Event
                 .unwrap_or_else(|| "tool".into());
             if finish_tool(u, &id, &name, events) {
                 seen.open_tools.remove(&id);
+                seen.open_commands.remove(&id);
             }
         }
         "usage_update" => {
@@ -3684,6 +3708,93 @@ mod tests {
             .iter()
             .any(|e| matches!(e, ProviderEvent::Message(m) if m == "Finished.")));
         server.await.unwrap();
+    }
+
+    /// Antigravity's own traffic, as probed: the subagent call reports done at
+    /// once, the agent says it is waiting and reports usage, then goes quiet
+    /// while its subagents think; or it sends a command to the background and
+    /// narrates while it runs. Neither silence is a wedge.
+    async fn quiet_while_working(lead: Vec<Value>) -> (Result<TurnEnd, ProviderError>, Opened) {
+        let (ours, theirs) = tokio::io::duplex(1 << 16);
+        let server = tokio::spawn(async move {
+            let (r, mut w) = tokio::io::split(theirs);
+            let mut lines = BufReader::new(r).lines();
+            let prompt = read(&mut lines).await;
+            let note = |u: Value| json!({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "S0", "update": u}});
+            for u in lead {
+                send(&mut w, note(u)).await;
+            }
+            send(
+                &mut w,
+                note(json!({"sessionUpdate": "usage_update", "used": 1000, "size": 200000})),
+            )
+            .await;
+            tokio::time::sleep(POST_USAGE_SETTLE * 3).await;
+            send(&mut w, note(json!({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Both are done."}}))).await;
+            send(
+                &mut w,
+                json!({"jsonrpc": "2.0", "id": prompt["id"], "result": {"stopReason": "end_turn"}}),
+            )
+            .await;
+        });
+        let (r, w) = tokio::io::split(ours);
+        let (peer, mut incoming) = Peer::start("Test", r, w);
+        let (tx, _rx) = mpsc::unbounded_channel();
+        let mut opened = Opened::default();
+        let res = drive(
+            &peer,
+            &mut incoming,
+            &json!({"agentCapabilities": {"sessionCapabilities": {"resume": {}}}}),
+            agent("antigravity").unwrap(),
+            &spec(Some(json!({"session_id": "S0"}))),
+            Arc::new(Gate(
+                PermissionDecision::Allow,
+                std::sync::Mutex::new(vec![]),
+            )),
+            &tx,
+            &CancellationToken::new(),
+            Some(Reused {
+                sid: "S0".into(),
+                session: json!({}),
+                model: None,
+                commands: vec![],
+            }),
+            &mut opened,
+        )
+        .await;
+        server.await.unwrap();
+        (res, opened)
+    }
+
+    #[tokio::test]
+    async fn waiting_on_its_own_subagents_is_not_a_wedge() {
+        let (res, opened) = quiet_while_working(vec![
+            json!({"sessionUpdate": "tool_call", "toolCallId": "s1", "title": "Run invoke_subagent?", "kind": "other", "status": "pending",
+                   "rawInput": {"Subagents": [{"Prompt": "a"}, {"Prompt": "b"}]}}),
+            json!({"sessionUpdate": "tool_call_update", "toolCallId": "s1", "status": "completed", "rawOutput": "Launch subagents"}),
+            json!({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Started two subagents; waiting for both."}}),
+        ])
+        .await;
+        assert!(matches!(res, Ok(TurnEnd::Completed)), "{res:?}");
+        assert!(
+            !opened.stalled,
+            "the turn waits for the subagents instead of killing them"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_command_running_in_the_background_holds_the_turn() {
+        let (res, opened) = quiet_while_working(vec![
+            json!({"sessionUpdate": "tool_call", "toolCallId": "c1", "title": "scripts/test.sh e2e", "kind": "execute", "status": "pending",
+                   "rawInput": {"CommandLine": "scripts/test.sh e2e", "WaitMsBeforeAsync": 5000}}),
+            json!({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Updated the tests; running them now."}}),
+        ])
+        .await;
+        assert!(matches!(res, Ok(TurnEnd::Completed)), "{res:?}");
+        assert!(
+            !opened.stalled,
+            "narrating while a command runs does not end the turn"
+        );
     }
 
     #[tokio::test]
