@@ -68,7 +68,7 @@
   import Icon from "./Icon.svelte";
   import ResizeGrip from "./ResizeGrip.svelte";
   import { api, brain } from "./api";
-  import { scrollToHeading } from "./headings";
+  import { activeHeadingIndex, collectHeadings, scrollToHeading, type HeadingItem } from "./headings";
   import { joinPath, splitHref } from "./linkRules";
   import { saveFile } from "./saveFile";
   import { codeBlockClick, fenced, mdHtml, richReady } from "./md";
@@ -107,6 +107,12 @@
   let stampForId = "";
   let checking = false;
   let pollTimer: ReturnType<typeof setInterval> | null = null;
+  let userScrolled = false;
+  let headings: HeadingItem[] = [];
+  let activeHeading = 0;
+  let navOpen = false;
+
+  $: minLevel = headings.length ? Math.min(...headings.map((h) => h.level)) : 1;
 
   export function scrollContainer(): HTMLElement | null {
     return docEl;
@@ -245,6 +251,43 @@
     }
   }
 
+  function updateActiveHeading() {
+    const el = docEl;
+    if (!el || !headings.length) {
+      activeHeading = 0;
+      return;
+    }
+    const box = el.getBoundingClientRect();
+    const tops = headings.map((h) => h.el.getBoundingClientRect().top - box.top + el.scrollTop);
+    activeHeading = Math.max(0, activeHeadingIndex(tops, el.scrollTop, el.clientHeight, el.scrollHeight));
+  }
+
+  function refreshHeadings() {
+    const el = docEl;
+    if (!mounted || !full || !markdown || !el) {
+      headings = [];
+      activeHeading = 0;
+      return;
+    }
+    headings = collectHeadings(el);
+    updateActiveHeading();
+  }
+
+  function onNavFocusOut(e: FocusEvent) {
+    if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)) navOpen = false;
+  }
+
+  function jumpHeading(i: number) {
+    const el = docEl;
+    const item = headings[i];
+    if (!el || !item) return;
+    activeHeading = i;
+    userScrolled = true;
+    if (item.id && scrollToHeading(el, item.id, true)) return;
+    const reduced = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    item.el.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+  }
+
   async function applyPosition(targetAnchor: { hash: string; seq: number } | null, smooth: boolean) {
     if (!mounted || !doc) return;
     const id = doc.id;
@@ -258,6 +301,7 @@
       restoring = false;
       return;
     }
+    refreshHeadings();
     if (targetAnchor?.hash) {
       const jumped = scrollToHeading(el, targetAnchor.hash, smooth);
       if (jumped) saveReaderScroll(id, el.scrollTop);
@@ -265,19 +309,32 @@
     } else {
       el.scrollTop = loadReaderScroll(id);
     }
+    updateActiveHeading();
     requestAnimationFrame(() => {
-      if (my === restoreSeq) restoring = false;
+      if (my === restoreSeq) {
+        restoring = false;
+        updateActiveHeading();
+      }
     });
   }
 
   onMount(() => {
     mounted = true;
+    userScrolled = false;
     appliedDocId = doc?.id ?? "";
     lastContent = doc?.content ?? "";
     const pendingAnchor = anchor && anchor.seq !== appliedAnchorSeq ? anchor : null;
     if (pendingAnchor) appliedAnchorSeq = pendingAnchor.seq;
     void applyPosition(pendingAnchor, false);
-    void hydrateLocalImages();
+    void hydrateLocalImages().then(() => {
+      if (!mounted || !doc || userScrolled || pendingAnchor) return;
+      const el = docEl;
+      const saved = loadReaderScroll(doc.id);
+      if (el && saved > 0 && Math.abs(el.scrollTop - saved) > 2) {
+        el.scrollTop = saved;
+      }
+      refreshHeadings();
+    });
     void checkForUpdates(true);
     const onFocus = () => void checkForUpdates(true);
     const onVis = () => {
@@ -294,16 +351,18 @@
   });
 
   onDestroy(() => {
-    const el = docEl;
-    if (el && doc && !restoring) saveReaderScroll(doc.id, el.scrollTop);
+    // Never read docEl.scrollTop here: Svelte detaches the element first, which
+    // resets a detached node's scrollTop to 0 and would wipe the saved position.
     flushReaderScroll();
   });
 
   $: if (mounted && doc && doc.id !== appliedDocId) {
     const prev = docEl;
-    if (prev && appliedDocId && !restoring) saveReaderScroll(appliedDocId, prev.scrollTop);
+    if (prev && prev.isConnected && appliedDocId && !restoring) saveReaderScroll(appliedDocId, prev.scrollTop);
     appliedDocId = doc.id;
     lastContent = doc.content;
+    userScrolled = false;
+    navOpen = false;
     stampForId = "";
     lastStamp = null;
     const pendingAnchor = anchor && anchor.seq !== appliedAnchorSeq ? anchor : null;
@@ -331,9 +390,12 @@
   }
 
   function onScroll() {
-    if (restoring || !doc) return;
+    if (!doc) return;
     const el = docEl;
-    if (!el) return;
+    if (!el || !el.isConnected) return;
+    updateActiveHeading();
+    if (restoring) return;
+    userScrolled = true;
     saveReaderScroll(doc.id, el.scrollTop);
   }
 
@@ -393,28 +455,74 @@
         {/if}
       </span>
     </div>
-    <!-- svelte-ignore a11y-no-static-element-interactions a11y-click-events-have-key-events -->
-    <div class="doc msg" bind:this={docEl} on:scroll={onScroll} on:click={onDocClick}>
-      {#key `${doc.id}:${doc.version}:${$richReady}`}
-        {#if image}
-          {#if imgUrl}
-            <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-noninteractive-element-interactions -->
-            <img class="photo" src={imgUrl} alt={doc.title} title={"View full size"} on:click={() => viewImage(imgUrl ?? "", doc.title)} />
-          {:else if imgErr}
-            <p class="empty">Couldn't show that image: {imgErr}</p>
-          {:else}
-            <p class="empty">Loading image…</p>
+    <div class="body-wrap">
+      {#if full && markdown && headings.length >= 2}
+        <nav
+          class="dot-nav"
+          class:open={navOpen}
+          aria-label="Document sections"
+          on:mouseenter={() => (navOpen = true)}
+          on:mouseleave={() => (navOpen = false)}
+          on:focusin={() => (navOpen = true)}
+          on:focusout={onNavFocusOut}
+        >
+          <div class="dots" class:dense={headings.length > 14}>
+            {#each headings as h, i (i)}
+              <button
+                class="dot-btn"
+                class:active={i === activeHeading}
+                class:sub={h.level > minLevel}
+                aria-label={h.text}
+                aria-current={i === activeHeading ? "location" : undefined}
+                on:click={() => jumpHeading(i)}
+              >
+                <span class="dot" />
+              </button>
+            {/each}
+          </div>
+          {#if navOpen}
+            <div class="outline">
+              {#each headings as h, i (i)}
+                <button
+                  class="outline-row"
+                  class:active={i === activeHeading}
+                  style:--indent={Math.min(3, Math.max(0, h.level - minLevel))}
+                  title={h.text}
+                  on:click={() => jumpHeading(i)}
+                >
+                  <span class="row-dot" />
+                  <span class="row-label">{h.text}</span>
+                </button>
+              {/each}
+            </div>
           {/if}
-        {:else if markdown}
-          {@html mdHtml(doc.content, $richReady)}
-        {:else if diff}
-          {@html mdHtml(fenced(doc.content, "diff"), $richReady)}
-        {:else if doc.language || langFor(doc.id)}
-          {@html mdHtml(fenced(doc.content, doc.language || langFor(doc.id)), $richReady)}
-        {:else}
-          <pre class="plain">{doc.content}</pre>
-        {/if}
-      {/key}
+        </nav>
+      {/if}
+      <!-- svelte-ignore a11y-no-static-element-interactions a11y-click-events-have-key-events -->
+      <div class="doc msg" bind:this={docEl} on:scroll={onScroll} on:click={onDocClick}>
+        <div class="doc-inner">
+          {#key `${doc.id}:${doc.version}:${$richReady}`}
+            {#if image}
+              {#if imgUrl}
+                <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-noninteractive-element-interactions -->
+                <img class="photo" src={imgUrl} alt={doc.title} title={"View full size"} on:click={() => viewImage(imgUrl ?? "", doc.title)} />
+              {:else if imgErr}
+                <p class="empty">Couldn't show that image: {imgErr}</p>
+              {:else}
+                <p class="empty">Loading image…</p>
+              {/if}
+            {:else if markdown}
+              {@html mdHtml(doc.content, $richReady)}
+            {:else if diff}
+              {@html mdHtml(fenced(doc.content, "diff"), $richReady)}
+            {:else if doc.language || langFor(doc.id)}
+              {@html mdHtml(fenced(doc.content, doc.language || langFor(doc.id)), $richReady)}
+            {:else}
+              <pre class="plain">{doc.content}</pre>
+            {/if}
+          {/key}
+        </div>
+      </div>
     </div>
   </section>
 </aside>
@@ -444,9 +552,139 @@
     backdrop-filter: none;
   }
   .reader.full .doc {
+    padding-bottom: calc(var(--dock) + var(--space) * 8);
+  }
+  .reader.full .doc-inner {
     width: min(var(--read), 100%);
     margin: 0 auto;
-    padding-bottom: calc(var(--dock) + var(--space) * 8);
+  }
+  .body-wrap {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+  }
+  .dot-nav {
+    position: absolute;
+    left: calc(var(--space) * 3);
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    padding: calc(var(--space) * 2) var(--space);
+  }
+  .dots {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: calc(var(--space) * 1.5);
+    max-height: 60vh;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+  .dots::-webkit-scrollbar {
+    display: none;
+  }
+  .dots.dense {
+    gap: var(--space);
+  }
+  .dot-btn {
+    width: 14px;
+    height: 14px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+  }
+  .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--text) 24%, transparent);
+    transition: background var(--dur) ease, transform var(--dur) ease;
+  }
+  .dot-btn.sub .dot {
+    width: 5px;
+    height: 5px;
+  }
+  .dot-btn:hover .dot {
+    background: color-mix(in srgb, var(--text) 56%, transparent);
+    transform: scale(1.2);
+  }
+  .dot-btn.active .dot {
+    background: var(--text);
+    transform: scale(1.15);
+  }
+  .outline {
+    position: absolute;
+    left: 100%;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 240px;
+    max-height: 60vh;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--space) * 0.5);
+    padding: calc(var(--space) * 1.5);
+    background: var(--surface-raised);
+    border: 1px solid var(--edge);
+    border-radius: var(--radius);
+    -webkit-backdrop-filter: var(--blur);
+    backdrop-filter: var(--blur);
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.32);
+  }
+  .outline-row {
+    display: flex;
+    align-items: center;
+    gap: calc(var(--space) * 2);
+    width: 100%;
+    padding: calc(var(--space) * 1.25) calc(var(--space) * 2);
+    padding-left: calc(var(--space) * 2 + var(--indent, 0) * var(--space) * 3);
+    background: transparent;
+    border: none;
+    border-radius: var(--radius-in);
+    color: var(--muted);
+    font: inherit;
+    font-size: var(--fs-xs);
+    text-align: left;
+    cursor: pointer;
+    transition: background var(--dur) ease, color var(--dur) ease;
+  }
+  .outline-row:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
+  .outline-row.active {
+    background: var(--selected);
+    color: var(--text);
+    font-weight: 500;
+  }
+  .row-dot {
+    width: 5px;
+    height: 5px;
+    flex: none;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--text) 24%, transparent);
+  }
+  .outline-row.active .row-dot {
+    background: var(--text);
+  }
+  .row-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  @media (max-width: 900px) {
+    .dot-nav {
+      display: none;
+    }
   }
   .card {
     flex: 1;

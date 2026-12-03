@@ -2027,8 +2027,8 @@
 <svelte:window on:keydown={onKey} on:pagehide={persistDrafts} on:beforeunload={persistDrafts} bind:innerWidth />
 
 <div class="shell" class:on-home={onHome} class:over-art={overArt} class:art-shift={artShift}>
-  <!-- Home shows the picture; sessions and covers keep it, dimmed. -->
-  <DefaultArt bg={tab.kind === "session" ? bg : ""} dim={!showWallpaper} />
+  <!-- Home shows the picture; sessions, files and covers keep it, dimmed. -->
+  <DefaultArt bg={tab.kind === "page" ? "" : bg} dim={!showWallpaper} />
 
   {#if !immersive}
     <TopBar

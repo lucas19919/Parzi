@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createSlugger, findHeading, slugifyHeading } from "../src/lib/headings.ts";
+import { activeHeadingIndex, createSlugger, findHeading, slugifyHeading } from "../src/lib/headings.ts";
 
 test("slugifyHeading matches GitHub-style ToC anchors", () => {
   assert.equal(slugifyHeading("Table of Contents"), "table-of-contents");
@@ -38,4 +38,15 @@ test("findHeading matches exact, encoded, loose, and text-only headings", () => 
   assert.equal(findHeading(root, "#%C3%BCberblick"), elements[1]);
   assert.equal(findHeading(root, "#plain-heading-without-id"), elements[2]);
   assert.equal(findHeading(root, "#does-not-exist"), null);
+});
+
+test("activeHeadingIndex tracks the heading at or above the current scroll offset", () => {
+  const tops = [0, 320, 740, 1280];
+  assert.equal(activeHeadingIndex([], 0), -1);
+  assert.equal(activeHeadingIndex(tops, 0, 600, 1800), 0);
+  assert.equal(activeHeadingIndex(tops, 260, 600, 1800), 0);
+  assert.equal(activeHeadingIndex(tops, 300, 600, 1800), 1);
+  assert.equal(activeHeadingIndex(tops, 720, 600, 1800), 2);
+  // At bottom of document, snaps to the final heading.
+  assert.equal(activeHeadingIndex(tops, 1200, 600, 1800), 3);
 });

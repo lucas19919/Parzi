@@ -76,6 +76,48 @@ export function findHeading(root: ParentNode, rawHash: string): HTMLElement | nu
 
 const flashTimers = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
 
+export interface HeadingItem {
+  id: string;
+  text: string;
+  level: number;
+  el: HTMLElement;
+}
+
+/** Collects document headings for the side navigator, preferring h1–h3 (or h1–h4 if sparse). */
+export function collectHeadings(root: ParentNode): HeadingItem[] {
+  const pick = (sel: string): HeadingItem[] =>
+    Array.from(root.querySelectorAll<HTMLElement>(sel))
+      .map((el) => ({
+        id: el.id || slugifyHeading(el.textContent ?? ""),
+        text: (el.textContent ?? "").trim(),
+        level: Number(el.tagName.slice(1)) || 2,
+        el,
+      }))
+      .filter((h) => h.text.length > 0);
+  const main = pick("h1, h2, h3");
+  return main.length >= 2 ? main : pick("h1, h2, h3, h4");
+}
+
+/** Index of the active heading given each heading's top offset inside the scroll container. */
+export function activeHeadingIndex(
+  tops: number[],
+  scrollTop: number,
+  clientHeight = 0,
+  scrollHeight = 0,
+  margin = 48,
+): number {
+  if (!tops.length) return -1;
+  if (scrollHeight > 0 && clientHeight > 0 && scrollTop + clientHeight >= scrollHeight - 4) {
+    return tops.length - 1;
+  }
+  let active = 0;
+  for (let i = 0; i < tops.length; i++) {
+    if (tops[i] <= scrollTop + margin) active = i;
+    else break;
+  }
+  return active;
+}
+
 /** Scrolls to the heading matching `rawHash` inside `root` and briefly highlights it. */
 export function scrollToHeading(root: ParentNode, rawHash: string, smooth = true): boolean {
   const target = findHeading(root, rawHash);
