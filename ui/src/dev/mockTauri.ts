@@ -605,6 +605,15 @@ const handlers: Record<string, (a: Record<string, unknown>) => unknown> = {
   brain_read: (a) => widgetNotes[String(a.path)] ?? `# ${String(a.path)}\n\nA note for the mock backend.\n`,
   brain_dir: () => "C:\\Users\\dev\\.parzi\\brain",
   read_text_file: (a) => `# ${String(a.path).split(/[\\/]/).pop()}\n\nA file for the mock backend. See [the sibling](./sibling.md), main.rs and github.com/parzi.\n`,
+  file_stamp: () => "1:100",
+  take_pending_files: () => [],
+  resolve_local_link: (a) => {
+    const target = String(a.target ?? "").trim();
+    const base = String(a.baseDir ?? a.workspaceDir ?? "").trim().replace(/[\\/]+$/, "");
+    if (!target) return null;
+    if (/^[a-z]:[\\/]/i.test(target)) return target;
+    return base ? `${base}/${target.replace(/^\.?\//, "")}` : target;
+  },
   git_branch: () => "main",
   list_files: (a) => ["README.md", "CHANGELOG.md", "ui/src/App.svelte", "ui/src/lib/FilePanel.svelte", "ui/src/lib/Omnibar.svelte", "ui/src/lib/Thread.svelte", "src-tauri/src/files.rs", "crates/parzi-core/src/theme.rs", "docs/releasing.md"].filter((f) => f.toLowerCase().includes(String(a.query ?? "").toLowerCase())),
   search_suggest: (a) => [`${a.query} docs`, `${a.query} tutorial`],

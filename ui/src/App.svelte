@@ -4,10 +4,13 @@
   import { fade, fly } from "svelte/transition";
   import { cubicOut } from "svelte/easing";
   import { ask } from "@tauri-apps/plugin-dialog";
+  import { getCurrentWebview } from "@tauri-apps/api/webview";
   import {
-    api, brain, deskSync, onBrowser, onBrowserKey, onBrowserOpen, onDesk, onResync, onRunEvent,
+    api, brain, deskSync, onBrowser, onBrowserKey, onBrowserOpen, onDesk, onOpenFiles, onResync, onRunEvent,
     type AgentRequest, type ChatEvent, type ComposerMode, type PageEvent, type Question, type SessionMeta, type UiEvent,
   } from "./lib/api";
+  import type { OpenFileDetail, OpenNoteDetail } from "./lib/links";
+  import { flushReaderScroll, scrollKey } from "./lib/readerScroll";
   import { deskAnswer, onBrowserAsk } from "./lib/api";
   import { defineActions, describeActions, runAction, type AppAction } from "./lib/actions";
   import { click as clickControl, screen as readScreen, type as typeControl } from "./lib/appScreen";
@@ -22,6 +25,7 @@
   import SessionPins from "./lib/SessionPins.svelte";
   import type { Pin } from "./lib/pins";
   import FileReader, { fileDoc as diskDoc, imageDoc, isImagePath } from "./lib/FileReader.svelte";
+  import FindBar from "./lib/FindBar.svelte";
   import ImageViewer from "./lib/ImageViewer.svelte";
   import Thread from "./lib/Thread.svelte";
   import PageView from "./lib/PageView.svelte";
@@ -159,6 +163,7 @@
   function persistDrafts() {
     flushDrafts();
     flushHeld();
+    flushReaderScroll();
   }
 
   let comp: TabComposerState = tabs.find((t) => t.id === activeId)?.composer ?? tabs[0].composer;
@@ -242,6 +247,9 @@
   let innerWidth = 1280;
   let settingsSection = "general";
   let scrollEl: HTMLElement | null = null;
+  let readerRef: FileReader | null = null;
+  let findBar: FindBar | null = null;
+  let findOpen = false;
   let dockHeight = 90;
   let omnibar: Omnibar;
   let page: PageView;
@@ -309,7 +317,7 @@
     void loadBranch(folder);
     void loadProject(folder);
   }
-  $: tabsKey = JSON.stringify([activeId, tabs.map((t) => [t.id, t.kind, t.title, t.url ?? "", t.sessionId ?? "", t.owner ?? "", t.group ?? "", t.cwd ?? ""])]);
+  $: tabsKey = JSON.stringify([activeId, tabs.map((t) => [t.id, t.kind, t.title, t.url ?? "", t.sessionId ?? "", t.owner ?? "", t.group ?? "", t.cwd ?? "", t.filePath ?? ""])]);
   let lastTabsKey = "";
   $: if (tabsKey !== lastTabsKey) {
     lastTabsKey = tabsKey;
@@ -750,16 +758,30 @@
     if (!background) selectTab(t.id);
   }
 
+  let anchorSeq = 0;
+  const IS_MD = /\.(md|markdown)$/i;
+
+  function sameDocId(a: string | undefined, b: string): boolean {
+    return !!a && scrollKey(a) === scrollKey(b);
+  }
+
   /** A doc in a tab stacked under `at`; an open one is refreshed, not doubled. */
-  function openDocTab(doc: ArtifactDoc, at: string | null, file: boolean, background = false) {
-    const existing = tabs.find((t) => t.kind === "artifact" && t.doc?.id === doc.id && (t.group ?? null) === at);
+  function openDocTab(doc: ArtifactDoc, at: string | null, file: boolean, background = false, hash?: string) {
+    const existing =
+      tabs.find((t) => t.kind === "artifact" && sameDocId(t.doc?.id, doc.id) && (t.group ?? null) === at) ??
+      (at === null ? tabs.find((t) => t.kind === "artifact" && sameDocId(t.doc?.id, doc.id)) : undefined);
+    const nextAnchor = hash ? { hash, seq: ++anchorSeq } : undefined;
     if (existing) {
-      // Reopening bumps the version so the reader shows it fresh.
-      patchTab(existing.id, { doc: { ...doc, version: (existing.doc?.version ?? 0) + 1 }, title: doc.title });
+      const changed = existing.doc?.content !== doc.content;
+      const nextDoc = changed ? { ...doc, version: (existing.doc?.version ?? 0) + 1 } : existing.doc;
+      const patch: Partial<Tab> = { doc: nextDoc, title: doc.title };
+      if (nextAnchor) patch.anchor = nextAnchor;
+      patchTab(existing.id, patch);
       if (!background) selectTab(existing.id);
       return;
     }
     const t = artifactTab(doc, at, file);
+    if (nextAnchor) t.anchor = nextAnchor;
     tabs = placeTab(tabs, t, activeId, at);
     if (!background) selectTab(t.id);
   }
@@ -779,18 +801,77 @@
 
   /** A linked file opens in a tab stacked under the session; one that isn't
    *  text opens outside Parzi. */
-  async function openFile(path: string) {
-    const at = group;
-    const doc = await readDoc(path, false);
-    if (doc) openDocTab(doc, at, true);
-    else await api.openFilePath(path).catch(toastError);
+  async function openFile(path: string, opts: { hash?: string; standalone?: boolean; fallbackNote?: string } = {}) {
+    const at = opts.standalone ? null : group;
+    if (isImagePath(path)) {
+      openDocTab(imageDoc(path), at, true, false, opts.hash);
+      return;
+    }
+    let content: string | null = null;
+    let readErr: unknown = null;
+    try {
+      content = await api.readTextFile(path);
+    } catch (e) {
+      readErr = e;
+    }
+    if (content !== null) {
+      openDocTab(diskDoc(path, content), at, true, false, opts.hash);
+      return;
+    }
+    if (opts.fallbackNote) {
+      const noteDoc = await readDoc(opts.fallbackNote, true);
+      if (noteDoc) {
+        openDocTab(noteDoc, at, true, false, opts.hash);
+        return;
+      }
+    }
+    if (IS_MD.test(path)) {
+      const leaf = path.split(/[\\/]/).pop() || path;
+      const msg = String(readErr ?? "");
+      toast(/too large/i.test(msg) ? msg : `Couldn't find ${leaf}`, true);
+      return;
+    }
+    await api.openFilePath(path).catch(toastError);
   }
 
-  async function openNote(path: string) {
+  async function openNote(path: string, opts: { hash?: string; fallbackDisk?: string } = {}) {
     const at = group;
     const doc = await readDoc(path, true);
-    if (doc) openDocTab(doc, at, true);
-    else toast("That note can't be read.", true);
+    if (doc) {
+      openDocTab(doc, at, true, false, opts.hash);
+      return;
+    }
+    if (opts.fallbackDisk) {
+      await openFile(opts.fallbackDisk, { hash: opts.hash });
+      return;
+    }
+    toast("That note can't be read.", true);
+  }
+
+  async function drainPendingFiles() {
+    const paths = await api.takePendingFiles().catch(() => [] as string[]);
+    for (const p of paths) {
+      if (p) await openFile(p, { standalone: true });
+    }
+  }
+
+  const ABS_PATH = /^([a-zA-Z]:[\\/]|\/|\\\\)/;
+
+  async function hydrateRestoredFiles() {
+    const pending = tabs.filter((t) => t.kind === "artifact" && t.file && t.filePath && !t.doc);
+    for (const t of pending) {
+      const path = t.filePath!;
+      const doc = await readDoc(path, !ABS_PATH.test(path));
+      if (!tabs.some((x) => x.id === t.id)) continue;
+      if (doc) patchTab(t.id, { doc, title: doc.title });
+      else closeTab(t.id);
+    }
+  }
+
+  function updateDocContent(tabId: string, docId: string, content: string) {
+    const t = tabs.find((x) => x.id === tabId);
+    if (!t?.doc || t.doc.id !== docId || t.doc.content === content) return;
+    patchTab(tabId, { doc: { ...t.doc, content } });
   }
 
   /** An agent's ui.show_file: the file or note opens in a tab under its
@@ -1581,8 +1662,27 @@
     }
   }
 
+  $: canFind = (tab.kind === "artifact" && !!tab.file && !!tab.doc) || (tab.kind === "session" && hasSession && !coverOn);
+  $: if (!canFind && findOpen) findOpen = false;
+  $: findTarget = !findOpen
+    ? null
+    : tab.kind === "artifact" && tab.file && tab.doc
+      ? (readerRef?.scrollContainer() ?? null)
+      : tab.kind === "session" && hasSession && !coverOn
+        ? scrollEl
+        : null;
+  $: findRev =
+    tab.kind === "artifact"
+      ? `${tab.id}:${tab.doc?.version ?? 0}:${tab.doc?.content.length ?? 0}`
+      : `${shown ?? ""}:${events.length}:${live.events.length}`;
+
   function shortcut(name: string): boolean {
     if (name === "ctrl+p" || name === "ctrl+k") toggleManager();
+    else if (name === "ctrl+f") {
+      if (!canFind) return false;
+      findOpen = true;
+      void tick().then(() => findBar?.focus());
+    }
     else if (name === "ctrl+t") newSession();
     else if (name === "ctrl+w") {
       closeTab(activeId);
@@ -1626,13 +1726,14 @@
             ? "ctrl+shift+t"
             : mod && e.shiftKey && key === "a"
               ? "ctrl+shift+a"
-              : mod && ["p", "k", "t", "w", "l", "j"].includes(key)
+              : mod && ["p", "k", "t", "w", "l", "j", "f"].includes(key)
                   ? `ctrl+${key}`
                   : "";
     if (name && shortcut(name)) {
       e.preventDefault();
     } else if (key === "escape" && !e.defaultPrevented && !$covered) {
-      if (immersive) void setImmersive(false);
+      if (findOpen) findOpen = false;
+      else if (immersive) void setImmersive(false);
       else if (coverOn) clearCover();
     }
   }
@@ -1797,9 +1898,21 @@
     const unOpen = onBrowserOpen((e) => openFromPage(e.tab, e.url));
     const unKey = onBrowserKey((name) => void shortcut(name));
     const unAsk = onBrowserAsk((a) => addPrompt({ ...a }));
+    const unOpenFiles = onOpenFiles(() => void drainPendingFiles());
+    let unDrop: Promise<() => void> | null = null;
+    try {
+      unDrop = getCurrentWebview().onDragDropEvent((ev) => {
+        if (ev.payload.type !== "drop") return;
+        for (const p of ev.payload.paths) {
+          if (IS_MD.test(p)) void openFile(p, { standalone: true });
+        }
+      });
+    } catch {}
     const unActivity = watchActivity();
     const unActions = defineActions(appActions());
     selectTab(activeId);
+    void hydrateRestoredFiles();
+    void drainPendingFiles();
     if (!$onboarded) setupOpen = true;
     void warmPages();
     const onBg = (e: Event) => (bg = (e as CustomEvent<string>).detail);
@@ -1816,13 +1929,21 @@
     };
     document.addEventListener("parzi:open-artifact", onOpenArtifact);
     const onOpenNote = (e: Event) => {
-      const path = (e as CustomEvent<string>).detail ?? "";
-      if (path) void openNote(path);
+      const detail = (e as CustomEvent<string | OpenNoteDetail>).detail;
+      if (typeof detail === "string") {
+        if (detail) void openNote(detail);
+      } else if (detail?.path) {
+        void openNote(detail.path, { hash: detail.hash, fallbackDisk: detail.fallbackDisk });
+      }
     };
     document.addEventListener("parzi:open-note", onOpenNote);
     const onOpenFile = (e: Event) => {
-      const path = (e as CustomEvent<string>).detail ?? "";
-      if (path) void openFile(path);
+      const detail = (e as CustomEvent<string | OpenFileDetail>).detail;
+      if (typeof detail === "string") {
+        if (detail) void openFile(detail);
+      } else if (detail?.path) {
+        void openFile(detail.path, { hash: detail.hash, fallbackNote: detail.fallbackNote });
+      }
     };
     document.addEventListener("parzi:open-file", onOpenFile);
     const unClear = provideClearSessions(clearFinishedSessions);
@@ -1896,7 +2017,8 @@
       unDesk.then((f) => f()).catch(() => {});
       unResync.then((f) => f()).catch(() => {});
       unRemote.then((f) => f()).catch(() => {});
-      for (const un of [unPage, unOpen, unKey, unAsk]) un.then((f) => f()).catch(() => {});
+      for (const un of [unPage, unOpen, unKey, unAsk, unOpenFiles]) un.then((f) => f()).catch(() => {});
+      if (unDrop) unDrop.then((f) => f()).catch(() => {});
       document.removeEventListener("parzi:bg", onBg);
     };
   });
@@ -1929,12 +2051,23 @@
 
   <div class="content">
     <main>
+    <FindBar bind:this={findBar} open={findOpen} target={findTarget} rev={findRev} on:close={() => (findOpen = false)} />
     {#if tab.kind === "artifact" && tab.doc && tab.file}
       <div class="fill col" in:fade={{ duration: 150 }}>
         {#key `${tab.id}:${tab.doc.version}`}
-          <FileReader doc={tab.doc} folder={threads.find((t) => t.id === tab.group)?.cwd ?? folder} full on:close={() => closeTab(activeId)} />
+          <FileReader
+            bind:this={readerRef}
+            doc={tab.doc}
+            folder={threads.find((t) => t.id === tab.group)?.cwd ?? folder}
+            anchor={tab.anchor ?? null}
+            full
+            on:update={(e) => updateDocContent(tab.id, e.detail.id, e.detail.content)}
+            on:close={() => closeTab(activeId)}
+          />
         {/key}
       </div>
+    {:else if tab.kind === "artifact" && tab.file && !tab.doc}
+      <div class="fill col"></div>
     {:else if tab.kind === "artifact" && tab.doc}
       <div class="fill col ghost" in:fade={{ duration: 150 }}>
         <PanelHeader title={tab.title} on:close={() => closeTab(activeId)} />

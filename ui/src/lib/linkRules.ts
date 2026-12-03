@@ -6,6 +6,47 @@ export function safeDecode(s: string): string {
   }
 }
 
+/** Splits a link href into decoded path (without `?query`, `#hash`, or `:line`) and decoded `#hash`. */
+export function splitHref(href: string): { path: string; hash: string } {
+  const hashAt = href.indexOf("#");
+  const beforeHash = hashAt >= 0 ? href.slice(0, hashAt) : href;
+  const rawHash = hashAt >= 0 ? href.slice(hashAt + 1) : "";
+  const queryAt = beforeHash.indexOf("?");
+  const rawPath = queryAt >= 0 ? beforeHash.slice(0, queryAt) : beforeHash;
+  const decodedPath = safeDecode(rawPath).replace(/\\/g, "/").replace(/:\d+(?:[-:]\d+)?$/, "");
+  return { path: decodedPath, hash: safeDecode(rawHash) };
+}
+
+/** Validates a resolved local disk path (refusing UNC/network paths and executables). */
+export function localFileSafety(rawPath: string): { ok: true; path: string } | { ok: false; reason: string } {
+  const path = rawPath.replace(/\\/g, "/").trim();
+  if (!path || /[\u0000-\u001f]/.test(path)) return { ok: false, reason: "That file link is broken." };
+  if (path.startsWith("//") || /^\/\?\//.test(path)) return { ok: false, reason: NETWORK };
+  const leaf = path.split("/").pop() ?? "";
+  const name = leaf.replace(/[. ]+$/, "");
+  if (RUNS_CODE.test(name) || (/^[a-z]:\//i.test(path) && leaf.includes(":"))) {
+    return { ok: false, reason: "Parzi doesn't open programs or scripts from links." };
+  }
+  return { ok: true, path: /^[a-z]:\//i.test(path) ? path.replace(/\//g, "\\") : path };
+}
+
+/** Raw local path extracted from a `file:` URL without vault-note routing. */
+export function fileUriPath(href: string): string | null {
+  let rest = href.replace(/^file:/i, "").split(/[?#]/)[0];
+  if (rest.startsWith("//")) {
+    const auth = rest.slice(2);
+    const slash = auth.indexOf("/");
+    const host = (slash < 0 ? auth : auth.slice(0, slash)).toLowerCase();
+    if (auth.startsWith("/") || /^[a-z]:/i.test(auth)) rest = auth;
+    else if (host === "localhost") rest = slash < 0 ? "/" : auth.slice(slash);
+    else return null;
+  }
+  let path = safeDecode(rest).replace(/\\/g, "/");
+  if (/^\/[a-z]:/i.test(path)) path = path.slice(1);
+  if (!path.trim() || path.startsWith("//") || !/^([a-z]:\/|\/)/i.test(path)) return null;
+  return /^[a-z]:\//i.test(path) ? path.replace(/\//g, "\\") : path;
+}
+
 /** `dir/../a/./b.md` → `a/b.md`, keeping a leading drive or slash. */
 export function joinPath(dir: string, rel: string): string {
   const out: string[] = [];

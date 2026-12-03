@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addressKind, ensureComposer, folderName, hostOf, isExplicitUrl, placeTab, sessionTab, pageTab, toAddress, restoreTab } from "../src/lib/tabs.ts";
+import { addressKind, artifactTab, ensureComposer, folderName, hostOf, isExplicitUrl, isRestorableFilePath, placeTab, sessionTab, pageTab, toAddress, restoreTab } from "../src/lib/tabs.ts";
 
 test("hostOf strips protocol and path", () => {
   assert.equal(hostOf("https://github.com/lucas/parzi"), "github.com");
@@ -78,4 +78,19 @@ test("the address box decides once what it holds", () => {
   assert.equal(toAddress("localhost:5173"), "http://localhost:5173");
   assert.equal(toAddress("docs.rs"), "https://docs.rs");
   assert.equal(toAddress("rust lifetimes"), "https://duckduckgo.com/?q=rust%20lifetimes");
+});
+
+test("open file and note tabs restore across restarts, while transient artifacts do not", () => {
+  assert.equal(isRestorableFilePath("D:\\Repos\\Parzi\\README.md"), true);
+  assert.equal(isRestorableFilePath("notes/plan.md"), true);
+  assert.equal(isRestorableFilePath("release-notes"), false);
+
+  const fileTab = artifactTab({ id: "D:\\Repos\\Parzi\\README.md", title: "README", kind: "markdown", content: "# Hi", version: 1 }, null, true);
+  assert.equal(fileTab.filePath, "D:\\Repos\\Parzi\\README.md");
+  assert.ok(restoreTab({ id: fileTab.id, kind: "artifact", title: "README", file: true, filePath: fileTab.filePath }));
+
+  const transient = artifactTab({ id: "release-notes", title: "Release notes", kind: "markdown", content: "# Hi", version: 1 }, null, true);
+  assert.equal(transient.filePath, undefined);
+  assert.equal(restoreTab({ id: transient.id, kind: "artifact", title: "Release notes", file: true }), null);
+  assert.equal(restoreTab({ id: "a1", kind: "artifact", title: "HTML", file: false, filePath: "D:\\a.html" }), null);
 });

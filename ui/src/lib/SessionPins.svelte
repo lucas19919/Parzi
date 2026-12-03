@@ -167,13 +167,14 @@
   .pins-wrap {
     position: relative;
     min-width: 0;
+    margin: 0 0 var(--gap);
   }
   .popover {
     position: absolute;
-    left: var(--space);
-    bottom: calc(100% + var(--space) * 1.5);
+    left: 0;
+    bottom: calc(100% + var(--gap));
     z-index: 30;
-    width: min(440px, calc(100% - var(--space) * 2));
+    width: min(440px, 100%);
     max-height: 300px;
     overflow-y: auto;
     display: flex;
@@ -211,7 +212,7 @@
     padding: calc(var(--space) * 0.5) calc(var(--space) * 2);
     background: transparent;
     border: 1px solid var(--edge);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius);
     color: var(--muted);
     font: inherit;
     font-size: var(--fs-xs);
@@ -277,19 +278,19 @@
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: calc(var(--space) * 1.5);
+    gap: var(--gap);
     min-width: 0;
-    margin: 0 0 var(--space) var(--space);
+    margin: 0;
   }
   .pin {
     flex: none;
     display: inline-flex;
     align-items: center;
-    gap: var(--space);
+    gap: calc(var(--space) * 1.5);
     max-width: 220px;
     min-width: 0;
     height: var(--h-sm);
-    padding: 0 calc(var(--space) * 2);
+    padding: 0 calc(var(--space) * 3);
     /* The composer's glass, so the thread scrolling behind never shows through the words. */
     background: var(--surface-raised);
     -webkit-backdrop-filter: var(--blur);
@@ -299,6 +300,7 @@
     color: var(--text);
     font: inherit;
     font-size: var(--fs-sm);
+    font-variant-numeric: tabular-nums;
     cursor: pointer;
     transition: background var(--dur) var(--ease-out), color var(--dur) var(--ease-out), border-color var(--dur) var(--ease-out);
   }

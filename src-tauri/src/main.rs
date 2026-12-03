@@ -631,6 +631,16 @@ fn mark_running() {
     );
 }
 
+fn queue_open_files(app: &AppHandle, paths: Vec<String>) {
+    if paths.is_empty() {
+        return;
+    }
+    if let Some(pending) = app.try_state::<files::PendingFiles>() {
+        pending.push(paths);
+    }
+    let _ = app.emit("parzi://open-files", ());
+}
+
 fn mark_closed() {
     tracing::info!("Parzi closed");
     if let Some(marker) = running_marker() {
@@ -693,10 +703,17 @@ fn main() {
     let pending: Pending = Arc::new(Mutex::new(HashMap::new()));
     let questions: PendingQuestions = Arc::new(Mutex::new(HashMap::new()));
     let desk = Arc::new(control::Desk::new());
+    let startup_files = files::file_args(&args, std::env::current_dir().ok().as_deref());
     tauri::Builder::default()
+        .manage(files::PendingFiles::new(startup_files))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+        .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
+            let paths = files::file_args(
+                argv.get(1..).unwrap_or(&[]),
+                (!cwd.is_empty()).then(|| std::path::Path::new(&cwd)),
+            );
+            queue_open_files(app, paths);
             if let Some(w) = app.get_window("main") {
                 let _ = w.unminimize();
                 let _ = w.show();
@@ -898,6 +915,9 @@ fn main() {
             files::git_branch,
             files::read_image_data_url,
             files::read_text_file,
+            files::file_stamp,
+            files::resolve_local_link,
+            files::take_pending_files,
             files::stage_image,
             files::save_as,
             files::reveal_saved,
@@ -945,6 +965,11 @@ fn main() {
         .build(tauri::generate_context!())
         .unwrap_or_else(|e| fatal(&format!("Parzi failed to start: {e}")))
         .run(|app, event| {
+            #[cfg(any(target_os = "macos", target_os = "ios"))]
+            if let tauri::RunEvent::Opened { urls } = &event {
+                let raw: Vec<String> = urls.iter().map(ToString::to_string).collect();
+                queue_open_files(app, files::file_args(&raw, None));
+            }
             if matches!(event, tauri::RunEvent::Exit) {
                 control::clear_gui_file();
                 mark_closed();

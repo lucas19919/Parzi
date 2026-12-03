@@ -426,7 +426,20 @@ button.info-line.row:hover { background: var(--hover); }
 .msg { line-height: 1.65; user-select: text; font-variant-numeric: tabular-nums; }
 .msg p { margin: 0 0 1em; }
 .msg p:last-child { margin-bottom: 0; }
-.msg h1, .msg h2, .msg h3, .msg h4, .msg h5, .msg h6 { letter-spacing: -0.01em; margin: 0.9em 0 0.4em; }
+.msg h1, .msg h2, .msg h3, .msg h4, .msg h5, .msg h6 { letter-spacing: -0.01em; margin: 0.9em 0 0.4em; scroll-margin-top: calc(var(--space) * 3); border-radius: var(--radius-sm); }
+.msg .heading-target { animation: heading-flash 1200ms ease-out; }
+@keyframes heading-flash {
+  0% { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+  100% { background: transparent; }
+}
+::highlight(parzi-find) {
+  background: color-mix(in srgb, var(--warn) 30%, transparent);
+  color: var(--text);
+}
+::highlight(parzi-find-current) {
+  background: color-mix(in srgb, var(--accent) 44%, transparent);
+  color: var(--text);
+}
 .msg h1 { font-size: var(--fs-xl); }
 .msg h2 { font-size: var(--fs-lg); }
 .msg h3, .msg h4, .msg h5, .msg h6 { font-size: var(--fs-base); }

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { bareWebRefs, chipLabel, fileLink, fileRefHref, fileRefs, gitRefs, isBranchLike, joinPath, safeDecode, vaultRefs, webLink, wholeRef, wikiRefs } from "../src/lib/linkRules.ts";
+import { bareWebRefs, chipLabel, fileLink, fileRefHref, fileRefs, fileUriPath, gitRefs, isBranchLike, joinPath, localFileSafety, safeDecode, splitHref, vaultRefs, webLink, wholeRef, wikiRefs } from "../src/lib/linkRules.ts";
 
 test("relative links resolve beside the note or file they sit in", () => {
   assert.equal(joinPath("projects/parzi", "mobile-viewers.md"), "projects/parzi/mobile-viewers.md");
@@ -257,4 +257,29 @@ test("workspace file paths and root configs are linked cleanly", () => {
     vault: false,
     label: "ui/src/App.svelte:10-20",
   });
+});
+
+test("splitHref preserves anchors, strips queries, decodes once, and keeps drive letters", () => {
+  assert.deepEqual(splitHref("other.md#getting-started"), { path: "other.md", hash: "getting-started" });
+  assert.deepEqual(splitHref("C%23.md?raw=1#part%201"), { path: "C#.md", hash: "part 1" });
+  assert.deepEqual(splitHref("D:\\Repos\\Parzi\\README.md:12-20#intro"), {
+    path: "D:/Repos/Parzi/README.md",
+    hash: "intro",
+  });
+  assert.deepEqual(splitHref("#toc-item"), { path: "", hash: "toc-item" });
+});
+
+test("localFileSafety allows disk markdown under projects/ or brain/ and refuses executables or UNC", () => {
+  assert.deepEqual(localFileSafety("D:/Projects/app/docs/guide.md"), {
+    ok: true,
+    path: "D:\\Projects\\app\\docs\\guide.md",
+  });
+  assert.deepEqual(localFileSafety("D:/brain/notes/a.md"), {
+    ok: true,
+    path: "D:\\brain\\notes\\a.md",
+  });
+  assert.equal(localFileSafety("//server/share/a.md").ok, false);
+  assert.equal(localFileSafety("C:/tools/run.exe").ok, false);
+  assert.equal(fileUriPath("file:///D:/Projects/app/README.md#top"), "D:\\Projects\\app\\README.md");
+  assert.equal(fileUriPath("file://server/share/a.md"), null);
 });

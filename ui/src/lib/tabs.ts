@@ -80,6 +80,10 @@ export interface Tab {
   doc?: ArtifactDoc;
   /** An artifact tab holding a file or note, shown in the file reader. */
   file?: boolean;
+  /** Path kept across restarts for restorable file/note tabs (hydrated from disk/vault on launch). */
+  filePath?: string;
+  /** Ephemeral heading jump request for the file reader (`file.md#section`). */
+  anchor?: { hash: string; seq: number };
   composer: TabComposerState;
 }
 
@@ -118,12 +122,23 @@ export function pageTab(url = "", id = tabId(), owner: string | null = null, gro
 
 const RESTORED = new Set(["session", "page"]);
 
-export function restoreTab<T extends { kind?: unknown; title?: unknown }>(t: T): T | null {
-  return typeof t.kind === "string" && RESTORED.has(t.kind) ? t : null;
+/** True when a file/note id names something on disk or in the brain vault that can be reopened after restart. */
+export function isRestorableFilePath(path: string | undefined): boolean {
+  return !!path && (/[\\/]/.test(path) || /\.(md|markdown)$/i.test(path));
+}
+
+export function restoreTab<T extends { kind?: unknown; title?: unknown; file?: unknown; filePath?: unknown }>(t: T): T | null {
+  if (typeof t.kind !== "string") return null;
+  if (RESTORED.has(t.kind)) return t;
+  if (t.kind === "artifact" && t.file === true && typeof t.filePath === "string" && isRestorableFilePath(t.filePath)) {
+    return t;
+  }
+  return null;
 }
 
 export function artifactTab(doc: ArtifactDoc, group: string | null, file = false): Tab {
-  return { id: tabId(), kind: "artifact", title: doc.title, group, doc, file: file || undefined, composer: defaultComposer() };
+  const filePath = file && isRestorableFilePath(doc.id) ? doc.id : undefined;
+  return { id: tabId(), kind: "artifact", title: doc.title, group, doc, file: file || undefined, filePath, composer: defaultComposer() };
 }
 
 /** The host and port a URL points at, without "www.", or "" when it has none. */

@@ -6,6 +6,10 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+- Open `.md` and `.markdown` files directly with Parzi (OS "Open with" / double-click file association, single-instance handoff, and drag-and-drop onto the window).
+- Markdown links and navigation work reliably: relative, parent, repo-root, extensionless, directory, and Windows drive links resolve cleanly without hijacking on-disk `projects/` or `brain/` folders; in-page `#heading` Table of Contents links and cross-file `file.md#section` anchors jump straight to the heading.
+- Markdown and file tabs remember where you were scrolled (across tab switches and restarts), stay open across restarts, live-reload when edited on disk, and render local relative images (`![diagram](./arch.png)`).
+- Press `Ctrl+F` (`Cmd+F` on macOS) to find in page inside threads and open files, with match highlighting and `Enter` / `Shift+Enter` navigation.
 - Antigravity no longer dies mid-work. When it waited on its own subagents, or narrated while a command ran in the background, Parzi took the quiet for a hung agent, ended the turn and stopped the agent with its subagents and command. Now the turn waits until Antigravity says it's done.
 - The chips above the composer (a running dev server, the session plan) have the composer's glass, so they stay readable over the thread scrolling behind them.
 - Sessions and subagents are told apart. A session the agent starts reads "Started session · Audit: CRM", and clicking that step opens it. Work the agent hands to its own subagents (Claude's Agent tool, Antigravity's subagents) reads "Asked a subagent · Clean the mail app"; it runs inside the agent and can't be opened. The Running card lists the sessions this one started first, always in view, each with its state and what it's doing right now; click one to open it.

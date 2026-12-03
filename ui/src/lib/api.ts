@@ -277,6 +277,10 @@ export const api = {
   artifactFrame: (html: string) => invoke<string>("artifact_frame", { html }),
   readImageDataUrl: (path: string, cwd: string) => invoke<string>("read_image_data_url", { path, cwd }),
   readTextFile: (path: string) => invoke<string>("read_text_file", { path }),
+  fileStamp: (path: string) => invoke<string | null>("file_stamp", { path }),
+  resolveLocalLink: (target: string, baseDir: string, workspaceDir: string) =>
+    invoke<string | null>("resolve_local_link", { target, baseDir, workspaceDir }),
+  takePendingFiles: () => invoke<string[]>("take_pending_files"),
   toolImage: (session: string, path: string) => invoke<string>("tool_image", { session, path }),
 
   providerStatuses: () => invoke<ProviderStatus[]>("provider_statuses"),
@@ -537,5 +541,9 @@ export function deskSync(tabs: DeskTab[], rev: number, active: string) {
 
 export function onDesk(cb: (cmd: DeskCmd) => void) {
   return listen<DeskCmd>("parzi://desk", (ev) => cb(ev.payload));
+}
+
+export function onOpenFiles(cb: () => void) {
+  return listen("parzi://open-files", () => cb());
 }
 

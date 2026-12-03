@@ -1,6 +1,19 @@
 import { api } from "./api";
+import { scrollToHeading } from "./headings";
 import { toast, toastError } from "./toast";
-import { fileLink, isBranchLike, joinPath, safeDecode, webLink } from "./linkRules";
+import { fileLink, fileUriPath, isBranchLike, joinPath, localFileSafety, safeDecode, splitHref, webLink } from "./linkRules";
+
+export interface OpenFileDetail {
+  path: string;
+  hash?: string;
+  fallbackNote?: string;
+}
+
+export interface OpenNoteDetail {
+  path: string;
+  hash?: string;
+  fallbackDisk?: string;
+}
 
 async function copyText(text: string, label: string) {
   try {
@@ -11,34 +24,86 @@ async function copyText(text: string, label: string) {
   }
 }
 
-async function openFile(href: string) {
-  const link = fileLink(href);
-  if (link.kind === "note") {
-    openNote(link.path);
-  } else if (link.kind === "refuse") {
-    toast(link.reason, true);
-  } else {
-    // The side bar reads text in the workspace; anything else opens outside Parzi.
-    document.dispatchEvent(new CustomEvent<string>("parzi:open-file", { detail: link.path.replace(/:\d+(?:[-:]\d+)?$/, "") }));
+function dispatchOpenFile(path: string, hash?: string, fallbackNote?: string) {
+  const detail: OpenFileDetail = { path: path.replace(/:\d+(?:[-:]\d+)?$/, "") };
+  if (hash) detail.hash = hash;
+  if (fallbackNote) detail.fallbackNote = fallbackNote;
+  document.dispatchEvent(new CustomEvent<OpenFileDetail>("parzi:open-file", { detail }));
+}
+
+function dispatchOpenSafe(rawPath: string, hash?: string, fallbackNote?: string) {
+  const safe = localFileSafety(rawPath);
+  if (!safe.ok) {
+    toast(safe.reason, true);
+    return;
+  }
+  dispatchOpenFile(safe.path, hash, fallbackNote);
+}
+
+function openNote(path: string, hash?: string, fallbackDisk?: string) {
+  const unlined = path.split("#")[0].replace(/:\d+(?:[-:]\d+)?$/, "");
+  const detail: OpenNoteDetail = { path: unlined };
+  if (hash) detail.hash = hash;
+  if (fallbackDisk) detail.fallbackDisk = fallbackDisk;
+  document.dispatchEvent(new CustomEvent<OpenNoteDetail>("parzi:open-note", { detail }));
+}
+
+function scrollCurrentDoc(anchor: HTMLElement, rawHash: string) {
+  const root = anchor.closest<HTMLElement>(".doc, .msg") ?? document.body;
+  if (!scrollToHeading(root, rawHash, true)) {
+    const label = safeDecode(rawHash.replace(/^#/, "")).trim();
+    if (label) toast(`Couldn't find section "${label}".`);
   }
 }
 
-function openNote(path: string) {
-  const unlined = path.split("#")[0].replace(/:\d+(?:[-:]\d+)?$/, "");
-  document.dispatchEvent(new CustomEvent<string>("parzi:open-note", { detail: unlined }));
+async function openFileUri(href: string, folder: string, workspaceFolder: string) {
+  const { hash } = splitHref(href);
+  const link = fileLink(href);
+  if (link.kind === "refuse") {
+    toast(link.reason, true);
+    return;
+  }
+  if (link.kind === "note") {
+    const disk = fileUriPath(href);
+    const inBrain = !!disk && /[\\/]\.parzi[\\/]brain[\\/]/i.test(disk);
+    if (disk && !inBrain) {
+      const found = await api.resolveLocalLink(disk, "", "").catch(() => null);
+      if (found) {
+        dispatchOpenSafe(found, hash, link.path);
+        return;
+      }
+    }
+    openNote(link.path, hash, disk ?? undefined);
+    return;
+  }
+  const found = await api.resolveLocalLink(link.path, folder, workspaceFolder).catch(() => null);
+  dispatchOpenSafe(found ?? link.path, hash);
 }
 
 /**
- * `folder` is where relative links resolve. `noteDir` is set when the link sits
- * in a vault note, so `other.md` or `../x.md` there opens the note beside it.
+ * `folder` is where relative links resolve (usually the open file's directory).
+ * `noteDir` is set when the link sits in a vault note, so `other.md` or `../x.md`
+ * there opens the note beside it. `workspaceFolder` is the session/project root,
+ * used as a fallback for repo-relative and leading-slash links.
  */
-export async function handleLinkClick(e: MouseEvent, folder = "", noteDir: string | null = null): Promise<boolean> {
+export async function handleLinkClick(
+  e: MouseEvent,
+  folder = "",
+  noteDir: string | null = null,
+  workspaceFolder = "",
+): Promise<boolean> {
   const anchor = (e.target as HTMLElement).closest?.("a");
   if (!anchor) return false;
   e.preventDefault();
   e.stopPropagation();
-  const href = anchor.getAttribute("href") ?? "";
+  const href = (anchor.getAttribute("href") ?? "").trim();
   if (!href) return true;
+
+  // In-page ToC / anchor link (`#section-name`).
+  if (href.startsWith("#")) {
+    scrollCurrentDoc(anchor, href);
+    return true;
+  }
 
   // A commit SHA, UUID or range chip copies on click: there is nowhere
   // to open it to without a known remote.
@@ -52,45 +117,83 @@ export async function handleLinkClick(e: MouseEvent, folder = "", noteDir: strin
   }
 
   if (href.startsWith("brain://") || href.startsWith("parzi:note/")) {
-    const rawPath = href.replace(/^(brain:\/\/|parzi:note\/)/, "").split("#")[0];
-    openNote(safeDecode(rawPath).replace(/\\/g, "/"));
+    const { path: rawPath, hash } = splitHref(href.replace(/^(brain:\/\/|parzi:note\/)/, ""));
+    if (!rawPath) {
+      if (hash) scrollCurrentDoc(anchor, hash);
+      return true;
+    }
+    const base = folder || workspaceFolder;
+    const vaultRoot = /^(projects|notes|widgets)\//i.test(rawPath);
+    if (noteDir === null && base && !vaultRoot) {
+      const disk = await api.resolveLocalLink(rawPath, folder, workspaceFolder).catch(() => null);
+      if (disk) {
+        dispatchOpenSafe(disk, hash, rawPath);
+        return true;
+      }
+    }
+    const notePath =
+      noteDir !== null && !vaultRoot && !/^([a-z]:\/|\/)/i.test(rawPath) ? joinPath(noteDir || ".", rawPath) : rawPath;
+    const fallbackDisk = base ? await api.resolveLocalLink(rawPath, folder, workspaceFolder).catch(() => null) : null;
+    openNote(notePath, hash, fallbackDisk ?? undefined);
     return true;
   }
 
   if (/^file:/i.test(href)) {
-    await openFile(href);
+    await openFileUri(href, folder, workspaceFolder);
     return true;
   }
 
   if (!/^https?:\/\//i.test(href)) {
-    const path = safeDecode(href.split("#")[0]).replace(/\\/g, "/");
-    if (!path) return true;
-    const vaultRoot = /^(projects|notes|widgets)\//i.test(path);
-    if (noteDir !== null && !vaultRoot && !/^([a-z]:\/|\/)/i.test(path)) {
-      openNote(joinPath(noteDir || ".", path));
+    const { path, hash } = splitHref(href);
+    if (!path) {
+      if (hash) scrollCurrentDoc(anchor, hash);
       return true;
     }
-    const note = vaultRoot || (!folder && /\.md$/i.test(path));
-    if (note) {
-      openNote(path);
-    } else if (isBranchLike(path)) {
+    const vaultRoot = /^(projects|notes|widgets)\//i.test(path);
+    if (noteDir !== null) {
+      const notePath = vaultRoot || /^([a-z]:\/|\/)/i.test(path) ? path : joinPath(noteDir || ".", path);
+      const fallbackDisk = workspaceFolder
+        ? await api.resolveLocalLink(path, workspaceFolder, "").catch(() => null)
+        : null;
+      openNote(notePath, hash, fallbackDisk ?? undefined);
+      return true;
+    }
+    if (/^[a-z][a-z0-9+.-]*:(?![/\\\d])/i.test(path)) {
+      toast("That link can't be opened.", true);
+      return true;
+    }
+    const gitBase = workspaceFolder || folder;
+    if (isBranchLike(path)) {
       // A real branch copies; anything else falls through to a file open.
       let branch = false;
-      if (folder) {
-        const names = await api.gitBranches(folder).then((b) => b.all ?? [], () => [] as string[]);
+      if (gitBase) {
+        const names = await api.gitBranches(gitBase).then((b) => b.all ?? [], () => [] as string[]);
         branch = names.includes(path) || names.includes(path.replace(/^origin\//, ""));
       }
-      if (branch || !folder) {
+      if (branch || !gitBase) {
         await copyText(path, `branch ${path}`);
         return true;
       }
-      const file = path.replace(/:\d+(?:[-:]\d+)?$/, "");
-      const full = /^([a-z]:\/|\/)/i.test(file) ? file : `${folder.replace(/[\\/]+$/, "")}/${file.replace(/^\.\//, "")}`;
-      await openFile(`file:///${full.replace(/^\//, "")}`);
-    } else if (folder && path && !/^[a-z][a-z0-9+.-]*:(?![/\d])/i.test(path)) {
-      const file = path.replace(/:\d+(?:[-:]\d+)?$/, "");
-      const full = /^([a-z]:\/|\/)/i.test(file) ? file : `${folder.replace(/[\\/]+$/, "")}/${file.replace(/^\.\//, "")}`;
-      await openFile(`file:///${full.replace(/^\//, "")}`);
+    }
+    const hasBase = Boolean(folder || workspaceFolder);
+    const isAbs = /^([a-z]:\/|\/)/i.test(path);
+    if (hasBase || isAbs) {
+      const resolved = await api.resolveLocalLink(path, folder, workspaceFolder).catch(() => null);
+      if (resolved) {
+        dispatchOpenSafe(resolved, hash);
+        return true;
+      }
+      if (vaultRoot) {
+        openNote(path, hash);
+        return true;
+      }
+      const fallbackPath = isAbs ? path : joinPath(folder || workspaceFolder, path);
+      const fallbackNote = /\.(md|markdown)$/i.test(path) ? path : undefined;
+      dispatchOpenSafe(fallbackPath, hash, fallbackNote);
+      return true;
+    }
+    if (vaultRoot || /\.(md|markdown)$/i.test(path)) {
+      openNote(path, hash);
     } else {
       toast("That link can't be opened.", true);
     }

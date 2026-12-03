@@ -6,6 +6,7 @@ import { reportMarkdown } from "./mdReport";
 import { mathAt, readableTex } from "./mdMath";
 import { splitBlocks } from "./liveBlocks";
 import { bareWebRefs, chipLabel, fileRefHref, fileRefs, gitRefs, vaultRefs, wholeRef, wikiRefs } from "./linkRules";
+import { createSlugger } from "./headings";
 
 export const richReady = writable(false);
 
@@ -166,7 +167,7 @@ md.core.ruler.after("parzi-bare-names", "parzi-bare-links", (state) => {
 
 const defaultValidateLink = md.validateLink.bind(md);
 md.validateLink = (url: string) => {
-  if (/^(?:file|brain|parzi|asset):/i.test(url)) return true;
+  if (/^(?:file|brain|parzi|asset):|^[a-z]:[\\/]/i.test(url)) return true;
   return defaultValidateLink(url);
 };
 
@@ -482,6 +483,30 @@ md.core.ruler.push("parzi-file-links", (state) => {
 
 reportMarkdown(md);
 
+function headingPlainText(tokens: { type: string; content: string; children?: unknown[] | null }[] | null | undefined): string {
+  if (!tokens) return "";
+  let out = "";
+  for (const t of tokens) {
+    if (t.type === "text" || t.type === "code_inline") out += t.content;
+    else if (t.type === "softbreak" || t.type === "hardbreak") out += " ";
+    else if (Array.isArray(t.children) && t.children.length) {
+      out += headingPlainText(t.children as { type: string; content: string; children?: unknown[] | null }[]);
+    }
+  }
+  return out;
+}
+
+md.core.ruler.push("parzi-heading-ids", (state) => {
+  const slug = createSlugger();
+  const toks = state.tokens;
+  for (let i = 0; i + 1 < toks.length; i++) {
+    if (toks[i].type !== "heading_open" || toks[i + 1].type !== "inline") continue;
+    const text = headingPlainText(toks[i + 1].children) || toks[i + 1].content;
+    const id = slug(text);
+    if (id) toks[i].attrSet("id", id);
+  }
+});
+
 const mdCache = new Map<string, string>();
 const MD_CACHE_MAX = 400;
 
@@ -492,13 +517,20 @@ DOMPurify.addHook("afterSanitizeAttributes", (node) => {
   if (tag === "a") {
     const href = node.getAttribute("href");
     if (href && /^data:/i.test(href.trim())) node.removeAttribute("href");
-    node.setAttribute("target", "_blank");
-    node.setAttribute("rel", "noopener noreferrer");
+    if (!href || !href.trim().startsWith("#")) {
+      node.setAttribute("target", "_blank");
+      node.setAttribute("rel", "noopener noreferrer");
+    }
   } else if (tag === "img" || tag === "image") {
+    const rawSrc = node.getAttribute("src")?.trim() ?? "";
     const refs = ["src", "href", "xlink:href"].map((a) => node.getAttribute(a)).filter((v): v is string => v !== null);
     if (node.hasAttribute("srcset") || !refs.length || refs.some((v) => !LOCAL_IMAGE.test(v))) {
       for (const a of ["src", "srcset", "href", "xlink:href"]) node.removeAttribute(a);
-      node.setAttribute("title", "Remote image not loaded");
+      if (tag === "img" && rawSrc && !/^(?:https?:|data:|blob:|javascript:|\/\/|\\\\)/i.test(rawSrc)) {
+        node.setAttribute("data-local-src", rawSrc);
+      } else {
+        node.setAttribute("title", "Remote image not loaded");
+      }
     }
   }
 });
@@ -519,7 +551,7 @@ export function renderMarkdown(src: string, cache = true): string {
     }
   }
   const res = DOMPurify.sanitize(md.render(src), {
-    ALLOWED_URI_REGEXP: /^(?:(?:https?|parzi|brain|file|asset):|data:image\/|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i,
+    ALLOWED_URI_REGEXP: /^(?:(?:https?|parzi|brain|file|asset):|[a-z]:[\\/]|data:image\/|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i,
   });
   if (!cache) return res;
   if (mdCache.size >= MD_CACHE_MAX) {

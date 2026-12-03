@@ -1,6 +1,6 @@
 import { writable, type Writable } from "svelte/store";
 import { iconFor, rememberIcon, type Closed } from "./pageRules";
-import { restoreTab, type Tab } from "./tabs";
+import { isRestorableFilePath, restoreTab, type Tab } from "./tabs";
 import { toast } from "./toast";
 
 export interface Visit {
@@ -74,7 +74,19 @@ export function titleVisit(url: string, title: string) {
 const TABS_KEY = "parzi.tabs.v1";
 
 export function saveTabs(tabs: Tab[], active: string) {
-  const slim = tabs.map(({ id, kind, title, sessionId, url, cwd, group }) => ({ id, kind, title, sessionId, url, cwd, group }));
+  const slim = tabs.map(({ id, kind, title, sessionId, url, cwd, group, file, filePath, doc }) => {
+    const savedPath = filePath || (file && isRestorableFilePath(doc?.id) ? doc?.id : undefined);
+    return {
+      id,
+      kind,
+      title,
+      sessionId,
+      url,
+      cwd,
+      group,
+      ...(savedPath ? { file: true, filePath: savedPath } : {}),
+    };
+  });
   store(TABS_KEY, { tabs: slim, active });
 }
 

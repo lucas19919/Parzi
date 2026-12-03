@@ -42,17 +42,38 @@
     const name = id.split(/[\\/]/).pop() || id;
     return { id, title: name, kind: "image", content: id, version: 1 };
   }
+
+  let brainRootPromise: Promise<string> | null = null;
+  function getBrainRoot(): Promise<string> {
+    if (!brainRootPromise) brainRootPromise = brain.dir().catch(() => "");
+    return brainRootPromise;
+  }
+
+  const INLINE_IMG_MAX = 64;
+  const inlineImgCache = new Map<string, string>();
+  function cacheInlineImg(key: string, url: string) {
+    inlineImgCache.delete(key);
+    inlineImgCache.set(key, url);
+    while (inlineImgCache.size > INLINE_IMG_MAX) {
+      const oldest = inlineImgCache.keys().next().value;
+      if (oldest) inlineImgCache.delete(oldest);
+      else break;
+    }
+  }
 </script>
 
 <script lang="ts">
-  import { createEventDispatcher } from "svelte";
+  import { createEventDispatcher, onDestroy, onMount, tick } from "svelte";
   import { cubicOut } from "svelte/easing";
   import Icon from "./Icon.svelte";
   import ResizeGrip from "./ResizeGrip.svelte";
   import { api, brain } from "./api";
+  import { scrollToHeading } from "./headings";
+  import { joinPath, splitHref } from "./linkRules";
   import { saveFile } from "./saveFile";
   import { codeBlockClick, fenced, mdHtml, richReady } from "./md";
   import { handleLinkClick } from "./links";
+  import { flushReaderScroll, loadReaderScroll, saveReaderScroll } from "./readerScroll";
   import { toast, toastError } from "./toast";
   import { tooltip } from "./tooltip";
   import { viewImage } from "./imageViewer";
@@ -66,10 +87,36 @@
   /** Full screen over the thread (a pin or a link opened it): no grip, and
    *  the back arrow above closes it instead of its own button. */
   export let full = false;
+  /** Optional `#heading` target when opened from a cross-file anchor link. */
+  export let anchor: { hash: string; seq: number } | null = null;
 
-  const dispatch = createEventDispatcher<{ close: void; resize: { width: number } }>();
+  const dispatch = createEventDispatcher<{ close: void; resize: { width: number }; update: { id: string; content: string } }>();
 
   let copied = false;
+  let docEl: HTMLElement | null = null;
+  let mounted = false;
+  let restoring = false;
+  let appliedDocId = "";
+  let appliedAnchorSeq = 0;
+  let lastRich = $richReady;
+  let lastContent = "";
+  let restoreSeq = 0;
+  let inlineImgSeq = 0;
+  let imgRev = 0;
+  let lastStamp: string | null = null;
+  let stampForId = "";
+  let checking = false;
+  let pollTimer: ReturnType<typeof setInterval> | null = null;
+
+  export function scrollContainer(): HTMLElement | null {
+    return docEl;
+  }
+
+  function dirOf(path: string): string {
+    const cut = path.replace(/[\\/][^\\/]*$/, "");
+    if (!cut) return path.startsWith("/") ? "/" : "";
+    return /^[a-z]:$/i.test(cut) ? `${cut}/` : cut;
+  }
 
   /** Opens and closes by its width, as the side bar does, so the thread
    *  narrows smoothly instead of jumping. */
@@ -92,9 +139,9 @@
   $: onDisk = !!doc && ABSOLUTE.test(doc.id);
   $: isNote = !!doc && !onDisk && MD.test(doc.id);
   // Relative links resolve beside the open file or note, not at the project root.
-  $: linkFolder = onDisk ? doc!.id.replace(/[\\/][^\\/]*$/, "") : folder;
+  $: linkFolder = onDisk ? dirOf(doc!.id) : folder;
   $: noteDir = isNote ? doc!.id.replace(/\\/g, "/").replace(/\/?[^/]*$/, "") : null;
-  $: imgKey = image ? `${doc!.id}:${doc!.version}` : "";
+  $: imgKey = image ? `${doc!.id}:${doc!.version}:${imgRev}` : "";
   $: if (imgKey && imgKey !== imgLoaded) {
     imgLoaded = imgKey;
     imgUrl = null;
@@ -111,6 +158,184 @@
   let imgUrl: string | null = null;
   let imgErr = "";
   let imgLoaded = "";
+
+  async function hydrateLocalImages() {
+    if (!mounted || !markdown || !doc) return;
+    const my = ++inlineImgSeq;
+    await tick();
+    if (my !== inlineImgSeq) return;
+    const el = docEl;
+    if (!el) return;
+    const imgs = Array.from(el.querySelectorAll<HTMLImageElement>("img[data-local-src]"));
+    if (!imgs.length) return;
+    let base = linkFolder;
+    let ws = folder;
+    if (isNote) {
+      const root = await getBrainRoot();
+      if (my !== inlineImgSeq) return;
+      if (root) {
+        ws = root;
+        base = noteDir ? joinPath(root, noteDir) : root;
+      }
+    }
+    await Promise.all(
+      imgs.map(async (img) => {
+        const raw = img.getAttribute("data-local-src");
+        if (!raw) return;
+        const { path: target } = splitHref(raw);
+        if (!target) return;
+        const resolved = (await api.resolveLocalLink(target, base, ws).catch(() => null)) ?? (ABSOLUTE.test(target) ? target : base ? joinPath(base, target) : target);
+        if (my !== inlineImgSeq) return;
+        const cached = inlineImgCache.get(resolved);
+        if (cached) {
+          img.src = cached;
+          img.removeAttribute("data-local-src");
+          return;
+        }
+        try {
+          const url = await api.readImageDataUrl(resolved, base);
+          if (my !== inlineImgSeq) return;
+          cacheInlineImg(resolved, url);
+          img.src = url;
+          img.removeAttribute("data-local-src");
+        } catch {
+          if (my === inlineImgSeq) img.title = `Couldn't load image: ${target}`;
+        }
+      }),
+    );
+  }
+
+  async function checkForUpdates(force = false) {
+    if (!mounted || !doc || checking || (!force && document.hidden)) return;
+    if (!onDisk && !isNote) return;
+    const id = doc.id;
+    checking = true;
+    try {
+      if (onDisk) {
+        const stamp = await api.fileStamp(id).catch(() => null);
+        if (!mounted || !doc || doc.id !== id) return;
+        if (stampForId !== id) {
+          stampForId = id;
+          lastStamp = stamp;
+          return;
+        }
+        if (stamp && lastStamp && stamp !== lastStamp) {
+          lastStamp = stamp;
+          if (image) {
+            imgRev += 1;
+          } else {
+            const fresh = await api.readTextFile(id).catch(() => null);
+            if (mounted && doc && doc.id === id && fresh !== null && fresh !== doc.content) {
+              inlineImgCache.clear();
+              dispatch("update", { id, content: fresh });
+            }
+          }
+        } else if (stamp && !lastStamp) {
+          lastStamp = stamp;
+        }
+      } else if (isNote) {
+        const fresh = await brain.read(id).catch(() => null);
+        if (mounted && doc && doc.id === id && fresh !== null && fresh !== doc.content) {
+          inlineImgCache.clear();
+          dispatch("update", { id, content: fresh });
+        }
+      }
+    } finally {
+      checking = false;
+    }
+  }
+
+  async function applyPosition(targetAnchor: { hash: string; seq: number } | null, smooth: boolean) {
+    if (!mounted || !doc) return;
+    const id = doc.id;
+    const my = ++restoreSeq;
+    restoring = true;
+    await tick();
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    if (my !== restoreSeq || !doc || doc.id !== id) return;
+    const el = docEl;
+    if (!el) {
+      restoring = false;
+      return;
+    }
+    if (targetAnchor?.hash) {
+      const jumped = scrollToHeading(el, targetAnchor.hash, smooth);
+      if (jumped) saveReaderScroll(id, el.scrollTop);
+      else el.scrollTop = loadReaderScroll(id);
+    } else {
+      el.scrollTop = loadReaderScroll(id);
+    }
+    requestAnimationFrame(() => {
+      if (my === restoreSeq) restoring = false;
+    });
+  }
+
+  onMount(() => {
+    mounted = true;
+    appliedDocId = doc?.id ?? "";
+    lastContent = doc?.content ?? "";
+    const pendingAnchor = anchor && anchor.seq !== appliedAnchorSeq ? anchor : null;
+    if (pendingAnchor) appliedAnchorSeq = pendingAnchor.seq;
+    void applyPosition(pendingAnchor, false);
+    void hydrateLocalImages();
+    void checkForUpdates(true);
+    const onFocus = () => void checkForUpdates(true);
+    const onVis = () => {
+      if (!document.hidden) void checkForUpdates(true);
+    };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVis);
+    pollTimer = setInterval(() => void checkForUpdates(false), onDisk ? 1500 : 3000);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVis);
+      if (pollTimer) clearInterval(pollTimer);
+    };
+  });
+
+  onDestroy(() => {
+    const el = docEl;
+    if (el && doc && !restoring) saveReaderScroll(doc.id, el.scrollTop);
+    flushReaderScroll();
+  });
+
+  $: if (mounted && doc && doc.id !== appliedDocId) {
+    const prev = docEl;
+    if (prev && appliedDocId && !restoring) saveReaderScroll(appliedDocId, prev.scrollTop);
+    appliedDocId = doc.id;
+    lastContent = doc.content;
+    stampForId = "";
+    lastStamp = null;
+    const pendingAnchor = anchor && anchor.seq !== appliedAnchorSeq ? anchor : null;
+    if (pendingAnchor) appliedAnchorSeq = pendingAnchor.seq;
+    void applyPosition(pendingAnchor, false);
+    void hydrateLocalImages();
+    void checkForUpdates(true);
+  }
+
+  $: if (mounted && doc && doc.id === appliedDocId && doc.content !== lastContent) {
+    lastContent = doc.content;
+    void applyPosition(null, false);
+    void hydrateLocalImages();
+  }
+
+  $: if (mounted && anchor && anchor.seq !== appliedAnchorSeq) {
+    appliedAnchorSeq = anchor.seq;
+    void applyPosition(anchor, true);
+  }
+
+  $: if (mounted && $richReady !== lastRich) {
+    lastRich = $richReady;
+    void applyPosition(null, false);
+    void hydrateLocalImages();
+  }
+
+  function onScroll() {
+    if (restoring || !doc) return;
+    const el = docEl;
+    if (!el) return;
+    saveReaderScroll(doc.id, el.scrollTop);
+  }
 
   function copy() {
     if (!doc) return;
@@ -138,8 +363,14 @@
 
   function onDocClick(e: MouseEvent) {
     void (async () => {
-      if (await handleLinkClick(e, linkFolder, noteDir)) return;
-      codeBlockClick(e.target as HTMLElement);
+      if (await handleLinkClick(e, linkFolder, noteDir, folder)) return;
+      const target = e.target as HTMLElement;
+      const img = target.closest?.("img") as HTMLImageElement | null;
+      if (img && img.src && !img.closest("a") && !img.classList.contains("photo")) {
+        viewImage(img.src, img.alt || doc.title);
+        return;
+      }
+      codeBlockClick(target);
     })();
   }
 </script>
@@ -163,7 +394,7 @@
       </span>
     </div>
     <!-- svelte-ignore a11y-no-static-element-interactions a11y-click-events-have-key-events -->
-    <div class="doc msg" on:click={onDocClick}>
+    <div class="doc msg" bind:this={docEl} on:scroll={onScroll} on:click={onDocClick}>
       {#key `${doc.id}:${doc.version}:${$richReady}`}
         {#if image}
           {#if imgUrl}

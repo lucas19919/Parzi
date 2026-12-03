@@ -227,7 +227,274 @@ pub async fn list_files(root: String, query: String) -> Result<Vec<String>, Stri
 }
 
 const READ_IMAGE_MAX: u64 = 8 * 1024 * 1024;
-const READ_TEXT_MAX: u64 = 1_000_000;
+const READ_TEXT_MAX: u64 = 4_000_000;
+
+/// Files handed to Parzi from the OS (double-click, Open With, single-instance
+/// handoff, or macOS open events), drained once the window is ready.
+#[derive(Default)]
+pub(crate) struct PendingFiles(std::sync::Mutex<Vec<String>>);
+
+impl PendingFiles {
+    pub(crate) fn new(initial: Vec<String>) -> Self {
+        Self(std::sync::Mutex::new(initial))
+    }
+
+    pub(crate) fn push(&self, paths: Vec<String>) {
+        if paths.is_empty() {
+            return;
+        }
+        let mut q = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        q.extend(paths);
+    }
+
+    pub(crate) fn take(&self) -> Vec<String> {
+        let mut q = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        std::mem::take(&mut *q)
+    }
+}
+
+#[tauri::command]
+pub fn take_pending_files(state: State<'_, PendingFiles>) -> Vec<String> {
+    state.take()
+}
+
+fn percent_decode(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            let hex = |b: u8| match b {
+                b'0'..=b'9' => Some(b - b'0'),
+                b'a'..=b'f' => Some(b - b'a' + 10),
+                b'A'..=b'F' => Some(b - b'A' + 10),
+                _ => None,
+            };
+            if let (Some(hi), Some(lo)) = (hex(bytes[i + 1]), hex(bytes[i + 2])) {
+                out.push((hi << 4) | lo);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8(out).unwrap_or_else(|_| s.to_string())
+}
+
+fn is_windows_drive_abs(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && (b[2] == b'/' || b[2] == b'\\')
+}
+
+fn file_uri_to_local(raw: &str) -> Option<String> {
+    let rest = raw.get(5..)?.split(['?', '#']).next().unwrap_or("");
+    let body = if let Some(after) = rest.strip_prefix("//") {
+        if after.starts_with('/') || is_windows_drive_abs(after) {
+            after
+        } else {
+            let stripped = after
+                .strip_prefix("localhost/")
+                .or_else(|| after.strip_prefix("LOCALHOST/"))?;
+            return Some(format!("/{}", percent_decode(stripped)));
+        }
+    } else {
+        rest
+    };
+    let mut decoded = percent_decode(body);
+    if decoded.starts_with('/') && is_windows_drive_abs(&decoded[1..]) {
+        decoded.remove(0);
+    }
+    if remote_or_device(&decoded) || decoded.trim().is_empty() {
+        return None;
+    }
+    Some(decoded)
+}
+
+/// Extracts existing local file paths from OS/CLI launch arguments.
+pub(crate) fn file_args(args: &[String], cwd: Option<&Path>) -> Vec<String> {
+    let fallback_cwd = std::env::current_dir().ok();
+    let base = cwd
+        .filter(|p| !p.as_os_str().is_empty())
+        .or(fallback_cwd.as_deref());
+    let mut out = Vec::new();
+    for raw in args {
+        let trimmed = raw.trim().trim_matches('"');
+        if trimmed.is_empty() || trimmed.starts_with('-') {
+            continue;
+        }
+        let candidate = if trimmed.len() >= 5 && trimmed[..5].eq_ignore_ascii_case("file:") {
+            let Some(local) = file_uri_to_local(trimmed) else {
+                continue;
+            };
+            local
+        } else {
+            if remote_or_device(trimmed) {
+                continue;
+            }
+            trimmed.to_string()
+        };
+        let path = Path::new(&candidate);
+        let full = if path.is_absolute() || is_windows_drive_abs(&candidate) {
+            normalize_lexical(path)
+        } else if let Some(dir) = base {
+            normalize_lexical(&dir.join(path))
+        } else {
+            continue;
+        };
+        if full.is_file() {
+            out.push(full.to_string_lossy().into_owned());
+        }
+    }
+    out
+}
+
+fn push_suffix(path: &Path, suffix: &str) -> PathBuf {
+    let mut s = path.as_os_str().to_os_string();
+    s.push(suffix);
+    PathBuf::from(s)
+}
+
+fn pick_existing_file(candidate: &Path) -> Option<PathBuf> {
+    let norm = normalize_lexical(candidate);
+    if norm.is_file() {
+        return Some(norm);
+    }
+    if norm.is_dir() {
+        for index in ["README.md", "readme.md", "index.md", "INDEX.md"] {
+            let p = norm.join(index);
+            if p.is_file() {
+                return Some(p);
+            }
+        }
+    }
+    let ext_is_md = norm
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("md") || e.eq_ignore_ascii_case("markdown"));
+    if !ext_is_md {
+        for suffix in [".md", ".markdown"] {
+            let with_ext = push_suffix(&norm, suffix);
+            if with_ext.is_file() {
+                return Some(with_ext);
+            }
+        }
+    }
+    None
+}
+
+fn find_repo_root(start: &Path) -> Option<PathBuf> {
+    const MARKERS: &[&str] = &[
+        ".git",
+        ".obsidian",
+        "Cargo.toml",
+        "package.json",
+        "parzi.md",
+    ];
+    let mut cur = Some(start);
+    for _ in 0..12 {
+        let dir = cur?;
+        if MARKERS.iter().any(|m| dir.join(m).exists()) {
+            return Some(dir.to_path_buf());
+        }
+        cur = dir.parent();
+    }
+    None
+}
+
+fn resolve_local_link_sync(
+    target: &str,
+    base_dir: &str,
+    workspace_dir: &str,
+) -> Result<Option<String>, String> {
+    let target = target.trim();
+    if target.is_empty() {
+        return Ok(None);
+    }
+    if remote_or_device(target) {
+        return Err("network and device paths are not opened".into());
+    }
+    let base = (!base_dir.trim().is_empty() && !remote_or_device(base_dir))
+        .then(|| normalize_lexical(Path::new(base_dir.trim())));
+    let workspace = (!workspace_dir.trim().is_empty() && !remote_or_device(workspace_dir))
+        .then(|| normalize_lexical(Path::new(workspace_dir.trim())));
+    let repo = base.as_deref().and_then(find_repo_root);
+
+    if is_windows_drive_abs(target) {
+        return Ok(pick_existing_file(Path::new(target)).map(|p| p.to_string_lossy().into_owned()));
+    }
+
+    if let Some(rel) = target.strip_prefix('/') {
+        #[cfg(not(windows))]
+        if let Some(found) = pick_existing_file(Path::new(target)) {
+            return Ok(Some(found.to_string_lossy().into_owned()));
+        }
+        let rel = rel.trim_start_matches('/');
+        if !rel.is_empty() {
+            for root in [workspace.as_ref(), repo.as_ref(), base.as_ref()]
+                .into_iter()
+                .flatten()
+            {
+                if let Some(found) = pick_existing_file(&root.join(rel)) {
+                    return Ok(Some(found.to_string_lossy().into_owned()));
+                }
+            }
+        }
+        return Ok(None);
+    }
+
+    let mut roots: Vec<&Path> = Vec::new();
+    for cand in [base.as_deref(), workspace.as_deref(), repo.as_deref()]
+        .into_iter()
+        .flatten()
+    {
+        if !roots.contains(&cand) {
+            roots.push(cand);
+        }
+    }
+    for root in roots {
+        if let Some(found) = pick_existing_file(&root.join(target)) {
+            return Ok(Some(found.to_string_lossy().into_owned()));
+        }
+    }
+    Ok(None)
+}
+
+#[tauri::command]
+pub async fn resolve_local_link(
+    target: String,
+    base_dir: String,
+    workspace_dir: String,
+) -> Result<Option<String>, String> {
+    off_thread(move || resolve_local_link_sync(&target, &base_dir, &workspace_dir)).await
+}
+
+fn file_stamp_sync(path: &str) -> Result<Option<String>, String> {
+    let p = resolve_path(path)?;
+    let Ok(meta) = std::fs::metadata(&p) else {
+        return Ok(None);
+    };
+    if !meta.is_file() {
+        return Ok(None);
+    }
+    let mtime = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_millis());
+    Ok(Some(format!("{mtime}:{}", meta.len())))
+}
+
+#[tauri::command]
+pub async fn file_stamp(path: String) -> Result<Option<String>, String> {
+    off_thread(move || file_stamp_sync(&path)).await
+}
 
 #[tauri::command]
 pub async fn read_text_file(path: String) -> Result<String, String> {
@@ -244,10 +511,27 @@ fn read_text(p: &Path) -> Result<String, String> {
         return Err("That file is too large to open here".into());
     }
     let bytes = std::fs::read(p).map_err(|e| e.to_string())?;
+    if bytes.len() >= 2 && bytes.len() % 2 == 0 {
+        if bytes[0] == 0xFF && bytes[1] == 0xFE {
+            let (pairs, _) = bytes[2..].as_chunks::<2>();
+            let units: Vec<u16> = pairs.iter().map(|&c| u16::from_le_bytes(c)).collect();
+            return String::from_utf16(&units).map_err(|_| "That file isn't text".into());
+        }
+        if bytes[0] == 0xFE && bytes[1] == 0xFF {
+            let (pairs, _) = bytes[2..].as_chunks::<2>();
+            let units: Vec<u16> = pairs.iter().map(|&c| u16::from_be_bytes(c)).collect();
+            return String::from_utf16(&units).map_err(|_| "That file isn't text".into());
+        }
+    }
     if bytes.contains(&0) {
         return Err("That file isn't text".into());
     }
-    String::from_utf8(bytes).map_err(|_| "That file isn't text".into())
+    let text = String::from_utf8(bytes).map_err(|_| "That file isn't text".to_string())?;
+    if let Some(stripped) = text.strip_prefix('\u{FEFF}') {
+        Ok(stripped.to_string())
+    } else {
+        Ok(text)
+    }
 }
 
 #[tauri::command]
@@ -624,5 +908,125 @@ mod tests {
         }
         assert!(resolve_path(r"C:\anywhere\a.txt").is_ok());
         assert!(resolve_path("/anywhere/a.txt").is_ok());
+    }
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("parzi-files-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn file_args_resolves_local_files_and_skips_flags_and_network() {
+        let dir = temp_dir("args");
+        let md = dir.join("note.md");
+        std::fs::write(&md, "# Hi").unwrap();
+        let uri = format!("file:///{}", md.to_string_lossy().replace('\\', "/"));
+        let args = vec![
+            "--devtools".into(),
+            "note.md".into(),
+            uri,
+            r"\\server\share\a.md".into(),
+            "missing.md".into(),
+        ];
+        let got = file_args(&args, Some(&dir));
+        let expected = normalize_lexical(&md).to_string_lossy().into_owned();
+        assert_eq!(got, vec![expected.clone(), expected]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn resolve_local_link_handles_relative_workspace_root_extensionless_and_dirs() {
+        let root = temp_dir("links");
+        std::fs::create_dir_all(root.join(".git")).unwrap();
+        std::fs::create_dir_all(root.join("docs").join("sub")).unwrap();
+        std::fs::create_dir_all(root.join("guides")).unwrap();
+        let readme = root.join("README.md");
+        let sibling = root.join("docs").join("sub").join("sibling.md");
+        let guide = root.join("docs").join("guide.md");
+        let v2 = root.join("docs").join("v2.0.md");
+        let dir_readme = root.join("guides").join("README.md");
+        for f in [&readme, &sibling, &guide, &v2, &dir_readme] {
+            std::fs::write(f, "# Doc").unwrap();
+        }
+        let sub = root.join("docs").join("sub");
+        let sub_s = sub.to_string_lossy();
+        let root_s = root.to_string_lossy();
+
+        // Sibling relative link
+        assert_eq!(
+            resolve_local_link_sync("./sibling.md", &sub_s, "").unwrap(),
+            Some(normalize_lexical(&sibling).to_string_lossy().into_owned())
+        );
+        // Parent relative link
+        assert_eq!(
+            resolve_local_link_sync("../../README.md", &sub_s, "").unwrap(),
+            Some(normalize_lexical(&readme).to_string_lossy().into_owned())
+        );
+        // Repo-root-relative without workspace_dir (discovered via .git)
+        assert_eq!(
+            resolve_local_link_sync("docs/guide.md", &sub_s, "").unwrap(),
+            Some(normalize_lexical(&guide).to_string_lossy().into_owned())
+        );
+        // Leading-slash root-relative link
+        assert_eq!(
+            resolve_local_link_sync("/docs/guide.md", &sub_s, &root_s).unwrap(),
+            Some(normalize_lexical(&guide).to_string_lossy().into_owned())
+        );
+        // Extensionless and dotted-name extensionless markdown links
+        assert_eq!(
+            resolve_local_link_sync("../guide", &sub_s, "").unwrap(),
+            Some(normalize_lexical(&guide).to_string_lossy().into_owned())
+        );
+        assert_eq!(
+            resolve_local_link_sync("../v2.0", &sub_s, "").unwrap(),
+            Some(normalize_lexical(&v2).to_string_lossy().into_owned())
+        );
+        // Directory link -> README.md
+        assert_eq!(
+            resolve_local_link_sync("guides", &sub_s, &root_s).unwrap(),
+            Some(
+                normalize_lexical(&dir_readme)
+                    .to_string_lossy()
+                    .into_owned()
+            )
+        );
+        // Network path refused
+        assert!(resolve_local_link_sync(r"\\attacker\share\x.md", &sub_s, "").is_err());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn read_text_handles_utf8_and_utf16_boms() {
+        let dir = temp_dir("bom");
+        let u8p = dir.join("u8.md");
+        std::fs::write(&u8p, "\u{FEFF}# Hello").unwrap();
+        assert_eq!(read_text(&u8p).unwrap(), "# Hello");
+
+        let u16p = dir.join("u16.md");
+        let mut bytes = vec![0xFFu8, 0xFE];
+        for u in "# World".encode_utf16() {
+            bytes.extend_from_slice(&u.to_le_bytes());
+        }
+        std::fs::write(&u16p, bytes).unwrap();
+        assert_eq!(read_text(&u16p).unwrap(), "# World");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn file_stamp_tracks_changes_and_rejects_network_paths() {
+        let dir = temp_dir("stamp");
+        let p = dir.join("doc.md");
+        let ps = p.to_string_lossy().into_owned();
+        assert_eq!(file_stamp_sync(&ps).unwrap(), None);
+        std::fs::write(&p, "# v1").unwrap();
+        let s1 = file_stamp_sync(&ps).unwrap();
+        assert!(s1.is_some());
+        std::fs::write(&p, "# v2 with more text").unwrap();
+        let s2 = file_stamp_sync(&ps).unwrap();
+        assert_ne!(s1, s2);
+        assert!(file_stamp_sync(r"\\attacker\share\doc.md").is_err());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
