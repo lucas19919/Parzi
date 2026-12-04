@@ -110,7 +110,6 @@
   let userScrolled = false;
   let headings: HeadingItem[] = [];
   let activeHeading = 0;
-  let navOpen = false;
 
   $: minLevel = headings.length ? Math.min(...headings.map((h) => h.level)) : 1;
 
@@ -273,10 +272,6 @@
     updateActiveHeading();
   }
 
-  function onNavFocusOut(e: FocusEvent) {
-    if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)) navOpen = false;
-  }
-
   function jumpHeading(i: number) {
     const el = docEl;
     const item = headings[i];
@@ -362,7 +357,6 @@
     appliedDocId = doc.id;
     lastContent = doc.content;
     userScrolled = false;
-    navOpen = false;
     stampForId = "";
     lastStamp = null;
     const pendingAnchor = anchor && anchor.seq !== appliedAnchorSeq ? anchor : null;
@@ -457,15 +451,7 @@
     </div>
     <div class="body-wrap">
       {#if full && markdown && headings.length >= 2}
-        <nav
-          class="dot-nav"
-          class:open={navOpen}
-          aria-label="Document sections"
-          on:mouseenter={() => (navOpen = true)}
-          on:mouseleave={() => (navOpen = false)}
-          on:focusin={() => (navOpen = true)}
-          on:focusout={onNavFocusOut}
-        >
+        <nav class="dot-nav" aria-label="Document sections">
           <div class="dots" class:dense={headings.length > 14}>
             {#each headings as h, i (i)}
               <button
@@ -473,6 +459,7 @@
                 class:active={i === activeHeading}
                 class:sub={h.level > minLevel}
                 aria-label={h.text}
+                title={h.text}
                 aria-current={i === activeHeading ? "location" : undefined}
                 on:click={() => jumpHeading(i)}
               >
@@ -480,22 +467,6 @@
               </button>
             {/each}
           </div>
-          {#if navOpen}
-            <div class="outline">
-              {#each headings as h, i (i)}
-                <button
-                  class="outline-row"
-                  class:active={i === activeHeading}
-                  style:--indent={Math.min(3, Math.max(0, h.level - minLevel))}
-                  title={h.text}
-                  on:click={() => jumpHeading(i)}
-                >
-                  <span class="row-dot" />
-                  <span class="row-label">{h.text}</span>
-                </button>
-              {/each}
-            </div>
-          {/if}
         </nav>
       {/if}
       <!-- svelte-ignore a11y-no-static-element-interactions a11y-click-events-have-key-events -->
@@ -606,7 +577,11 @@
     height: 7px;
     border-radius: 50%;
     background: color-mix(in srgb, var(--text) 24%, transparent);
-    transition: background var(--dur) ease, transform var(--dur) ease;
+    transition:
+      background-color 220ms ease,
+      transform 300ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 220ms ease;
+    will-change: transform;
   }
   .dot-btn.sub .dot {
     width: 5px;
@@ -614,72 +589,11 @@
   }
   .dot-btn:hover .dot {
     background: color-mix(in srgb, var(--text) 56%, transparent);
-    transform: scale(1.2);
+    transform: scale(1.25);
   }
   .dot-btn.active .dot {
     background: var(--text);
-    transform: scale(1.15);
-  }
-  .outline {
-    position: absolute;
-    left: 100%;
-    top: 50%;
-    transform: translateY(-50%);
-    width: 240px;
-    max-height: 60vh;
-    overflow-y: auto;
-    display: flex;
-    flex-direction: column;
-    gap: calc(var(--space) * 0.5);
-    padding: calc(var(--space) * 1.5);
-    background: var(--surface-raised);
-    border: 1px solid var(--edge);
-    border-radius: var(--radius);
-    -webkit-backdrop-filter: var(--blur);
-    backdrop-filter: var(--blur);
-    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.32);
-  }
-  .outline-row {
-    display: flex;
-    align-items: center;
-    gap: calc(var(--space) * 2);
-    width: 100%;
-    padding: calc(var(--space) * 1.25) calc(var(--space) * 2);
-    padding-left: calc(var(--space) * 2 + var(--indent, 0) * var(--space) * 3);
-    background: transparent;
-    border: none;
-    border-radius: var(--radius-in);
-    color: var(--muted);
-    font: inherit;
-    font-size: var(--fs-xs);
-    text-align: left;
-    cursor: pointer;
-    transition: background var(--dur) ease, color var(--dur) ease;
-  }
-  .outline-row:hover {
-    background: var(--hover);
-    color: var(--text);
-  }
-  .outline-row.active {
-    background: var(--selected);
-    color: var(--text);
-    font-weight: 500;
-  }
-  .row-dot {
-    width: 5px;
-    height: 5px;
-    flex: none;
-    border-radius: 50%;
-    background: color-mix(in srgb, var(--text) 24%, transparent);
-  }
-  .outline-row.active .row-dot {
-    background: var(--text);
-  }
-  .row-label {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    transform: scale(1.35);
   }
   @media (max-width: 900px) {
     .dot-nav {

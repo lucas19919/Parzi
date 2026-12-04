@@ -6,7 +6,7 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
-- Markdown and file tabs now sit over the same dimmed glass wallpaper backdrop as sessions, keep their scroll position reliably when switching tabs, and include a minimal left-side dot navigator for jumping between document headings (hover for the full outline).
+- Markdown and file tabs now sit over the same dimmed glass wallpaper backdrop as sessions, keep their scroll position reliably when switching tabs, and include a minimal left-side dot navigator for jumping between document headings, with smooth, quiet dots and no names panel.
 - Open `.md` and `.markdown` files directly with Parzi (OS "Open with" / double-click file association, single-instance handoff, and drag-and-drop onto the window).
 - Markdown links and navigation work reliably: relative, parent, repo-root, extensionless, directory, and Windows drive links resolve cleanly without hijacking on-disk `projects/` or `brain/` folders; in-page `#heading` Table of Contents links and cross-file `file.md#section` anchors jump straight to the heading.
 - Markdown and file tabs remember where you were scrolled (across tab switches and restarts), stay open across restarts, live-reload when edited on disk, and render local relative images (`![diagram](./arch.png)`).
