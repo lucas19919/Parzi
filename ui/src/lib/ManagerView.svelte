@@ -5,6 +5,7 @@
   import ProviderLogo from "./ProviderLogo.svelte";
   import { activity, sessionMarks } from "./activity";
   import { brain, type Project, type SessionMeta } from "./api";
+  import { stepIntent } from "./intentLabel";
   import { hasMark } from "./providerMarks";
   import { nameOf } from "./providerRows";
   import { folderName } from "./tabs";
@@ -113,14 +114,19 @@
   // A new search starts at the top.
   $: q, only, (pick = 0);
 
-  function lineOf(t: (typeof shown)[number]): string {
-    const where = placeOf(t);
-    const what =
-      t.mark === "waiting" ? "Waiting for you" : t.mark === "running" ? doing.get(t.id)?.label || "Working" : "";
+  /** Only show live detail when it adds information beyond the section label. */
+  function detailOf(t: (typeof shown)[number]): string {
+    if (t.mark === "running") {
+      const raw = doing.get(t.id)?.label ?? "";
+      return raw ? stepIntent(raw, true) : "";
+    }
+    return "";
+  }
+
+  function progressOf(t: (typeof shown)[number]): string {
     const steps = t.plan?.items ?? [];
     const left = steps.some((i) => i.state !== "done");
-    const progress = steps.length && left ? `${steps.filter((i) => i.state === "done").length} of ${steps.length}` : "";
-    return [where, what, progress].filter(Boolean).join(" · ");
+    return steps.length && left ? `${steps.filter((i) => i.state === "done").length}/${steps.length}` : "";
   }
 
   function whenOf(t: (typeof shown)[number]): string {
@@ -144,75 +150,169 @@
 <Page>
   <div slot="bar" class="page-tabs"><span class="page-title">Sessions</span></div>
 
-  <div class="page-search">
-    <Icon name="search" />
-    <input
-      bind:this={field}
-      bind:value={query}
-      on:keydown={onKey}
-      placeholder="Find a session"
-      aria-label="Find a session"
-      spellcheck="false"
-    />
+  <div class="head-bar">
+    <div class="page-search">
+      <Icon name="search" size={14} />
+      <input
+        bind:this={field}
+        bind:value={query}
+        on:keydown={onKey}
+        placeholder="Find a session"
+        aria-label="Find a session"
+        spellcheck="false"
+      />
+      {#if query}
+        <button class="clear-q" aria-label="Clear search" on:click={() => { query = ""; field?.focus(); }}>
+          <Icon name="close" size={12} />
+        </button>
+      {/if}
+    </div>
+    <button class="new-btn" use:tooltip={"New session (Ctrl+T)"} on:click={() => dispatch("newSession")}>
+      <Icon name="plus" size={14} />
+      <span>New</span>
+    </button>
   </div>
 
   {#if places.length > 1}
-    <div class="chips" role="group" aria-label="Project">
-      <button class="chip" class:on={!only} aria-pressed={!only} on:click={() => (only = null)}>All</button>
+    <div class="filters" role="group" aria-label="Project">
+      <button class="filter" class:on={!only} aria-pressed={!only} on:click={() => (only = null)}>All</button>
       {#each places as [p, n] (p)}
-        <button class="chip" class:on={only === p} aria-pressed={only === p} on:click={() => (only = only === p ? null : p)}>{p}<span class="n">{n}</span></button>
+        <button class="filter" class:on={only === p} aria-pressed={only === p} on:click={() => (only = only === p ? null : p)}>
+          <span>{p}</span><span class="n">{n}</span>
+        </button>
       {/each}
     </div>
   {/if}
 
   <div class="groups" bind:this={list}>
     {#each groups as g (g.label)}
-      <div class="rows">
-        <div class="row row-title"><span>{g.label}</span>{#if g.label === "Needs you" || g.label === "Working"}<span class="t-hint">{g.items.length}</span>{/if}</div>
-        {#each g.items as s (s.id)}
-          {@const agent = agentOf(s)}
-          <div class="row sess" class:on={flat[pick]?.id === s.id}>
-            <button class="row-main" title={s.title} on:click={() => dispatch("openSession", { id: s.id })} on:mouseenter={() => (pick = flat.indexOf(s))}>
-              <span class="agent" use:tooltip={nameOf(agent)}>
-                {#if hasMark(agent)}<ProviderLogo provider={agent} size={14} mono />{:else}<Icon name="chat" size={14} />{/if}
-                {#if s.mark === "waiting" || s.mark === "running"}<span class="mark {s.mark}" aria-label={s.mark === "waiting" ? "Waiting for you" : "Working"} role="img" />{/if}
-              </span>
-              <span class="row-label">
-                {s.title || "Untitled session"}
-                {#if lineOf(s)}<small class:warn={s.mark === "waiting"}>{lineOf(s)}</small>{/if}
-              </span>
-              {#if whenOf(s)}<span class="when">{whenOf(s)}</span>{/if}
-            </button>
-            <button class="icon-btn x" use:tooltip={"Delete session"} aria-label={`Delete ${s.title || "session"}`} on:click={() => dispatch("deleteSession", { id: s.id })}>
-              <Icon name="trash" size={12} />
-            </button>
-          </div>
-        {/each}
-      </div>
+      <section class="group">
+        <div class="group-head">
+          <span class="t-group">{g.label}</span>
+          {#if g.label === "Needs you" || g.label === "Working"}
+            <span class="count">{g.items.length}</span>
+          {/if}
+        </div>
+        <div class="items">
+          {#each g.items as s (s.id)}
+            {@const agent = agentOf(s)}
+            {@const detail = detailOf(s)}
+            {@const prog = progressOf(s)}
+            {@const place = !only ? placeOf(s) : ""}
+            {@const when = whenOf(s)}
+            <div class="sess" class:on={flat[pick]?.id === s.id}>
+              <button
+                class="row-main"
+                title={s.title}
+                on:click={() => dispatch("openSession", { id: s.id })}
+                on:mouseenter={() => (pick = flat.indexOf(s))}
+              >
+                <span class="lead" use:tooltip={nameOf(agent)}>
+                  {#if s.mark === "running"}
+                    <span class="spinner" aria-label="Working" role="img" />
+                  {:else if s.mark === "waiting"}
+                    <span class="wait-dot" aria-label="Waiting for you" role="img" />
+                  {:else if hasMark(agent)}
+                    <ProviderLogo provider={agent} size={14} mono />
+                  {:else}
+                    <Icon name="chat" size={14} />
+                  {/if}
+                </span>
+                <span class="name">{s.title || "Untitled session"}</span>
+                {#if detail}
+                  <span class="detail">{detail}</span>
+                {/if}
+                <span class="meta">
+                  {#if prog}<span class="prog">{prog}</span>{/if}
+                  {#if place}<span class="place">{place}</span>{/if}
+                  {#if when}<span class="when">{when}</span>{/if}
+                </span>
+              </button>
+              <button
+                class="icon-btn x"
+                use:tooltip={"Delete session"}
+                aria-label={`Delete ${s.title || "session"}`}
+                on:click={() => dispatch("deleteSession", { id: s.id })}
+              >
+                <Icon name="trash" size={12} />
+              </button>
+            </div>
+          {/each}
+        </div>
+      </section>
     {:else}
-      <p class="empty t-hint">{q || only ? "Nothing matches." : "No sessions yet. Start one with + in the tab bar."}</p>
+      <p class="empty t-hint">{q || only ? "Nothing matches." : "No sessions yet."}</p>
     {/each}
   </div>
 </Page>
 
 <style>
-  .page-search {
-    flex: none;
-    height: var(--h-field);
-  }
-  .chips {
+  .head-bar {
     display: flex;
-    flex-wrap: wrap;
-    gap: calc(var(--space) * 2);
-  }
-  .chip {
-    display: inline-flex;
     align-items: center;
     gap: calc(var(--space) * 2);
-    height: var(--h);
+  }
+  .page-search {
+    flex: 1;
+    height: var(--h-row);
+    background: var(--fill);
+  }
+  .clear-q {
+    width: 20px;
+    height: 20px;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    background: none;
+    border: none;
+    border-radius: var(--radius);
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .clear-q:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
+  .new-btn {
+    flex: none;
+    height: var(--h-row);
+    display: inline-flex;
+    align-items: center;
+    gap: calc(var(--space) * 1.5);
     padding: 0 calc(var(--space) * 3);
     background: var(--fill);
     border: 1px solid transparent;
+    border-radius: var(--radius);
+    color: var(--text);
+    font: inherit;
+    font-size: var(--fs-sm);
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .new-btn:hover {
+    background: var(--fill-hover);
+  }
+  .new-btn:active {
+    transform: scale(0.97);
+    transition-duration: var(--dur-fast);
+  }
+  .filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space);
+    margin-top: calc(var(--space) * -3);
+  }
+  .filter {
+    display: inline-flex;
+    align-items: center;
+    gap: calc(var(--space) * 1.5);
+    height: var(--h-sm);
+    padding: 0 calc(var(--space) * 2.5);
+    background: transparent;
+    border: none;
     border-radius: var(--radius);
     color: var(--muted);
     font: inherit;
@@ -220,81 +320,161 @@
     font-weight: 500;
     cursor: pointer;
   }
-  .chip:hover {
+  .filter:hover {
+    color: var(--text);
+    background: var(--hover);
+  }
+  .filter.on {
+    background: var(--selected);
     color: var(--text);
   }
-  .chip.on {
-    background: var(--accent);
-    color: var(--bg);
-  }
   .n {
-    opacity: 0.7;
+    color: var(--faint);
     font-variant-numeric: tabular-nums;
   }
   .groups {
     display: flex;
     flex-direction: column;
-    gap: var(--gap);
+    gap: calc(var(--space) * 6);
   }
+  .group {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space);
+  }
+  .group-head {
+    display: flex;
+    align-items: center;
+    gap: calc(var(--space) * 2);
+    padding: 0 calc(var(--space) * 3);
+  }
+  .count {
+    font-size: var(--fs-xs);
+    color: var(--faint);
+    font-variant-numeric: tabular-nums;
+  }
+  .items {
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--space) * 0.5);
+  }
+  .sess {
+    position: relative;
+    display: flex;
+    align-items: center;
+    border-radius: var(--radius);
+    transition: background var(--dur) ease;
+  }
+  .sess:hover,
   .sess.on {
     background: var(--hover);
   }
-  .agent {
-    position: relative;
+  .row-main {
+    flex: 1;
+    min-width: 0;
+    height: var(--h-row);
+    display: flex;
+    align-items: center;
+    gap: calc(var(--space) * 3);
+    padding: 0 calc(var(--space) * 3);
+    background: none;
+    border: none;
+    border-radius: var(--radius);
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .lead {
     flex: none;
-    width: 28px;
-    height: 28px;
+    width: 16px;
+    height: 16px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    border-radius: var(--radius);
-    background: var(--fill);
+    color: var(--muted);
+  }
+  .sess:hover .lead,
+  .sess.on .lead {
     color: var(--text);
   }
-  /* The tab bar's marks, on the corner of the agent: they take no room, so
-     the list never shifts when something starts or stops. One tone, like the
-     tab bar's spinner: the arc in the muted colour, its track the same, fainter. */
-  .mark {
-    position: absolute;
-    right: -3px;
-    top: -3px;
-    box-sizing: border-box;
+  .spinner {
+    width: 12px;
+    height: 12px;
     border-radius: 50%;
-  }
-  .mark.running {
-    width: 11px;
-    height: 11px;
     border: 1.6px solid color-mix(in srgb, var(--muted) 30%, transparent);
-    border-top-color: var(--muted);
+    border-top-color: var(--text);
     animation: spin 0.8s linear infinite;
   }
-  .mark.waiting {
-    width: 9px;
-    height: 9px;
+  .wait-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
     background: var(--warn);
   }
   @media (prefers-reduced-motion: reduce) {
-    .mark.running {
+    .spinner {
       animation: none;
     }
   }
-  small.warn {
-    color: var(--warn-text);
+  .name {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--fs-md);
+    font-weight: 500;
+    color: var(--text);
+  }
+  .detail {
+    flex: 1 2 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--fs-sm);
+    color: var(--faint);
+  }
+  .meta {
+    margin-left: auto;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: calc(var(--space) * 3);
+    font-size: var(--fs-sm);
+    font-variant-numeric: tabular-nums;
+    transition: opacity var(--dur) ease;
+  }
+  .prog {
+    color: var(--muted);
+  }
+  .place {
+    color: var(--faint);
   }
   .when {
-    flex: none;
-    font-size: var(--fs-sm);
     color: var(--muted);
-    font-variant-numeric: tabular-nums;
+    min-width: 6ch;
+    text-align: right;
   }
   .x {
+    position: absolute;
+    right: var(--space);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--dur) ease, background var(--dur) ease, color var(--dur) ease;
+  }
+  .sess:hover .meta,
+  .sess:focus-within .meta {
     opacity: 0;
   }
   .sess:hover .x,
   .sess:focus-within .x {
     opacity: 1;
+    pointer-events: auto;
   }
   .x:hover:not(:disabled) {
+    background: var(--fill);
     color: var(--bad-text);
   }
   .empty {

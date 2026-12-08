@@ -84,6 +84,8 @@ export interface Tab {
   filePath?: string;
   /** Ephemeral heading jump request for the file reader (`file.md#section`). */
   anchor?: { hash: string; seq: number };
+  /** A page that lives in its session tab's side pane (group is that tab's id), not the top strip. */
+  pane?: boolean;
   composer: TabComposerState;
 }
 

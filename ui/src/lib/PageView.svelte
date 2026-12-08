@@ -22,6 +22,10 @@
   export let immersive = false;
   /** Full screen over a session: offer laptop, iPhone, Android and the iPhone Duo. */
   export let devices = false;
+  /** In the side pane: offer to attach a picture of the page to the chat. */
+  export let attach = false;
+  /** In the side pane: the bar sits at the top and the page runs edge to edge. */
+  export let flush = false;
 
   // A phone is emulated for real (screen, pixel density, user agent, touch)
   // and drawn as the phone, scaled down to the room the page has. The page
@@ -69,6 +73,7 @@
     openTab: { url: string };
     recover: void;
     resume: void;
+    attach: void;
   }>();
 
   let slot: HTMLDivElement | null = null;
@@ -279,7 +284,7 @@
   });
 </script>
 
-<div class="page">
+<div class="page" class:flush>
   {#if !immersive}
     <div class="toolbar">
       <button class="nav" use:tooltip={"Back (Alt+Left)"} disabled={!tab.canGoBack} on:click={() => nav("back")}>
@@ -365,6 +370,11 @@
             {/if}
           </div>
         {/if}
+      {/if}
+      {#if attach}
+        <button class="nav" use:tooltip={"Attach a screenshot to the chat"} disabled={!url || !!tab.crashed} on:click={() => dispatch("attach")}>
+          <Icon name="camera" size={14} />
+        </button>
       {/if}
       <button
         class="nav"
@@ -575,6 +585,29 @@
   .link {
     margin-left: var(--space);
     color: var(--muted);
+  }
+  .flush .toolbar {
+    margin: 0;
+    padding: var(--space) calc(var(--space) * 2);
+  }
+  .flush .address {
+    background: var(--fill);
+  }
+  .flush .address:hover {
+    background: var(--fill-hover);
+  }
+  .flush .address.editing {
+    background: var(--selected);
+  }
+  .flush .suggest {
+    top: calc(var(--space) * 2 + 26px);
+  }
+  .flush .stage {
+    margin: 0;
+  }
+  .flush .slot {
+    border-width: 1px 0 0;
+    border-radius: 0;
   }
   .stage {
     flex: 1;

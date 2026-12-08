@@ -22,8 +22,8 @@
   import Omnibar from "./lib/Omnibar.svelte";
   import PanelHeader from "./lib/PanelHeader.svelte";
   import SessionInfo from "./lib/SessionInfo.svelte";
-  import SessionPins from "./lib/SessionPins.svelte";
-  import type { Pin } from "./lib/pins";
+  import SidePane from "./lib/SidePane.svelte";
+  import { EMPTY_PANE, INFO_TAB, loadPanes, savePanes, type PaneItem, type PaneState } from "./lib/sidePane";
   import FileReader, { fileDoc as diskDoc, imageDoc, isImagePath } from "./lib/FileReader.svelte";
   import FindBar from "./lib/FindBar.svelte";
   import ImageViewer from "./lib/ImageViewer.svelte";
@@ -239,7 +239,7 @@
   try {
     infoOpen = localStorage.getItem("parzi.info.open") !== "0";
   } catch {}
-  let infoWidth = 264;
+  let infoWidth = 284;
   try {
     const w = parseInt(localStorage.getItem("parzi.info.width") ?? "", 10);
     if (w >= 220 && w <= 520) infoWidth = w;
@@ -423,8 +423,7 @@
 
   $: sessionProject = (hasSession ? meta?.project : "") || sideMeta?.project || project?.slug || "";
   $: projectTitle = project && project.slug.toLowerCase() === sessionProject.toLowerCase() ? project.title : "";
-  $: infoShown = tab.kind === "session" && infoOpen && innerWidth >= 900;
-  // Browser tabs get the side column on their own: there is not always a
+  // Browser tabs get the standalone info column on their own: there is not always a
   // session behind a page, so the column shows the current context instead
   // of waiting for one.
   $: pageOwner = tab.kind === "page" ? (tab.owner ?? tab.group ?? null) : null;
@@ -432,14 +431,208 @@
   $: pageInfoShown = tab.kind === "page" && infoOpen && innerWidth >= 900;
   $: sideId = pageOwner ?? shown ?? "";
   $: sideMeta = pageOwnerMeta ?? meta;
-  $: shift = infoShown || pageInfoShown ? Math.round((infoWidth + 8) / 2) : 0;
 
-  function toggleInfo(open = !(infoShown || pageInfoShown)) {
+  // One unified right-hand panel per session: holds the pinned Session info
+  // overview alongside browser pages, project files, opened files, and plan.
+  // Bare Home stays completely pure with no sidebar.
+  let panes: Record<string, PaneState> = loadPanes();
+  let paneDocs: Record<string, ArtifactDoc> = {};
+  let paneLoading = new Set<string>();
+  let paneMax = false;
+  let paneWidth = 520;
+  try {
+    const w = parseInt(localStorage.getItem("parzi.pane.width") ?? "", 10);
+    if (w >= 300 && w <= 960) paneWidth = w;
+  } catch {}
+  $: stripTabs = tabs.filter((t) => !t.pane);
+  $: paneKey = tab.kind === "session" ? tab.id : "";
+  $: sessionHasInfo = tab.kind === "session" && (hasSession || coverOn);
+  $: pane = panes[paneKey] ?? EMPTY_PANE;
+  $: panePages = tabs.filter((t) => t.pane && t.group === paneKey);
+  $: paneActive = pane.active === INFO_TAB ? null : (pane.items.find((i) => i.id === pane.active) ?? null);
+  $: paneShowingInfo = sessionHasInfo && pane.active === INFO_TAB;
+  $: paneShown = sessionHasInfo && infoOpen && innerWidth >= 900;
+  $: infoShown = paneShown && paneShowingInfo;
+  $: activePaneWidth = paneShowingInfo ? infoWidth : paneWidth;
+  $: shift = Math.round(((pageInfoShown ? infoWidth + 8 : 0) + (paneShown ? activePaneWidth : 0)) / 2);
+  $: if (!paneShown || paneShowingInfo) paneMax = false;
+  $: savePanes(Object.fromEntries(Object.entries(panes).filter(([k, v]) => v.items.length && tabs.some((t) => t.id === k))));
+  $: if (paneActive?.kind === "file" && paneActive.path && !paneDocs[paneActive.id]) void loadPaneDoc(paneActive);
+  // The pane's page leaves the screen with its PageView; the native view must go too.
+  $: paneShowsPage = paneShown && paneActive?.kind === "browser";
+  let lastPaneShows = false;
+  $: if (paneShowsPage !== lastPaneShows) {
+    lastPaneShows = paneShowsPage;
+    if (!paneShowsPage && !pageVisible) api.browserHide().catch(() => {});
+  }
+
+  function setPanelOpen(open: boolean) {
     infoOpen = open;
     try {
       localStorage.setItem("parzi.info.open", open ? "1" : "0");
     } catch {}
-    if (open && (hasSession || pageOwnerMeta) && innerWidth < 900) toast("Widen the window to see the session column");
+    if (open && innerWidth < 900) toast("Widen the window to see the side pane");
+  }
+
+  function togglePanel() {
+    setPanelOpen(!(paneShown || pageInfoShown));
+  }
+
+  /** Ctrl+B: open or jump to the workspace (browser/files/launcher); close if already there. */
+  function togglePane(open?: boolean) {
+    if (!sessionHasInfo) {
+      if (tab.kind === "session" && open !== false) {
+        comp.mode = "search";
+        omnibar?.focus();
+      }
+      return;
+    }
+    if (open === true) {
+      setPanelOpen(true);
+      if (paneShowingInfo) setPane(paneKey, { ...pane, active: pane.items[0]?.id ?? "" });
+      return;
+    }
+    if (open === false) {
+      setPanelOpen(false);
+      return;
+    }
+    if (!paneShown) {
+      setPanelOpen(true);
+      if (pane.active === INFO_TAB) setPane(paneKey, { ...pane, active: pane.items[0]?.id ?? "" });
+    } else if (paneShowingInfo) {
+      setPane(paneKey, { ...pane, active: pane.items[0]?.id ?? "" });
+    } else {
+      setPanelOpen(false);
+    }
+  }
+
+  function setPane(key: string, next: PaneState) {
+    if (key) panes = { ...panes, [key]: next };
+  }
+
+  function paneAdd(kind: "browser" | "files" | "plan", url = "") {
+    const key = paneKey;
+    if (!key) return;
+    if (kind === "files" || kind === "plan") {
+      const have = pane.items.find((i) => i.kind === kind);
+      const item: PaneItem = have ?? { id: `${kind}-${Date.now().toString(36)}`, kind };
+      setPane(key, { items: have ? pane.items : [...pane.items, item], active: item.id });
+      return;
+    }
+    const t: Tab = { ...pageTab(url, undefined, null, key), pane: true };
+    t.composer = ensureComposer(t.composer);
+    tabs = [...tabs, t];
+    setPane(key, { items: [...pane.items, { id: t.id, kind: "browser" }], active: t.id });
+  }
+
+  function paneClose(id: string) {
+    const at = pane.items.findIndex((i) => i.id === id);
+    const item = pane.items[at];
+    if (!item) return;
+    if (item.kind === "browser") {
+      api.browserClose(id).catch(() => {});
+      dropTabPrompts(id);
+      tabs = tabs.filter((t) => t.id !== id);
+    }
+    if (item.kind === "file") {
+      const { [id]: _, ...rest } = paneDocs;
+      paneDocs = rest;
+    }
+    const items = pane.items.filter((i) => i.id !== id);
+    const fallback = items[Math.min(at, items.length - 1)]?.id ?? (sessionHasInfo ? INFO_TAB : "");
+    const active = pane.active === id ? fallback : pane.active;
+    setPane(paneKey, { items, active });
+  }
+
+  async function paneOpenFile(path: string) {
+    const key = paneKey;
+    const id = `file:${path}`;
+    const items = pane.items.some((i) => i.id === id) ? pane.items : [...pane.items, { id, kind: "file" as const, path }];
+    setPane(key, { items, active: id });
+  }
+
+  /** A file or note shown as a tab in the session's browser side bar; false
+   *  when there is no session pane to show it in. */
+  function paneShowDoc(doc: ArtifactDoc, path: string, note = false): boolean {
+    const key = paneKey;
+    if (!key) return false;
+    const id = `file:${path}`;
+    const old = paneDocs[id];
+    paneDocs = { ...paneDocs, [id]: old && old.content !== doc.content ? { ...doc, version: old.version + 1 } : (old ?? doc) };
+    const items = pane.items.some((i) => i.id === id) ? pane.items : [...pane.items, { id, kind: "file" as const, path, note }];
+    setPane(key, { items, active: id });
+    setPanelOpen(true);
+    return true;
+  }
+
+  async function loadPaneDoc(item: PaneItem) {
+    if (!item.path || paneLoading.has(item.id)) return;
+    paneLoading.add(item.id);
+    const doc = await readDoc(item.path, !!item.note).catch(() => null);
+    paneLoading.delete(item.id);
+    if (doc) paneDocs = { ...paneDocs, [item.id]: doc };
+    else {
+      toast(`Couldn't open ${item.path.split(/[\\/]/).pop()}`, true);
+      paneClose(item.id);
+    }
+  }
+
+  /** A picture of the pane's page, attached to the message being written. */
+  async function attachShot(id: string) {
+    try {
+      const shot = await api.browserSnapshot(id);
+      const b64 = shot.split(",", 2)[1] ?? "";
+      if (!b64) throw new Error("no picture");
+      const host = hostOf(tabs.find((t) => t.id === id)?.url ?? "") || "page";
+      const path = await api.stageImage(`${host}.jpg`, b64);
+      comp.attachments = [...comp.attachments, path];
+      comp = comp;
+      omnibar?.focus();
+    } catch (e) {
+      toast(`Couldn't take a screenshot: ${e}`, true);
+    }
+  }
+
+  function resizePane(e: { detail: { width: number } }) {
+    if (paneShowingInfo) {
+      resizeInfo(e);
+      return;
+    }
+    paneWidth = Math.min(960, Math.max(300, Math.round(e.detail.width)));
+    try {
+      localStorage.setItem("parzi.pane.width", String(paneWidth));
+    } catch {}
+  }
+
+  /** The top strip leaves pane pages out, so its places map back to the full list. */
+  function moveStripTab(id: string, to: number) {
+    const target = stripTabs[to];
+    moveTab(id, target ? tabs.findIndex((t) => t.id === target.id) : tabs.length);
+  }
+
+  /** Ctrl+J: open or jump to Session info; close if already viewing it. */
+  function toggleInfo(open?: boolean) {
+    if (tab.kind === "page") {
+      setPanelOpen(open ?? !pageInfoShown);
+      return;
+    }
+    if (open === true) {
+      setPanelOpen(true);
+      if (sessionHasInfo) setPane(paneKey, { ...pane, active: INFO_TAB });
+      return;
+    }
+    if (open === false) {
+      setPanelOpen(false);
+      return;
+    }
+    if (!paneShown) {
+      setPanelOpen(true);
+      if (sessionHasInfo) setPane(paneKey, { ...pane, active: INFO_TAB });
+    } else if (sessionHasInfo && !paneShowingInfo) {
+      setPane(paneKey, { ...pane, active: INFO_TAB });
+    } else {
+      setPanelOpen(false);
+    }
   }
 
   function resizeInfo(e: { detail: { width: number } }) {
@@ -642,6 +835,16 @@
   function selectTab(id: string) {
     const next = tabs.find((t) => t.id === id);
     if (!next) return;
+    // A pane page shows in its session tab's side pane, not as a tab of its own.
+    if (next.pane && next.group && tabs.some((t) => t.id === next.group)) {
+      const key = next.group;
+      const at = panes[key] ?? EMPTY_PANE;
+      const items = at.items.some((i) => i.id === id) ? at.items : [...at.items, { id, kind: "browser" as const }];
+      setPane(key, { items, active: id });
+      togglePane(true);
+      if (activeId !== key) selectTab(key);
+      return;
+    }
     if (cover && id !== coverFor) clearCover();
     activeId = id;
     if (next.kind === "session") {
@@ -679,6 +882,11 @@
     const closingSession = closed.kind === "session" ? closed.sessionId : null;
     for (const t of tabs) {
       if (t.kind === "page" && t.owner && closingSession && t.owner === closingSession) doomed.add(t.id);
+      if (t.pane && t.group === id) doomed.add(t.id);
+    }
+    if (panes[id]) {
+      const { [id]: _, ...rest } = panes;
+      panes = rest;
     }
     for (const dead of doomed) {
       const t = tabs.find((x) => x.id === dead);
@@ -815,12 +1023,15 @@
       readErr = e;
     }
     if (content !== null) {
+      // Markdown opens in the browser side bar on a session, beside the chat.
+      if (!opts.standalone && IS_MD.test(path) && paneShowDoc(diskDoc(path, content), path)) return;
       openDocTab(diskDoc(path, content), at, true, false, opts.hash);
       return;
     }
     if (opts.fallbackNote) {
       const noteDoc = await readDoc(opts.fallbackNote, true);
       if (noteDoc) {
+        if (!opts.standalone && paneShowDoc(noteDoc, opts.fallbackNote, true)) return;
         openDocTab(noteDoc, at, true, false, opts.hash);
         return;
       }
@@ -838,6 +1049,7 @@
     const at = group;
     const doc = await readDoc(path, true);
     if (doc) {
+      if (paneShowDoc(doc, path, true)) return;
       openDocTab(doc, at, true, false, opts.hash);
       return;
     }
@@ -889,11 +1101,6 @@
 
   function openArtifact(doc: ArtifactDoc) {
     openDocTab(doc, group, doc.kind === "markdown" || doc.kind === "md");
-  }
-
-  function openPin(pin: Pin) {
-    if (pin.kind === "url") openPage(pin.target);
-    else if (pin.kind === "file") void openFile(pin.target);
   }
 
   function openFromPage(opener: string, url: string) {
@@ -1689,6 +1896,7 @@
     }
     else if (name === "ctrl+comma") toggleSettings();
     else if (name === "ctrl+j" || name === "ctrl+shift+a") toggleInfo();
+    else if (name === "ctrl+b" && tab.kind === "session") togglePane();
     else if (name === "ctrl+shift+t") reopenClosed();
     else if (name === "f11") void setImmersive(!immersive);
     else if (name === "ctrl+l") {
@@ -1700,7 +1908,7 @@
         omnibar?.focus();
       }
     } else if (name === "ctrl+tab" || name === "ctrl+shift+tab") {
-      const strip = tabs;
+      const strip = stripTabs;
       if (strip.length) {
         const idx = strip.findIndex((t) => t.id === activeId);
         const step = name === "ctrl+tab" ? 1 : -1;
@@ -1726,7 +1934,7 @@
             ? "ctrl+shift+t"
             : mod && e.shiftKey && key === "a"
               ? "ctrl+shift+a"
-              : mod && ["p", "k", "t", "w", "l", "j", "f"].includes(key)
+              : mod && ["p", "k", "t", "w", "l", "j", "f", "b"].includes(key)
                   ? `ctrl+${key}`
                   : "";
     if (name && shortcut(name)) {
@@ -1734,6 +1942,7 @@
     } else if (key === "escape" && !e.defaultPrevented && !$covered) {
       if (findOpen) findOpen = false;
       else if (immersive) void setImmersive(false);
+      else if (paneMax) paneMax = false;
       else if (coverOn) clearCover();
     }
   }
@@ -2032,20 +2241,20 @@
 
   {#if !immersive}
     <TopBar
-      {tabs}
+      tabs={stripTabs}
       activeTabId={activeId}
       {threads}
       {liveModel}
       on:select={(e) => selectTab(e.detail.id)}
       on:close={(e) => closeTab(e.detail.id)}
-      on:move={(e) => moveTab(e.detail.id, e.detail.to)}
-    on:newTab={newSession}
+      on:move={(e) => moveStripTab(e.detail.id, e.detail.to)}
+      on:newTab={newSession}
       on:manager={toggleManager}
       on:settings={toggleSettings}
-      panelable={tab.kind === "session" || tab.kind === "page"}
-      panelOpen={infoShown || pageInfoShown}
+      panelable={tab.kind === "page"}
+      panelOpen={pageInfoShown}
       panelCount={familyActive}
-      on:panel={() => toggleInfo()}
+      on:panel={togglePanel}
     />
   {/if}
 
@@ -2116,21 +2325,37 @@
         />
       </div>
     {:else}
-      {#if tab.kind === "session" && (hasSession || infoShown || coverOn)}
-        <div class="stagerow" class:solo={!hasSession && !coverOn} out:fade|local={{ duration: motion.duration }}>
-          {#if hasSession || coverOn}
-          <section class="session" out:fade|local={{ duration: motion.duration }}>
-            {#if coverOn || parent}
-              <button
-                class="back icon-btn"
-                aria-label={coverOn ? "Back" : `Back to ${parent?.title || "Untitled"}`}
-                use:tooltip={coverOn ? "Back" : `Back to ${parent?.title || "Untitled"}`}
-                transition:fly|global={{ x: 28, ...motion }}
-                on:click={() => (coverOn ? clearCover() : parent && openSession(parent.id))}
-              >
-                <Icon name="arrowLeft" />
-              </button>
-            {/if}
+      {#if sessionHasInfo}
+        <div class="stagerow" out:fade|local={{ duration: motion.duration }}>
+          <div class="stage-card">
+            {#if !paneMax}
+            <section class="session" out:fade|local={{ duration: motion.duration }}>
+              {#if coverOn || parent || (!paneShown && innerWidth >= 900)}
+                <div class="stage-corner">
+                  {#if coverOn || parent}
+                    <button
+                      class="icon-btn corner-btn"
+                      aria-label={coverOn ? "Back" : `Back to ${parent?.title || "Untitled"}`}
+                      use:tooltip={coverOn ? "Back" : `Back to ${parent?.title || "Untitled"}`}
+                      transition:fly|global={{ x: 28, ...motion }}
+                      on:click={() => (coverOn ? clearCover() : parent && openSession(parent.id))}
+                    >
+                      <Icon name="arrowLeft" />
+                    </button>
+                  {/if}
+                  {#if !paneShown && innerWidth >= 900}
+                    <button
+                      class="icon-btn corner-btn flip"
+                      aria-label={familyActive > 0 ? `Open side pane, ${familyActive} agents running` : "Open side pane"}
+                      use:tooltip={"Side pane (Ctrl+B / Ctrl+J)"}
+                      on:click={() => setPanelOpen(true)}
+                    >
+                      <Icon name="panel" size={14} />
+                      {#if familyActive > 0}<span class="corner-dot" aria-hidden="true" />{/if}
+                    </button>
+                  {/if}
+                </div>
+              {/if}
             {#if coverOn && cover === "settings"}
               <div class="cover" transition:fade|global={motion}>
                 <Settings bind:section={settingsSection} on:setupRemote={openRemoteSetup} onSetup={openSetup} onReport={reportProblem} />
@@ -2195,54 +2420,77 @@
               </div>
             </div>
             {/if}
-          </section>
-          {/if}
-          <SessionInfo
-            session={shown ?? ""}
-            project={sessionProject}
-            projectTitle={projectTitle}
-            {folder}
-            {branch}
-            remoteHost={remoteOn ? ($remoteInfo?.host ?? "") : ""}
-            remoteAvailable={$remoteInfo?.host ?? ""}
-            contextUsed={context.used}
-            contextLimit={context.limit}
-            {compacting}
-            {streaming}
-            {threads}
-            running={working}
-            {approvals}
-            questions={asks}
-            width={infoWidth}
-            open={infoShown}
-            on:resize={resizeInfo}
-            on:openSession={(e) => openSession(e.detail.id)}
-            on:compact={compact}
-            on:moved={(e) => relocated(e.detail.meta)}
-            on:branchChanged={(e) => {
-              branch = e.detail.branch;
-              if (shown) threads = threads.map((t) => (t.id === shown ? { ...t, branch: e.detail.branch } : t));
-            }}
-            on:toggleRemote={(e) => setRemote(e.detail.on)}
-          />
+            </section>
+            {/if}
+            <SidePane
+              {pane}
+              pages={panePages}
+              docs={paneDocs}
+              {folder}
+              plan={meta?.plan ?? null}
+              hasInfo={sessionHasInfo}
+              infoCount={familyActive}
+              width={activePaneWidth}
+              minWidth={paneShowingInfo ? 220 : 300}
+              maxWidth={paneShowingInfo ? 520 : 960}
+              open={paneShown}
+              maximized={paneMax}
+              joined={true}
+              on:add={(e) => paneAdd(e.detail.kind, e.detail.url)}
+              on:pick={(e) => setPane(paneKey, { ...pane, active: e.detail.id })}
+              on:close={(e) => paneClose(e.detail.id)}
+              on:launcher={() => setPane(paneKey, { ...pane, active: "" })}
+              on:maximize={() => (paneMax = !paneMax)}
+              on:dismiss={() => setPanelOpen(false)}
+              on:resize={resizePane}
+              on:openFile={(e) => void paneOpenFile(e.detail.path)}
+              on:navigate={(e) => navigatePage(e.detail.id, e.detail.url)}
+              on:error={(e) => toast(e.detail.text, true)}
+              on:openTab={(e) => openPage(e.detail.url)}
+              on:recover={(e) => recoverPage(e.detail.id)}
+              on:resume={(e) => patchTab(e.detail.id, { crashed: undefined })}
+              on:attach={(e) => void attachShot(e.detail.id)}
+            >
+              <svelte:fragment slot="info">
+                <SessionInfo
+                  embedded
+                  session={shown ?? ""}
+                  project={sessionProject}
+                  {projectTitle}
+                  {folder}
+                  {branch}
+                  remoteHost={remoteOn ? ($remoteInfo?.host ?? "") : ""}
+                  remoteAvailable={$remoteInfo?.host ?? ""}
+                  contextUsed={context.used}
+                  contextLimit={context.limit}
+                  {compacting}
+                  {streaming}
+                  {threads}
+                  running={working}
+                  {approvals}
+                  questions={asks}
+                  on:openSession={(e) => openSession(e.detail.id)}
+                  on:compact={compact}
+                  on:moved={(e) => relocated(e.detail.meta)}
+                  on:branchChanged={(e) => {
+                    branch = e.detail.branch;
+                    if (shown) threads = threads.map((t) => (t.id === shown ? { ...t, branch: e.detail.branch } : t));
+                  }}
+                  on:toggleRemote={(e) => setRemote(e.detail.on)}
+                />
+              </svelte:fragment>
+            </SidePane>
+          </div>
         </div>
       {/if}
 
-      {#if !coverOn}
+      {#if !coverOn && !paneMax}
       <div
         class="composer"
         class:docked={hasSession || coverOn}
         style:--shift="{shift}px"
         bind:clientHeight={dockHeight}
       >
-        {#if tab.kind === "session" && shown && hasSession}
-          <SessionPins
-            session={shown}
-            sessionPlan={meta?.plan ?? null}
-            {streaming}
-            on:open={(e) => openPin(e.detail)}
-          />
-        {/if}
         <Omnibar
           bind:this={omnibar}
           bind:input={comp.input}
@@ -2349,7 +2597,7 @@
   /* The card look is one set of values for all of
      Parzi (theme.css, --surface and --blur); on Home it
      eases as it changes. */
-  .on-home :global(:is(.info .card, .reader .card, .ob .box)) {
+  .on-home :global(:is(.info .card, .pane .card, .reader .card, .ob .box)) {
     transition:
       background var(--dur) ease,
       border-color var(--dur) ease,
@@ -2357,7 +2605,7 @@
   }
   /* Onto or off the wallpaper: the change eases over about the picture's
      fade, so glass turns solid and outlines come in rather than snap. */
-  .art-shift :global(:is(.info .card, .reader .card, .ob .box, .tabs .tab, .panel-btn, .info .card .btn)) {
+  .art-shift :global(:is(.info .card, .pane .card, .reader .card, .ob .box, .tabs .tab, .panel-btn, .info .card .btn)) {
     transition:
       background 480ms var(--ease-even),
       border-color 480ms var(--ease-even),
@@ -2378,7 +2626,7 @@
     --text: var(--scene-text);
     --accent: var(--scene-accent);
   }
-  :global(html[data-scene="dark"]) .over-art :global(:is(.info .card, .reader .card, .ob .box, .tabs .tab.active, .tabs .tab:hover, .panel-btn.active, .panel-btn:hover)) {
+  :global(html[data-scene="dark"]) .over-art :global(:is(.info .card, .pane .card, .reader .card, .ob .box, .tabs .tab.active, .tabs .tab:hover, .panel-btn.active, .panel-btn:hover)) {
     --bg: var(--scene-text);
     --text: var(--scene-bg);
     --accent: var(--theme-accent);
@@ -2386,7 +2634,7 @@
   }
   /* The colours made from the pair, made again wherever it changes. */
   :global(html[data-scene="dark"]) .over-art,
-  :global(html[data-scene="dark"]) .over-art :global(:is(.info .card, .reader .card, .ob .box, .tabs .tab.active, .tabs .tab:hover, .panel-btn.active, .panel-btn:hover)) {
+  :global(html[data-scene="dark"]) .over-art :global(:is(.info .card, .pane .card, .reader .card, .ob .box, .tabs .tab.active, .tabs .tab:hover, .panel-btn.active, .panel-btn:hover)) {
     --panel: color-mix(in srgb, var(--text) 6%, var(--bg));
     --muted: color-mix(in srgb, var(--text) 78%, var(--bg));
     --line: color-mix(in srgb, var(--text) 12%, var(--bg));
@@ -2410,7 +2658,7 @@
   }
   /* Light glass holds more of its own colour than dark glass: at half
      strength it turns grey over a dimmed picture. */
-  :global(html[data-scene="dark"]) .over-art :global(:is(.info .card, .reader .card, .ob .box, .tabs .tab.active, .tabs .tab:hover, .panel-btn.active, .panel-btn:hover)) {
+  :global(html[data-scene="dark"]) .over-art :global(:is(.info .card, .pane .card, .reader .card, .ob .box, .tabs .tab.active, .tabs .tab:hover, .panel-btn.active, .panel-btn:hover)) {
     --surface: color-mix(in srgb, var(--panel) 80%, transparent);
   }
   /* Light theme, text straight on the picture: the full text colour instead
@@ -2479,20 +2727,12 @@
     min-height: 0;
     display: flex;
   }
-  .stagerow.solo {
-    justify-content: flex-end;
-  }
-  /* The stage (a session, a page, an artifact) is a card inset from the
-     window, its rounded top corners and sides drawn by one faint edge: with
-     no edge, the shaded top hid half its outline and the corner read as a
-     stray strip down the left. */
-  .session {
-    position: relative;
-    min-width: 0;
+  /* One big card for the session and its side pane, split inside by a quiet hairline. */
+  .stage-card {
     flex: 1;
+    min-width: 0;
     min-height: 0;
     display: flex;
-    flex-direction: column;
     margin: 0 var(--gap);
     overflow: hidden;
     background: var(--surface);
@@ -2500,6 +2740,14 @@
     border-bottom: none;
     border-radius: var(--radius) var(--radius) 0 0;
     animation: enter 600ms var(--ease-out);
+  }
+  .session {
+    position: relative;
+    min-width: 0;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    overflow: hidden;
   }
   .page-card {
     min-width: 0;
@@ -2531,11 +2779,29 @@
     display: flex;
   }
 
-  .back {
+  .stage-corner {
     position: absolute;
-    top: calc(var(--space) * 2);
-    right: calc(var(--space) * 4);
-    z-index: 5;
+    top: var(--space);
+    right: var(--space);
+    z-index: 6;
+    display: flex;
+    align-items: center;
+    gap: var(--space);
+  }
+  .corner-btn {
+    border-radius: var(--radius-in);
+  }
+  .corner-btn.flip :global(svg) {
+    transform: scaleX(-1);
+  }
+  .corner-dot {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--accent);
   }
   .cover :global(nav),
   .cover :global(header),
@@ -2544,17 +2810,12 @@
   .cover :global(.page-bar) {
     anchor-name: --cover-bar;
   }
-  /* Room for the back arrow. A bar on the page's tracks already stays clear of it. */
+  /* Room for the corner actions. A bar on the page's tracks already stays clear of them. */
   .cover :global(nav:not(.tracks)),
   .cover :global(header),
   .cover :global(.bar),
   .cover :global(.toolbar) {
-    padding-right: calc(var(--space) * 4 + var(--space) * 7 + var(--space) * 2);
-  }
-  .session:has(.cover) .back {
-    position-anchor: --cover-bar;
-    top: anchor(center, calc(var(--space) * 2 + 14px));
-    translate: 0 -50%;
+    padding-right: calc(var(--space) * 18);
   }
   /* Out of flow: while one cover fades into another, neither takes space from the other. */
   .cover {

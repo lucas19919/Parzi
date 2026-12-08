@@ -74,7 +74,7 @@ export function titleVisit(url: string, title: string) {
 const TABS_KEY = "parzi.tabs.v1";
 
 export function saveTabs(tabs: Tab[], active: string) {
-  const slim = tabs.map(({ id, kind, title, sessionId, url, cwd, group, file, filePath, doc }) => {
+  const slim = tabs.map(({ id, kind, title, sessionId, url, cwd, group, file, filePath, doc, pane }) => {
     const savedPath = filePath || (file && isRestorableFilePath(doc?.id) ? doc?.id : undefined);
     return {
       id,
@@ -84,6 +84,7 @@ export function saveTabs(tabs: Tab[], active: string) {
       url,
       cwd,
       group,
+      ...(pane ? { pane: true } : {}),
       ...(savedPath ? { file: true, filePath: savedPath } : {}),
     };
   });

@@ -27,6 +27,7 @@
   export let streaming = false;
 
   const dispatch = createEventDispatcher<{ compact: void }>();
+  let expanded = false;
 
   let parts: Parts | null = null;
   let partsKey: string | null = null;
@@ -71,42 +72,75 @@
 </script>
 
 <div class="ctx">
-  <div class="top">
-    <span class="pct" class:warn={pct >= 70} class:bad={pct >= 90}>{pct}% used</span>
-    <span class="of">{tokenCount(used)} / {tokenCount(limit)}</span>
-  </div>
-  <div class="bar" aria-hidden="true">
-    {#each rows as r (r.id)}
-      <i class="s-{r.id}" style:flex-grow={r.n} />
-    {/each}
-    {#if free > 0}<i class="s-free" style:flex-grow={free} />{/if}
-  </div>
-  <div class="rows">
-    {#each rows as r (r.id)}
-      <div class="row">
-        <i class="dot s-{r.id}" />
-        <span class="label">{r.label}</span>
-        <span class="n">{tokenCount(r.n)}</span>
-        <span class="p">{share(r.n)}</span>
+  <button
+    class="summary"
+    aria-expanded={expanded}
+    title={expanded ? "Hide breakdown" : "Show context breakdown"}
+    on:click={() => (expanded = !expanded)}
+  >
+    <div class="top">
+      <span class="pct" class:warn={pct >= 70} class:bad={pct >= 90}>{pct}% used</span>
+      <span class="of">{tokenCount(used)} / {tokenCount(limit)}</span>
+    </div>
+    <div class="bar" aria-hidden="true">
+      {#each rows as r (r.id)}
+        <i class="s-{r.id}" style:flex-grow={r.n} />
+      {/each}
+      {#if free > 0}<i class="s-free" style:flex-grow={free} />{/if}
+    </div>
+  </button>
+  <div class="fold" class:open={expanded}>
+    <div class="fold-in">
+      <div class="rows">
+        {#each rows as r (r.id)}
+          <div class="row">
+            <i class="dot s-{r.id}" />
+            <span class="label">{r.label}</span>
+            <span class="n">{tokenCount(r.n)}</span>
+            <span class="p">{share(r.n)}</span>
+          </div>
+        {/each}
+        <div class="row">
+          <i class="dot s-free" />
+          <span class="label">Free</span>
+          <span class="n">{tokenCount(free)}</span>
+          <span class="p">{share(free)}</span>
+        </div>
       </div>
-    {/each}
-    <div class="row">
-      <i class="dot s-free" />
-      <span class="label">Free</span>
-      <span class="n">{tokenCount(free)}</span>
-      <span class="p">{share(free)}</span>
     </div>
   </div>
-  <button class="btn sm" disabled={compacting || streaming} on:click={() => dispatch("compact")}>
-    {compacting ? "Compacting…" : "Compact session"}
-  </button>
+  <div class="foot">
+    <button class="details-btn" aria-expanded={expanded} on:click={() => (expanded = !expanded)}>
+      {expanded ? "Less" : "Details"}
+    </button>
+    <button class="btn sm" disabled={compacting || streaming} on:click={() => dispatch("compact")}>
+      {compacting ? "Compacting…" : "Compact"}
+    </button>
+  </div>
 </div>
 
 <style>
   .ctx {
     display: flex;
     flex-direction: column;
-    gap: calc(var(--space) * 3);
+    gap: calc(var(--space) * 2);
+  }
+  .summary {
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--space) * 2);
+    width: calc(100% + var(--space) * 4);
+    margin: 0 calc(var(--space) * -2);
+    padding: var(--space) calc(var(--space) * 2);
+    background: none;
+    border: none;
+    border-radius: var(--radius);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .summary:hover {
+    background: var(--hover);
   }
   .top {
     display: flex;
@@ -115,9 +149,10 @@
     gap: calc(var(--space) * 2);
   }
   .pct {
-    font-size: var(--fs-base);
+    font-size: var(--fs-md);
     font-weight: 600;
     color: var(--text);
+    font-variant-numeric: tabular-nums;
   }
   .pct.warn {
     color: var(--warn-text);
@@ -133,7 +168,7 @@
     white-space: nowrap;
   }
   .of {
-    font-size: var(--fs-sm);
+    font-size: var(--fs-xs);
   }
   .bar {
     display: flex;
@@ -169,9 +204,9 @@
   .rows {
     display: flex;
     flex-direction: column;
-    gap: calc(var(--space) * 2);
+    gap: var(--space);
     margin: 0;
-    padding: 0;
+    padding: var(--space) 0;
     background: none;
     border: none;
     overflow: visible;
@@ -180,7 +215,7 @@
     display: flex;
     align-items: center;
     gap: calc(var(--space) * 2);
-    min-height: calc(var(--space) * 6);
+    min-height: var(--h-sm);
     margin: 0;
     padding: 0;
     border: none;
@@ -211,5 +246,26 @@
   .p {
     width: calc(var(--space) * 8);
     text-align: right;
+  }
+  .foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: calc(var(--space) * 2);
+  }
+  .details-btn {
+    padding: var(--space) calc(var(--space) * 2);
+    margin-left: calc(var(--space) * -2);
+    background: none;
+    border: none;
+    border-radius: var(--radius);
+    color: var(--muted);
+    font: inherit;
+    font-size: var(--fs-sm);
+    cursor: pointer;
+  }
+  .details-btn:hover {
+    background: var(--hover);
+    color: var(--text);
   }
 </style>

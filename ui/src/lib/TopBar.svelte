@@ -32,7 +32,7 @@
 <header class="topbar" on:mousedown={startWindowDrag}>
   <div class="left">
       <button
-        class="icon-btn"
+        class="icon-btn quiet-ctl"
         aria-label="Settings"
         use:tooltip={"Settings (Ctrl+,)"}
         on:click={() => dispatch("settings")}
@@ -40,7 +40,7 @@
         <Icon name="menu" />
       </button>
       <button
-        class="icon-btn manager-btn"
+        class="icon-btn quiet-ctl manager-btn"
         aria-label="Session manager"
         use:tooltip={"Sessions"}
         on:click={() => dispatch("manager")}
@@ -59,7 +59,7 @@
       />
   </div>
 
-  <div class="right">
+  <div class="end">
       {#if $updateState === "ready"}
         <button
           class="update"
@@ -72,14 +72,15 @@
       {/if}
       {#if panelable}
         <button
-          class="icon-btn panel-btn flip"
+          class="icon-btn quiet-ctl panel-btn flip"
           class:active={panelOpen}
           aria-pressed={panelOpen}
-          aria-label={panelCount > 0 ? `Side bar, ${panelCount} agents running` : "Side bar"}
-          use:tooltip={"Side bar (Ctrl+J)"}
+          aria-label={panelCount > 0 ? `Side pane, ${panelCount} agents running` : "Side pane"}
+          use:tooltip={"Side pane (Ctrl+B / Ctrl+J)"}
           on:click={() => dispatch("panel")}
         >
-        <Icon name="panel" />
+          <Icon name="panel" />
+          {#if panelCount > 0 && !panelOpen}<span class="panel-dot" aria-hidden="true" />{/if}
         </button>
       {/if}
       <WinControls />
@@ -107,6 +108,22 @@
   .panel-btn.flip :global(svg) {
     transform: scaleX(-1);
   }
+  /* Quiet chrome at rest: utility buttons stay whisper-soft until you reach for the bar. */
+  .quiet-ctl,
+  .topbar :global(.new) {
+    opacity: 0.62;
+    transition:
+      opacity var(--dur) ease,
+      background var(--dur) ease,
+      border-color var(--dur) ease,
+      color var(--dur) ease;
+  }
+  .topbar:hover .quiet-ctl,
+  .topbar:hover :global(.new),
+  .quiet-ctl:focus-visible,
+  .quiet-ctl.active {
+    opacity: 1;
+  }
   .left {
     display: flex;
     align-items: center;
@@ -115,7 +132,7 @@
     flex: 1;
     min-width: 0;
   }
-  .right {
+  .end {
     display: flex;
     align-items: center;
     gap: calc(var(--space) * 2);
@@ -142,24 +159,28 @@
     transform: scale(0.94);
     transition-duration: var(--dur-fast);
   }
-  .icon-btn:hover,
-  .icon-btn.active {
-    background: var(--selected);
-    color: var(--text);
-  }
   .panel-btn {
     background: transparent;
     border: 1px solid transparent;
     border-radius: var(--radius);
   }
   .panel-btn:hover {
-    background: transparent;
+    background: var(--hover);
     border-color: transparent;
     color: var(--text);
   }
   .panel-btn.active {
     background: var(--surface);
-    border-color: transparent;
+    border-color: var(--edge);
     color: var(--text);
+  }
+  .panel-dot {
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--accent);
   }
 </style>

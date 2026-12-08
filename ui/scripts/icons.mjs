@@ -51,6 +51,11 @@ const MAP = {
   duo: "tablet-smartphone",
   rotate: "rotate-cw",
   laptop: "laptop",
+  maximize: "maximize-2",
+  minimize: "minimize-2",
+  panelRight: "panel-right",
+  question: "message-circle-question",
+  camera: "camera",
 };
 
 const dir = new URL("../node_modules/lucide-static/", import.meta.url);

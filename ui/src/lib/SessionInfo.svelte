@@ -34,6 +34,8 @@
   // Open or shut: the column animates its own width instead of mounting
   // in and out, so the thread never jumps.
   export let open = true;
+  /** Inside the unified SidePane: borderless sections, no own card frame or grip. */
+  export let embedded = false;
 
   const dispatch = createEventDispatcher<{
     openSession: { id: string };
@@ -122,8 +124,8 @@
   });
 </script>
 
-<aside class="info" class:shut={!open} aria-label="Session" style="width: {open ? width : 0}px" inert={!open}>
-  <ResizeGrip label="Resize session column" min={220} max={520} on:resize />
+<aside class="info" class:shut={!embedded && !open} class:embedded aria-label="Session" style={embedded ? "" : `width: ${open ? width : 0}px`} inert={!embedded && !open}>
+  {#if !embedded}<ResizeGrip label="Resize session column" min={220} max={520} on:resize />{/if}
   <div class="col">
   <InfoCard id="env" title="Environment" foldedAside>
     <svelte:fragment slot="aside">{remoteHost ? "Remote" : "Local"}</svelte:fragment>
@@ -286,6 +288,36 @@
   }
   .info.shut {
     margin-right: 0;
+  }
+  .info.embedded {
+    flex: 1;
+    width: auto;
+    margin: 0;
+    transition: none;
+  }
+  .info.embedded .col {
+    gap: 0;
+    padding-bottom: calc(var(--space) * 4);
+  }
+  .info.embedded :global(.card) {
+    background: none;
+    border: none;
+    border-bottom: 1px solid var(--line);
+    border-radius: 0;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .info.embedded :global(.card:last-child) {
+    border-bottom: none;
+  }
+  .info.embedded :global(.card .bar) {
+    border-radius: 0;
+  }
+  .info.embedded :global(.card .head) {
+    padding: 0 calc(var(--space) * 4);
+  }
+  .info.embedded :global(.card .body) {
+    padding: 0 calc(var(--space) * 4) calc(var(--space) * 3);
   }
   /* Stopped only: while it runs the line still says where, and why it can't move. */
   button.info-line[aria-disabled="true"] {
