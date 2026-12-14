@@ -145,13 +145,25 @@
   }
   /* Starts at the pane's left edge, so its tabs read as the pane's own. */
   .pane-strip {
+    position: relative;
     flex: none;
     height: 100%;
     display: flex;
     align-items: center;
     gap: var(--space);
-    padding: 0 var(--space);
+    padding: 0 var(--space) 0 calc(var(--space) * 2);
     transition: width 300ms var(--ease-out);
+  }
+  /* The divider, on the pane's own left hairline. */
+  .pane-strip::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 50%;
+    width: 1px;
+    height: var(--h);
+    transform: translateY(-50%);
+    background: var(--line);
   }
   .end {
     display: flex;

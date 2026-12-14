@@ -95,17 +95,26 @@
     justify-content: center;
     padding: 0;
     background: transparent;
-    border: none;
-    border-radius: var(--radius-in);
+    border: 1px solid transparent;
+    border-radius: var(--radius);
     color: var(--muted);
     cursor: pointer;
+    opacity: 0.62;
+    transition: opacity var(--dur) ease, background var(--dur) ease, color var(--dur) ease;
+  }
+  :global(.topbar:hover) .act,
+  .act.active {
+    opacity: 1;
   }
   .act:hover {
     background: var(--hover);
     color: var(--text);
   }
   .act.active {
-    background: var(--selected);
+    background: var(--surface);
+    border-color: var(--edge);
+    -webkit-backdrop-filter: var(--blur);
+    backdrop-filter: var(--blur);
     color: var(--text);
   }
   .info-tab {
@@ -116,10 +125,10 @@
     align-items: center;
     justify-content: center;
     gap: calc(var(--space) * 2);
-    padding: 0 calc(var(--space) * 2.5);
+    padding: 0 calc(var(--space) * 3);
     background: transparent;
     border: 1px solid transparent;
-    border-radius: var(--radius-in);
+    border-radius: var(--radius);
     color: var(--muted);
     font: inherit;
     font-size: var(--fs-sm);
@@ -135,7 +144,10 @@
     color: var(--text);
   }
   .info-tab.active {
-    background: var(--selected);
+    background: var(--surface);
+    border-color: var(--edge);
+    -webkit-backdrop-filter: var(--blur);
+    backdrop-filter: var(--blur);
     color: var(--text);
   }
   .flip {

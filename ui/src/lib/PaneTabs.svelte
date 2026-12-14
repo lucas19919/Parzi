@@ -54,14 +54,14 @@
 <style>
   .tab {
     flex: 0 1 auto;
-    min-width: 84px;
-    max-width: 196px;
+    min-width: 96px;
+    max-width: 220px;
     height: var(--h);
     display: inline-flex;
     align-items: center;
     padding-right: var(--space);
     border: 1px solid transparent;
-    border-radius: var(--radius-in);
+    border-radius: var(--radius);
     color: var(--muted);
     font-size: var(--fs-sm);
     font-weight: 500;
@@ -71,8 +71,12 @@
     background: var(--hover);
     color: var(--text);
   }
+  /* The open tab is glass like the cards, as in the session tabs. */
   .tab.active {
-    background: var(--selected);
+    background: var(--surface);
+    border-color: var(--edge);
+    -webkit-backdrop-filter: var(--blur);
+    backdrop-filter: var(--blur);
     color: var(--text);
   }
   .pick {
@@ -82,10 +86,10 @@
     display: flex;
     align-items: center;
     gap: calc(var(--space) * 2);
-    padding: 0 var(--space) 0 calc(var(--space) * 2);
+    padding: 0 calc(var(--space) * 2) 0 calc(var(--space) * 3);
     background: none;
     border: none;
-    border-radius: var(--radius-in);
+    border-radius: var(--radius);
     color: inherit;
     font: inherit;
     cursor: pointer;
@@ -134,14 +138,23 @@
   .add {
     width: var(--h);
     height: var(--h);
+    border-radius: var(--radius);
+    opacity: 0.62;
+    transition: opacity var(--dur) ease, background var(--dur) ease, color var(--dur) ease;
+  }
+  :global(.topbar:hover) .add {
+    opacity: 1;
   }
   .tab:hover .x,
   .tab.active .x {
     opacity: 1;
   }
-  .x:hover,
+  .x:hover {
+    background: var(--selected);
+    color: var(--text);
+  }
   .add:hover {
-    background: var(--fill-hover);
+    background: var(--hover);
     color: var(--text);
   }
 </style>
