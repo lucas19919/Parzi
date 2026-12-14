@@ -49,8 +49,6 @@ const MAP = {
   duo: "tablet-smartphone",
   rotate: "rotate-cw",
   laptop: "laptop",
-  maximize: "maximize",
-  minimize: "minimize",
   panelRight: "panel-right",
   question: "message-circle-question",
   camera: "camera",
@@ -64,6 +62,10 @@ const CUSTOM = {
   menu: '<path d="M3.75 6.75h16.5" /><path d="M3.75 12.75h16.5" /><path d="M3.75 18.75h10.5" />',
   panel: '<rect width="16.5" height="13.5" x="3.75" y="5.25" rx="3" /><path d="M8.25 5.25v13.5" />',
   sessions: '<rect width="16.5" height="10.5" x="3.75" y="9.75" rx="3" /><path d="M6.75 5.25h10.5" />',
+  // Fullscreen: the window's own 9px square (as in its maximize button),
+  // drawn as four 3px corners, out to fill and in to leave.
+  maximize: '<path d="M5.25 9.75v-4.5h4.5" /><path d="M14.25 5.25h4.5v4.5" /><path d="M18.75 14.25v4.5h-4.5" /><path d="M9.75 18.75h-4.5v-4.5" />',
+  minimize: '<path d="M9.75 5.25v4.5h-4.5" /><path d="M14.25 5.25v4.5h4.5" /><path d="M18.75 14.25h-4.5v4.5" /><path d="M5.25 14.25h4.5v4.5" />',
 };
 
 const dir = new URL("../node_modules/lucide-static/", import.meta.url);
