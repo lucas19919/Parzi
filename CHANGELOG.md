@@ -6,6 +6,8 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+## 2.0.0 (2026-12-14)
+
 - Settings cards are calmer: no lines between rows, and a card with one setting says what it is in one line instead of a title over another title.
 - The open tab looks the same on Home as in a session, and the window buttons light up as squares centred on their icons.
 - Updating on Windows happens in a small glass window with the version it's going to and a quiet progress line, instead of the old installer box; Parzi reopens on its own when it's done. Parzi Setup has the same look and the current logo.
