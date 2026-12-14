@@ -236,6 +236,15 @@ impl SessionStore {
         Ok(())
     }
 
+    /// Pins a session to the top of the session manager. Leaves `updated`
+    /// alone: pinning is not activity, so the list keeps its order.
+    pub fn set_pinned(&self, id: &str, pinned: bool) -> Result<()> {
+        if self.get(id)?.pinned != pinned {
+            self.update_meta(id, |m| m.pinned = pinned)?;
+        }
+        Ok(())
+    }
+
     pub fn set_effort(&self, id: &str, effort: &str) -> Result<()> {
         if self.get(id)?.effort != effort {
             self.update_meta(id, |m| m.effort = effort.to_string())?;

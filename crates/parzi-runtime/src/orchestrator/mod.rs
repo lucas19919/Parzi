@@ -419,6 +419,11 @@ impl Orchestrator {
         self.store.rewind(id, nth)
     }
 
+    pub fn set_pinned(&self, id: &str, pinned: bool) -> Result<SessionMeta> {
+        self.store.set_pinned(id, pinned)?;
+        self.store.get(id)
+    }
+
     pub fn rename(&self, id: &str, title: &str) -> Result<()> {
         let title = parzi_core::text::fold(title);
         if title.is_empty() {

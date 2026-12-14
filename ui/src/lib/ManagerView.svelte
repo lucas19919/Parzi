@@ -20,6 +20,7 @@
   const dispatch = createEventDispatcher<{
     openSession: { id: string };
     deleteSession: { id: string };
+    pinSession: { id: string; pinned: boolean };
     newSession: void;
   }>();
 
@@ -104,10 +105,14 @@
     .filter((t) => !q || t.title.toLowerCase().includes(q) || placeOf(t).toLowerCase().includes(q) || (t.cwd ?? "").toLowerCase().includes(q))
     .map((t) => ({ ...t, at: Date.parse(t.updated) || 0, mark: marks.get(t.id) ?? ("" as Mark) }))
     .sort((a, b) => b.at - a.at);
+  // Pinned sessions stay together at the top, whatever they are doing:
+  // their row still shows when one works or waits.
+  $: loose = shown.filter((t) => !t.pinned);
   $: groups = [
-    { label: "Needs you", items: shown.filter((t) => t.mark === "waiting") },
-    { label: "Working", items: shown.filter((t) => t.mark === "running") },
-    ...byDay(shown.filter((t) => !t.mark)),
+    { label: "Pinned", items: shown.filter((t) => t.pinned) },
+    { label: "Needs you", items: loose.filter((t) => t.mark === "waiting") },
+    { label: "Working", items: loose.filter((t) => t.mark === "running") },
+    ...byDay(loose.filter((t) => !t.mark)),
   ].filter((g) => g.items.length);
   $: flat = groups.flatMap((g) => g.items);
   $: if (pick >= flat.length) pick = Math.max(0, flat.length - 1);
@@ -228,14 +233,26 @@
                   {#if when}<span class="when">{when}</span>{/if}
                 </span>
               </button>
-              <button
-                class="icon-btn x"
-                use:tooltip={"Delete session"}
-                aria-label={`Delete ${s.title || "session"}`}
-                on:click={() => dispatch("deleteSession", { id: s.id })}
-              >
-                <Icon name="trash" size={12} />
-              </button>
+              <span class="acts">
+                <button
+                  class="icon-btn act pin"
+                  class:on={s.pinned}
+                  use:tooltip={s.pinned ? "Unpin" : "Pin to top"}
+                  aria-label={`${s.pinned ? "Unpin" : "Pin"} ${s.title || "session"}`}
+                  aria-pressed={s.pinned}
+                  on:click={() => dispatch("pinSession", { id: s.id, pinned: !s.pinned })}
+                >
+                  <Icon name="pin" size={12} />
+                </button>
+                <button
+                  class="icon-btn act x"
+                  use:tooltip={"Delete session"}
+                  aria-label={`Delete ${s.title || "session"}`}
+                  on:click={() => dispatch("deleteSession", { id: s.id })}
+                >
+                  <Icon name="trash" size={12} />
+                </button>
+              </span>
             </div>
           {/each}
         </div>
@@ -457,21 +474,35 @@
     min-width: 6ch;
     text-align: right;
   }
-  .x {
+  /* Pin and delete take the meta's place on hover. */
+  .acts {
     position: absolute;
     right: var(--space);
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space);
     opacity: 0;
     pointer-events: none;
-    transition: opacity var(--dur) ease, background var(--dur) ease, color var(--dur) ease;
+    transition: opacity var(--dur) ease;
+  }
+  .act {
+    transition: background var(--dur) ease, color var(--dur) ease;
   }
   .sess:hover .meta,
   .sess:focus-within .meta {
     opacity: 0;
   }
-  .sess:hover .x,
-  .sess:focus-within .x {
+  .sess:hover .acts,
+  .sess:focus-within .acts {
     opacity: 1;
     pointer-events: auto;
+  }
+  .pin.on {
+    color: var(--text);
+  }
+  .pin:hover:not(:disabled) {
+    background: var(--fill);
+    color: var(--text);
   }
   .x:hover:not(:disabled) {
     background: var(--fill);

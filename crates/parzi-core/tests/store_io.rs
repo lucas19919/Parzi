@@ -180,6 +180,26 @@ fn transcript_md_renders_on_read() {
 }
 
 #[test]
+fn pinning_is_kept_and_does_not_reorder() {
+    let store = open();
+    let s = store.create("pin me", "t-pin", "m").unwrap();
+    let before = store.get(&s.id).unwrap().updated;
+    store.set_pinned(&s.id, true).unwrap();
+    let pinned = store.get(&s.id).unwrap();
+    assert!(pinned.pinned);
+    assert_eq!(pinned.updated, before, "pinning is not activity");
+    let listed = store
+        .list()
+        .unwrap()
+        .into_iter()
+        .find(|m| m.id == s.id)
+        .unwrap();
+    assert!(listed.pinned, "the list sees the pin through the index");
+    store.set_pinned(&s.id, false).unwrap();
+    assert!(!store.get(&s.id).unwrap().pinned);
+}
+
+#[test]
 fn list_sees_a_title_change_through_the_index() {
     let store = open();
     let s = store.create("before", "t-list", "m").unwrap();

@@ -883,6 +883,7 @@ fn main() {
             settings::shell_hosts,
             sessions::rewind_thread,
             sessions::set_session_environment,
+            sessions::set_session_pinned,
             sessions::answer_plan_proposal,
             sessions::resend_last,
             files::git_branches,

@@ -495,6 +495,12 @@ const handlers: Record<string, (a: Record<string, unknown>) => unknown> = {
     if (a.project) s.project = String(a.project);
     return { ...s };
   },
+  set_session_pinned: (a) => {
+    const s = sessions.find((x) => x.id === a.id);
+    if (!s) throw new Error(`no session ${a.id}`);
+    s.pinned = !!a.pinned;
+    return { ...s };
+  },
   provider_statuses: () => board,
   refresh_providers: () => board,
   refresh_usage: () => board,

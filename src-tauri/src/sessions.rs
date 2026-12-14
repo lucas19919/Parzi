@@ -403,6 +403,20 @@ pub async fn set_session_environment(
         .map_err(|e| e.to_string())
 }
 
+/// Pins a session to the top of the session manager, or unpins it.
+#[tauri::command]
+pub async fn set_session_pinned(
+    state: State<'_, AppState>,
+    id: String,
+    pinned: bool,
+) -> Result<SessionMeta, String> {
+    read_only(&id)?;
+    if remote_id(&id).is_some() {
+        return Err("Pinning works on this computer's sessions for now.".into());
+    }
+    state.orch.set_pinned(&id, pinned).map_err(|e| e.to_string())
+}
+
 fn read_only(id: &str) -> Result<(), String> {
     if mirror_id(id).is_some() {
         return Err(

@@ -239,6 +239,7 @@ export const api = {
     }),
   saveAnswer: (content: string) => invoke<NoteMeta>("brain_save_answer", { content }),
   deleteThread: (id: string) => invoke<number>("delete_thread", { id }),
+  setPinned: (id: string, pinned: boolean) => invoke<SessionMeta>("set_session_pinned", { id, pinned }),
   forkThread: (id: string) => invoke<SessionMeta>("fork_thread", { id }),
   rewindThread: (id: string, nth: number) => invoke<SessionMeta>("rewind_thread", { id, nth }),
   /** Sends the session's last message again to `model`, without a second copy in the thread. */

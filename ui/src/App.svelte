@@ -1697,6 +1697,19 @@
     }
   }
 
+  /** Pins a session to the top of the session manager; shown at once, undone if saving fails. */
+  async function pinSession(id: string, pinned: boolean) {
+    const was = threads.find((t) => t.id === id)?.pinned ?? false;
+    const put = (on: boolean) => (threads = threads.map((t) => (t.id === id ? { ...t, pinned: on } : t)));
+    put(pinned);
+    try {
+      await api.setPinned(id, pinned);
+    } catch (e) {
+      put(was);
+      toastError(e);
+    }
+  }
+
   async function clearFinishedSessions() {
     const idle = threads.filter((t) => !isWorking(sends, t.id));
     if (!idle.length) {
@@ -2375,6 +2388,7 @@
                     openSession(e.detail.id);
                   }}
                   on:deleteSession={(e) => remove(e.detail.id)}
+                  on:pinSession={(e) => void pinSession(e.detail.id, e.detail.pinned)}
                   on:newSession={() => {
                     clearCover();
                     newSession();

@@ -6,6 +6,7 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+- Pin sessions to the top of the session manager: hover a row and click the pin. Pinned sessions stay in their own group across restarts, and pinning doesn't reorder the rest of the list.
 - Unified the session and side pane into one single card split by a quiet hairline, with the pane's tabs (Session info, Browser, Files, and Plan) in the top bar right above the pane, a small handle on the pane's edge to fold it away and bring it back (and no sidebar on Home), a compact Context breakdown, top bar icons in one grey and one line weight, and a flatter single-line Sessions list.
 - Markdown and file tabs now sit over the same dimmed glass wallpaper backdrop as sessions, keep their scroll position reliably when switching tabs, and include a minimal left-side dot navigator for jumping between document headings, with smooth, quiet dots and no names panel.
 - Open `.md` and `.markdown` files directly with Parzi (OS "Open with" / double-click file association, single-instance handoff, and drag-and-drop onto the window).
