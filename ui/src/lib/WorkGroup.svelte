@@ -72,7 +72,7 @@
 <div class="group">
   {#if one}
     <button class="head" disabled={!one.output && !opens(one)} aria-expanded={one.output && !opens(one) ? shown.has(one.id) : undefined} use:tooltip={opens(one) ? "Open this session" : ""} on:click={() => press(one)}>
-      <span class="ico"><Icon name={ICON[tool]} size={14} /></span>
+      <span class="ico"><Icon name={ICON[tool]} /></span>
       <span class="verb" class:shine={one.running || waiting} use:tooltip={one.kind !== "run" ? (one.why ?? "") : ""}>{label(one)}</span>
       {#if chipOf(one)}<span class="chip" class:code={one.code} use:tooltip={one.full !== one.target ? one.full : ""}>{chipOf(one)}</span>{/if}
       {#if opens(one)}<span class="go"><Icon name="arrowRight" size={12} /></span>{/if}
@@ -95,7 +95,7 @@
         {#each items as it (it.id)}
           <div class="branch">
             <button class="item" disabled={!it.output && !opens(it)} aria-expanded={it.output && !opens(it) ? shown.has(it.id) : undefined} use:tooltip={opens(it) ? "Open this session" : ""} on:click={() => press(it)}>
-              <span class="ico"><Icon name={ICON[it.kind]} size={14} /></span>
+              <span class="ico"><Icon name={ICON[it.kind]} /></span>
               <span class="verb" class:shine={it.running} use:tooltip={it.kind !== "run" ? (it.why ?? "") : ""}>{label(it)}</span>
               {#if chipOf(it)}<span class="chip" class:code={it.code} use:tooltip={it.full !== it.target ? it.full : ""}>{chipOf(it)}</span>{/if}
               {#if opens(it)}<span class="go"><Icon name="arrowRight" size={12} /></span>{/if}
@@ -179,7 +179,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    padding: 0 calc(var(--space) * 1.5);
+    padding: 0 calc(var(--space) * 2);
     line-height: 20px;
     background: var(--fill);
     border-radius: var(--radius-sm);

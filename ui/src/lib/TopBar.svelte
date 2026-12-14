@@ -7,6 +7,7 @@
   import { installUpdate, updateState, updateVersion } from "./updateStore";
   import { startWindowDrag } from "./windowChrome";
   import { tooltip } from "./tooltip";
+  import { snapIcons } from "./snapIcons";
 
   export let tabs: Tab[] = [];
   export let activeTabId = "";
@@ -34,7 +35,7 @@
 
 <!-- svelte-ignore a11y-no-static-element-interactions -->
 <div class="chrome">
-<header class="topbar" on:mousedown={startWindowDrag}>
+<header class="topbar" use:snapIcons on:mousedown={startWindowDrag}>
   <div class="left">
       <button
         class="icon-btn"
@@ -136,7 +137,7 @@
     align-items: center;
     gap: var(--space);
     padding: 0 var(--space) 0 calc(var(--space) * 2);
-    transition: width 300ms var(--ease-out);
+    transition: width var(--dur-move) var(--ease-out);
   }
   /* The divider, on the pane's own left hairline. */
   .pane-strip::before {
@@ -155,7 +156,9 @@
     gap: calc(var(--space) * 2);
     height: 100%;
     flex: none;
-    padding-right: var(--space);
+    /* The window frame's line: the close button's glyph ends as far from the
+       right edge as the menu's starts from the left. */
+    padding-right: var(--gap);
   }
   /* The composer's send button, ready to send. */
   .update {
@@ -179,7 +182,7 @@
   .panel-btn {
     background: transparent;
     border: 1px solid transparent;
-    border-radius: var(--radius);
+    border-radius: var(--radius-ctl);
   }
   .panel-btn:hover {
     background: var(--hover);
@@ -187,8 +190,8 @@
     color: var(--text);
   }
   .panel-btn.active {
-    background: var(--surface);
-    border-color: var(--edge);
+    background: var(--selected);
+    border-color: transparent;
     color: var(--text);
   }
   .panel-dot {

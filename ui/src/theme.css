@@ -4,8 +4,6 @@
 @font-face { font-family: "Inter"; font-style: normal; font-display: swap; font-weight: 500; src: url(../node_modules/@fontsource/inter/files/inter-latin-ext-500-normal.woff2) format("woff2"); }
 @font-face { font-family: "Inter"; font-style: normal; font-display: swap; font-weight: 600; src: url(../node_modules/@fontsource/inter/files/inter-latin-600-normal.woff2) format("woff2"); }
 @font-face { font-family: "Inter"; font-style: normal; font-display: swap; font-weight: 600; src: url(../node_modules/@fontsource/inter/files/inter-latin-ext-600-normal.woff2) format("woff2"); }
-@font-face { font-family: "Inter"; font-style: normal; font-display: swap; font-weight: 700; src: url(../node_modules/@fontsource/inter/files/inter-latin-700-normal.woff2) format("woff2"); }
-@font-face { font-family: "Inter"; font-style: normal; font-display: swap; font-weight: 700; src: url(../node_modules/@fontsource/inter/files/inter-latin-ext-700-normal.woff2) format("woff2"); }
 @font-face { font-family: "JetBrains Mono"; font-style: normal; font-display: swap; font-weight: 400; src: url(../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff2) format("woff2"); }
 @font-face { font-family: "JetBrains Mono"; font-style: normal; font-display: swap; font-weight: 400; src: url(../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-ext-400-normal.woff2) format("woff2"); }
 @font-face { font-family: "JetBrains Mono"; font-style: normal; font-display: swap; font-weight: 500; src: url(../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-500-normal.woff2) format("woff2"); }
@@ -53,6 +51,10 @@
   --syn-meta: #7fdbca;
   --link: color-mix(in srgb, var(--syn-fn) 78%, var(--accent));
   --scrim: rgba(0, 0, 0, 0.6);
+  /* Two shadows: under something floating over the page (a menu, a toast, a
+     dragged tab), and under a small knob. */
+  --shadow-float: 0 8px 24px color-mix(in srgb, var(--scrim) 60%, transparent);
+  --shadow-knob: 0 1px 3px color-mix(in srgb, var(--scrim) 60%, transparent);
   --ok: #22c55e;
   --warn: #f59e0b;
   --bad: #ef4444;
@@ -62,15 +64,15 @@
   --bad-text: color-mix(in srgb, var(--bad) 62%, var(--text));
 
   --space: 4px;
-  --radius: 12px;
   --gap: calc(var(--space) * 2);
-  --radius-sm: calc(var(--space));
-  /* Layered corners. Something rounded inside a box (a menu row, a picked
-     segment, a swatch) sits one inset from the box's outer edge, its 1px
-     border plus a space, and takes the box's corner minus that inset, so the
-     two curves run parallel. Boxes that hold rows pad by --space. */
-  --inset: calc(var(--space) + 1px);
-  --radius-in: max(0px, calc(var(--radius) - var(--inset)));
+  /* Corners go by what a thing is, not where it sits:
+     --radius      boxes: cards, panels, popovers, menus, the composer, pictures
+     --radius-ctl  controls: every button, tab, input, row and chip, anywhere
+     --radius-sm   marks: inline code, favicons, bars
+     50% / 999px   dots and pills */
+  --radius: 12px;
+  --radius-ctl: calc(var(--space) * 2);
+  --radius-sm: var(--space);
 
   --font: "Inter";
   --font-size: 14px;
@@ -80,8 +82,18 @@
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   /* Even in and out: for a cross-fade that should be seen whole. */
   --ease-even: cubic-bezier(0.4, 0, 0.2, 1);
-  --dur: 140ms;
+  /* Four lengths of motion: a press, a change of state (hover, a fade, a
+     pop-up), a move (a pane resizing, a block sliding open), and a slow
+     change of scene (the backdrop, a view arriving). Loops run on their own
+     clocks. lib/motion.ts mirrors these for transitions set in script. */
+  /* A 16px icon's glyph sits this far inside its box (12px: about the same).
+     An icon box on a shared edge is pulled out by it so the glyph, not the
+     empty margin, meets the line. */
+  --icon-inset: calc(var(--space) * 0.75);
   --dur-fast: 60ms;
+  --dur: 140ms;
+  --dur-move: 280ms;
+  --dur-slow: 480ms;
   --disabled: 0.5;
   --accent-hover: color-mix(in srgb, var(--accent) 86%, var(--text));
 
@@ -162,7 +174,7 @@ select:focus-visible, textarea:focus-visible, summary:focus-visible {
 }
 input[type="range"], input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 input[type="checkbox"], input[type="radio"] { width: 15px; height: 15px; margin: 0; cursor: pointer; }
-input[type="color"] { background: transparent; border: 1px solid var(--line); border-radius: var(--radius); width: 44px; height: 30px; padding: var(--space); }
+input[type="color"] { background: transparent; border: 1px solid transparent; border-radius: var(--radius-ctl); width: 44px; height: 30px; padding: var(--space); }
 
 
 .truncate { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -173,6 +185,7 @@ input[type="color"] { background: transparent; border: 1px solid var(--line); bo
   border: 1px solid var(--edge); border-radius: var(--radius);
   -webkit-backdrop-filter: var(--blur);
   backdrop-filter: var(--blur);
+  box-shadow: var(--shadow-float);
   overflow: hidden;
 }
 .tip {
@@ -195,7 +208,7 @@ input[type="color"] { background: transparent; border: 1px solid var(--line); bo
   display: inline-flex; align-items: center; justify-content: center; gap: calc(var(--space) * 2);
   background: var(--fill);
   border: 1px solid transparent;
-  border-radius: var(--radius); color: var(--text); padding: calc(var(--space) * 2) calc(var(--space) * 3); cursor: pointer;
+  border-radius: var(--radius-ctl); color: var(--text); padding: calc(var(--space) * 2) calc(var(--space) * 3); cursor: pointer;
   font: inherit; font-size: var(--fs-md); font-weight: 500; white-space: nowrap;
 }
 .btn:hover:not(:disabled) {
@@ -226,7 +239,7 @@ input[type="color"] { background: transparent; border: 1px solid var(--line); bo
 .icon-btn {
   position: relative;
   width: var(--h); height: var(--h); flex: none; display: inline-flex; align-items: center; justify-content: center;
-  padding: 0; background: transparent; border: none; border-radius: var(--radius); color: var(--muted); cursor: pointer;
+  padding: 0; background: transparent; border: none; border-radius: var(--radius-ctl); color: var(--muted); cursor: pointer;
 }
 .icon-btn:hover:not(:disabled) { background: var(--hover); color: var(--text); }
 .icon-btn:disabled { opacity: var(--disabled); cursor: default; }
@@ -256,7 +269,7 @@ input[type="color"] { background: transparent; border: 1px solid var(--line); bo
 }
 
 .tin {
-  background: var(--fill); border: 1px solid transparent; border-radius: var(--radius);
+  background: var(--fill); border: 1px solid transparent; border-radius: var(--radius-ctl);
   color: var(--text); font: inherit; font-size: var(--fs-md);
   padding: var(--space) calc(var(--space) * 2); outline: none; min-width: 0;
 }
@@ -266,6 +279,10 @@ input[type="color"] { background: transparent; border: 1px solid var(--line); bo
 .tin.fixed { width: var(--w-ctl); flex: none; }
 
 /* Text roles. Position gives hierarchy, so page and section titles match. */
+/* Three weights, one job each: 400 reads, 500 labels and controls, 600 titles
+   and emphasis. Elements a browser makes bold by itself get 600 too, so 700
+   never shows (its font files aren't loaded). */
+b, strong, th, h1, h2, h3, h4, h5, h6 { font-weight: 600; }
 .t-page, .t-section { font-size: var(--fs-base); font-weight: 600; color: var(--text); }
 .t-label { font-size: var(--fs-md); font-weight: 500; color: var(--text); }
 .t-hint { font-size: var(--fs-sm); font-weight: 400; color: var(--muted); }
@@ -290,7 +307,7 @@ input[type="color"] { background: transparent; border: 1px solid var(--line); bo
   padding: 0 calc(var(--space) * 3);
   background: var(--fill);
   border: 1px solid transparent;
-  border-radius: var(--radius);
+  border-radius: var(--radius-ctl);
   color: var(--muted);
 }
 .page-search:focus-within { background: var(--selected); }
@@ -365,7 +382,7 @@ button.info-line.row {
   width: calc(100% + var(--space) * 4);
   margin-inline: calc(var(--space) * -2);
   padding-inline: calc(var(--space) * 2);
-  border-radius: var(--radius);
+  border-radius: var(--radius-ctl);
 }
 button.info-line.row:hover { background: var(--hover); }
 /* A status dot takes an icon's place, so text starts in one column. */
@@ -376,8 +393,8 @@ button.info-line.row:hover { background: var(--hover); }
 
 /* Cards inside a Page: a title row, then divided rows. */
 .page .rows {
-  background: var(--surface); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
-  border: 1px solid var(--edge);
+  background: var(--fill); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+  border: 1px solid transparent;
   border-radius: var(--radius);
   overflow: hidden;
 }
@@ -423,10 +440,10 @@ button.info-line.row:hover { background: var(--hover); }
 .row.row-title > span:first-of-type { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .thread-col { line-height: 1.65; font-size: var(--fs-base); }
-.msg { line-height: 1.65; user-select: text; font-variant-numeric: tabular-nums; }
+.msg { line-height: 1.65; user-select: text; }
 .msg p { margin: 0 0 1em; }
 .msg p:last-child { margin-bottom: 0; }
-.msg h1, .msg h2, .msg h3, .msg h4, .msg h5, .msg h6 { letter-spacing: -0.01em; margin: 0.9em 0 0.4em; scroll-margin-top: calc(var(--space) * 3); border-radius: var(--radius-sm); }
+.msg h1, .msg h2, .msg h3, .msg h4, .msg h5, .msg h6 { font-weight: 600; letter-spacing: -0.01em; margin: 0.9em 0 0.4em; scroll-margin-top: calc(var(--space) * 3); border-radius: var(--radius-sm); }
 .msg .heading-target { animation: heading-flash 1200ms ease-out; }
 @keyframes heading-flash {
   0% { background: color-mix(in srgb, var(--accent) 18%, transparent); }
@@ -458,7 +475,7 @@ a:hover { color: var(--link); }
   white-space: nowrap;
   vertical-align: bottom;
   padding: 0 calc(var(--space) * 2);
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: var(--radius-sm);
   background: var(--hover);
   color: var(--link);
@@ -471,7 +488,7 @@ a:hover { color: var(--link); }
   color: var(--link);
   border-color: color-mix(in srgb, var(--link) 45%, var(--line));
 }
-.msg :not(pre) > code { background: var(--fill); border: 1px solid var(--edge); border-radius: var(--radius-sm); padding: 0.1em 0.35em; font-family: var(--mono); font-size: 0.88em; }
+.msg :not(pre) > code { background: var(--fill); border: 1px solid transparent; border-radius: var(--radius-sm); padding: 0.1em 0.35em; font-family: var(--mono); font-size: 0.88em; }
 /* Math a touch larger than the text around it, and room for full-size
    fractions in a line (md.ts readableTex). */
 .msg .katex { font-size: 1.12em; color: var(--text); }
@@ -495,7 +512,7 @@ a:hover { color: var(--link); }
 .hljs-type, .hljs-built_in, .hljs-title.class_ { color: var(--syn-type); }
 .hljs-symbol, .hljs-bullet, .hljs-link, .hljs-meta, .hljs-operator { color: var(--syn-meta); }
 .hljs-emphasis { font-style: italic; }
-.hljs-strong { font-weight: 700; }
+.hljs-strong { font-weight: 600; }
 .hljs-addition { color: var(--ok-text); }
 .hljs-deletion { color: var(--bad-text); }
 .hljs-code { color: var(--syn-str); }
@@ -506,7 +523,7 @@ a:hover { color: var(--link); }
 .code-lang { font-family: var(--mono); font-size: var(--fs-xs); color: var(--muted); opacity: 0; transition: opacity var(--dur) ease; }
 .codeblock:hover .code-lang, .code-tools:focus-within .code-lang { opacity: 1; }
 .code-tools button {
-  padding: var(--space) calc(var(--space) * 2); background: var(--line); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: var(--space) calc(var(--space) * 2); background: var(--line); border: 1px solid transparent; border-radius: var(--radius-ctl);
   color: var(--muted); font-size: var(--fs-xs); cursor: pointer;
   opacity: 0; transition: opacity var(--dur) ease;
 }
@@ -581,18 +598,19 @@ a:hover { color: var(--link); }
 .msg th { vertical-align: bottom; font-weight: 600; color: var(--muted); white-space: normal; }
 .msg th .th-sub { display: inline; margin-left: var(--space); font-size: var(--fs-xs); font-weight: 400; color: var(--muted); }
 .msg th.num, .msg td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.msg td.na { color: var(--muted); opacity: 0.7; }
+.msg td.na { color: var(--faint); }
 .msg tr.summary td { color: var(--muted); }
 .msg tr.summary td.num { color: var(--text); }
 .msg tbody tr:not(.summary) + tr.summary td { border-top-color: color-mix(in srgb, var(--text) 18%, transparent); }
 .msg .md-table + .md-note, .msg .md-note { margin-top: -0.4em; font-size: var(--fs-sm); color: var(--muted); }
 .msg .md-note em { font-style: normal; }
+/* A source is a small raised number, not a chip: it backs the sentence without breaking it up. */
 .msg a.cite {
-  display: inline-flex; align-items: center; justify-content: center; min-width: 17px; height: 17px; padding: 0 var(--space); margin: 0 var(--space) 0 var(--space);
-  vertical-align: 1px; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--link) 16%, transparent); color: var(--link);
-  font-size: var(--fs-xs); font-weight: 600; line-height: 1; text-decoration: none;
+  display: inline-block; min-width: 1.4em; padding: 0 0.2em; border-radius: var(--radius-sm);
+  vertical-align: 0.4em; line-height: 1.2; text-align: center;
+  color: var(--muted); font-size: var(--fs-xs); font-weight: 500; font-variant-numeric: tabular-nums; text-decoration: none;
 }
-.msg a.cite:hover { background: color-mix(in srgb, var(--link) 28%, transparent); color: var(--link); }
+.msg a.cite:hover { background: var(--hover); color: var(--link); }
 .msg blockquote { margin: 1em 0; padding: 0 0 0 calc(var(--space) * 3); border-left: 2px solid var(--line); color: var(--muted); }
 .msg ul, .msg ol { margin: 0.75em 0; padding-left: calc(var(--space) * 6); }
 .msg li { margin: 0.4em 0; }

@@ -75,7 +75,7 @@
     padding: 0 calc(var(--space) * 3);
     background: none;
     border: none;
-    border-radius: var(--radius-in);
+    border-radius: var(--radius-ctl);
     color: var(--text);
     font-size: var(--fs-base);
     text-align: left;

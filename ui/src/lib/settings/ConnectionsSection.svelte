@@ -485,7 +485,7 @@
               <button class="tile" type="button" disabled={saving} on:click={() => (hit ? addFound(hit.name, hit.server) : addKnown(c.id))}>
                 <ConnectorLogo id={c.id} name={c.name} site={c.site} src={null} size={32} />
                 <span class="tile-text"><span class="t-label">{c.name}</span><span class="t-hint">{c.about}</span></span>
-                <Icon name="plus" size={16} />
+                <Icon name="plus" />
               </button>
             {/each}
           </div>
@@ -501,7 +501,7 @@
               <button class="tile" type="button" disabled={saving} on:click={() => addFound(f.name, f.server)}>
                 <ConnectorLogo id={f.name} name={f.name} site="" src={null} size={32} />
                 <span class="tile-text"><span class="t-label">{f.name}</span><span class="t-hint">From {f.source}</span></span>
-                <Icon name="plus" size={16} />
+                <Icon name="plus" />
               </button>
             {/each}
           </div>
@@ -539,7 +539,7 @@
   }
   /* A connector that is off dims, its switch does not. */
   .conn.off .row-main {
-    opacity: 0.55;
+    opacity: var(--disabled);
   }
   .row.off .row-label {
     color: var(--muted);
@@ -584,8 +584,8 @@
     gap: calc(var(--space) * 3);
     min-width: 0;
     padding: calc(var(--space) * 3);
-    background: none;
-    border: 1px solid var(--line);
+    background: var(--fill);
+    border: 1px solid transparent;
     border-radius: var(--radius);
     color: var(--muted);
     font: inherit;

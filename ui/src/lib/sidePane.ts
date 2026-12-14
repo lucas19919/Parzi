@@ -1,7 +1,7 @@
 /** What a session's side pane holds: browser pages (page tabs kept out of
- *  the top strip), the files list, files and notes opened in it, and the
- *  session's plan. */
-export type PaneKind = "browser" | "files" | "file" | "plan";
+ *  the top strip), the files list, files and notes opened in it, the
+ *  session's plan, and a New tab that becomes one of them when you pick. */
+export type PaneKind = "browser" | "files" | "file" | "plan" | "new";
 
 export interface PaneItem {
   id: string;
@@ -14,7 +14,7 @@ export interface PaneItem {
 
 export interface PaneState {
   items: PaneItem[];
-  /** The item in front: INFO_TAB for session info, "" for the launcher, or an item id. */
+  /** The item in front: INFO_TAB for session info, or an item id. */
   active: string;
 }
 

@@ -17,29 +17,46 @@ selected, and link are mixed from those in `theme.css`. `--ok` `--warn`
 components, which style with the tokens directly; there is one chart style.
 
 Spacing is `--space` (4px). Legal steps are 1, 2, 3, 4, 6, and 8 times that.
-Icons come only from `Icon.svelte`, Lucide outlines at a constant 1px stroke, the
-weight of the window controls, at 16 (12 for the small glyphs in a row).
+Icons come only from `Icon.svelte`, at two sizes: 16, and 12 for the small
+marks in a dense row (14 is gone: no drawing can be crisp at it). Each size has
+its own drawing, made by `scripts/icons.mjs` from Lucide or drawn there, with
+a 1px line that always falls on a whole pixel and every icon centred on the
+same pixel (11px across at 16, 9px at 12). The window buttons are icons from
+the same set. `tests/icons-grid.test.ts` checks both rules; `snapIcons` keeps
+the top bar's icons on whole pixels when tab widths shift them.
 Logos and letter badges are 28 in a list row, so the glyph inside is 16.
-Motion is `--dur` (140ms) and `--dur-fast` (60ms) with `--ease-out`. Disabled
-is `--disabled` (0.5) everywhere; dimmed rows are `0.55`.
+Motion has four lengths, all tokens: `--dur-fast` (60ms, a press), `--dur`
+(140ms, a change of state), `--dur-move` (280ms, a pane resizing, a block
+sliding open), `--dur-slow` (480ms, the backdrop, a view arriving), mirrored in
+`lib/motion.ts`. Only loops (spinners 0.8s, loading sweeps 1.4s) set their own.
+Disabled and switched-off rows are `--disabled` (0.5) everywhere.
+Text greys are `--text`, `--muted` and `--faint`; never an opacity on text.
+Weights are 400 (reading), 500 (labels, controls) and 600 (titles, emphasis);
+`b`, `strong`, `th` and headings are 600, and 700 is not loaded.
+Shadows are `--shadow-float` (menus, popovers, the find bar, toasts, a dragged
+tab) and `--shadow-knob` (switch and slider knobs).
 Control heights are `--h-sm` (24), `--h` (28), `--h-row` (36), `--h-row-lg` (46).
 Popovers sit at `--z-pop`, tooltips at `--z-tip`.
 
-Corners are constant: every box has the same 12px corner, whatever its size
-or what it sits in. There is no height rule and no nesting maths, so a small
-icon button never drops to a sharper corner than its neighbour, and a button
-inside a card has the card's corner. At 24 to 28px that corner is about half
-the height, so short buttons, tabs and chips read as pills; that is the look.
+Corners go by what a thing is, not where it sits or how big it is:
 
 | What | Radius |
 |---|---|
-| Every box: cards, popovers, menus, tooltips, toasts, inputs, buttons and icon buttons of any size, tabs, chips, tags, rows, logos, images, code blocks, tables | `--radius` (12px) |
-| Marks drawn inside text or inside a control: inline code, kbd, citation and file links in a reply, progress and usage tracks, legend swatches, checkboxes, favicons and thumbnails inside a row, the stop square | `--radius-sm` (4px) |
+| Boxes: cards, panes, popovers, menus, tooltips, toasts, code blocks, images, tables | `--radius` (12px) |
+| Controls: buttons and icon buttons of any size, tabs, inputs, rows, chips | `--radius-ctl` (8px) |
+| Marks drawn inside text or a control: inline code, kbd, citation and file links, progress and usage tracks, swatches, checkboxes, favicons and thumbnails in a row | `--radius-sm` (4px) |
 | Dots, knobs, spinners | `50%` |
 | Only the switch and the slider track | `999px` |
 
-A box that wants softer or sharper corners is a bug, not a variant. To change
-the feel of the whole app, change `--radius` in `theme.css` and nothing else.
+A box that wants softer or sharper corners is a bug, not a variant.
+`lint-radii.mjs` checks the rendered page against this table.
+
+Outlines are for surfaces that float or sit straight on the wallpaper: the
+stage and page cards, the side pane card, popovers, menus, tooltips, toasts,
+the find bar and dialogs. Everything inside them, controls and inline cards
+alike, shows its shape by fill alone (`--fill`, `--hover`, `--selected`); an
+active tab is `--selected`, and a focused field fills rather than rings.
+`lint-radii.mjs` rejects an outlined control.
 
 Text has four roles, global classes in `theme.css`. Use the class and set no
 font size, weight or colour next to it:
@@ -121,8 +138,8 @@ the theme.
   into the web search in place, at the same size (Tab does the same on a new tab). Above
   the box, "Let's build in {project} on {branch}" is plain text and opens the
   same pickers. `/` opens commands, `@` lists files. Esc stops a run.
-- Buttons: `.btn` is the one button, an outline (transparent, text color,
-  line border, hover wash). `.primary` is the accent fill with the background
+- Buttons: `.btn` is the one button, a fill (`--fill`, text color, no
+  border, `--fill-hover` on hover). `.primary` is the accent fill with the background
   as its label, `.danger` the bad outline. `.icon-btn` is the one square icon
   button and `.tin` the one text input. Every button presses (scale 0.97).
 - Model picker: one list sized to its content. Search, Starred
@@ -133,7 +150,19 @@ the theme.
   output), reasoning rail, code blocks (ext badge, lines, copy, gutter, diff
   tint, 30-line clamp), per-message copy under the message.
 - Icons come from `lib/icons.ts` through `Icon.svelte`; no inline SVG paths
-  in components except the window controls.
+  in components, the window controls included.
+- Edges (gridlines pass, 2026-12-14, Lucas with Claude): the window frame's
+  line is 17px of ink from either window edge (the menu's glyph on the left,
+  the close glyph on the right), so the top bar has `--gap` padding at both
+  ends. In the side pane, section titles, values and the Context and Details
+  text share one text line (16px into the card), icons centre on one column
+  whose box starts on that line, and everything trailing ends on one line
+  (16px), chevrons included: their 12px box is pulled out by the 3px around
+  the glyph. In the reading column, boxes (code blocks, tables, cards, the
+  composer) share the text's edge, as in a chat; their contents sit inside.
+  The Sessions page puts its group titles on the icon column's edge, the
+  search icon in the row icons' column, and its last column on the line where
+  "New" ends.
 - Toasts (`lib/toast.ts`): every save, apply and failure. No silent failures.
 
 ## Accessibility (non-negotiable)

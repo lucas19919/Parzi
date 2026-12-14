@@ -157,7 +157,7 @@
 
   <div class="head-bar">
     <div class="page-search">
-      <Icon name="search" size={14} />
+      <Icon name="search" />
       <input
         bind:this={field}
         bind:value={query}
@@ -173,7 +173,7 @@
       {/if}
     </div>
     <button class="new-btn" use:tooltip={"New session (Ctrl+T)"} on:click={() => dispatch("newSession")}>
-      <Icon name="plus" size={14} />
+      <Icon name="plus" />
       <span>New</span>
     </button>
   </div>
@@ -220,7 +220,7 @@
                   {:else if hasMark(agent)}
                     <ProviderLogo provider={agent} size={14} mono />
                   {:else}
-                    <Icon name="chat" size={14} />
+                    <Icon name="chat" />
                   {/if}
                 </span>
                 <span class="name">{s.title || "Untitled session"}</span>
@@ -284,7 +284,7 @@
     padding: 0;
     background: none;
     border: none;
-    border-radius: var(--radius);
+    border-radius: var(--radius-ctl);
     color: var(--muted);
     cursor: pointer;
   }
@@ -297,11 +297,11 @@
     height: var(--h-row);
     display: inline-flex;
     align-items: center;
-    gap: calc(var(--space) * 1.5);
+    gap: calc(var(--space) * 2);
     padding: 0 calc(var(--space) * 3);
     background: var(--fill);
     border: 1px solid transparent;
-    border-radius: var(--radius);
+    border-radius: var(--radius-ctl);
     color: var(--text);
     font: inherit;
     font-size: var(--fs-sm);
@@ -325,12 +325,12 @@
   .filter {
     display: inline-flex;
     align-items: center;
-    gap: calc(var(--space) * 1.5);
+    gap: calc(var(--space) * 2);
     height: var(--h-sm);
-    padding: 0 calc(var(--space) * 2.5);
+    padding: 0 calc(var(--space) * 3);
     background: transparent;
     border: none;
-    border-radius: var(--radius);
+    border-radius: var(--radius-ctl);
     color: var(--muted);
     font: inherit;
     font-size: var(--fs-sm);
@@ -373,13 +373,13 @@
   .items {
     display: flex;
     flex-direction: column;
-    gap: calc(var(--space) * 0.5);
+    gap: var(--space);
   }
   .sess {
     position: relative;
     display: flex;
     align-items: center;
-    border-radius: var(--radius);
+    border-radius: var(--radius-ctl);
     transition: background var(--dur) ease;
   }
   .sess:hover,
@@ -396,7 +396,7 @@
     padding: 0 calc(var(--space) * 3);
     background: none;
     border: none;
-    border-radius: var(--radius);
+    border-radius: var(--radius-ctl);
     color: var(--text);
     font: inherit;
     text-align: left;

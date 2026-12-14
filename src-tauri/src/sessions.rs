@@ -414,7 +414,10 @@ pub async fn set_session_pinned(
     if remote_id(&id).is_some() {
         return Err("Pinning works on this computer's sessions for now.".into());
     }
-    state.orch.set_pinned(&id, pinned).map_err(|e| e.to_string())
+    state
+        .orch
+        .set_pinned(&id, pinned)
+        .map_err(|e| e.to_string())
 }
 
 fn read_only(id: &str) -> Result<(), String> {

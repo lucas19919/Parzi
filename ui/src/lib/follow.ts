@@ -1,6 +1,8 @@
 export interface Follower {
   attach: (node: HTMLElement) => { destroy: () => void };
   toBottom: (smooth?: boolean) => void;
+  /** Stops following, as reaching up does: for a jump back in the thread. */
+  release: () => void;
   holding: () => boolean;
 }
 
@@ -136,5 +138,13 @@ export function follower(onChange?: (holding: boolean) => void): Follower {
     };
   }
 
-  return { attach, toBottom, holding: () => hold };
+  function release() {
+    cancelAnimationFrame(glide);
+    glide = 0;
+    cancelAnimationFrame(chase);
+    chase = 0;
+    set(false);
+  }
+
+  return { attach, toBottom, release, holding: () => hold };
 }

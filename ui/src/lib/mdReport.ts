@@ -74,6 +74,9 @@ export function reportMarkdown(md: MarkdownIt): void {
         if (kids[k].type !== "link_open" || kids[k + 2].type !== "link_close") continue;
         if (kids[k + 1].type !== "text" || !/^\d{1,3}$/.test(kids[k + 1].content.trim())) continue;
         kids[k].attrJoin("class", "cite");
+        // A source number stays with the words it backs, never alone at the start of a line.
+        const before = kids[k - 1];
+        if (before?.type === "text") before.content = before.content.replace(/\s+$/, "\u00a0");
         try {
           kids[k].attrSet("title", new URL(kids[k].attrGet("href") ?? "").hostname.replace(/^www\./, ""));
         } catch {}

@@ -208,7 +208,7 @@
     padding: 0 calc(var(--space) * 2);
     background: transparent;
     border: none;
-    border-radius: var(--radius-in);
+    border-radius: var(--radius-ctl);
     color: var(--text);
     text-align: left;
     cursor: pointer;
@@ -225,7 +225,7 @@
   .opt-row {
     display: flex;
     align-items: center;
-    border-radius: var(--radius-in);
+    border-radius: var(--radius-ctl);
   }
   .opt-row:hover:not(.on) {
     background: var(--hover);
@@ -253,7 +253,7 @@
     justify-content: center;
     background: transparent;
     border: none;
-    border-radius: var(--radius);
+    border-radius: var(--radius-ctl);
     color: var(--muted);
     font-size: var(--fs-xs);
     cursor: pointer;

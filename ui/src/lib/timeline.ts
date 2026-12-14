@@ -133,7 +133,9 @@ export function buildTurns(events: ChatEvent[], base = 0): Turn[] {
       case "assistant": {
         const echo = echoLine(e.text);
         if (echo) t.blocks.push({ key, kind: "echo", text: echo });
-        else if (tail?.kind === "text") tail.text += e.text;
+        // Saved messages are whole (cut only at a tool call, compaction or the
+        // turn's end), so two in a row are two paragraphs, not one run-on line.
+        else if (tail?.kind === "text") tail.text += /\n\s*$/.test(tail.text) || /^\s*\n/.test(e.text) ? e.text : `\n\n${e.text}`;
         else if (e.text.trim()) t.blocks.push({ key, kind: "text", text: e.text, at });
         return;
       }

@@ -44,8 +44,8 @@
     gap: calc(var(--space) * 2);
     margin: calc(var(--space) * 2) 0;
     padding: calc(var(--space) * 3) calc(var(--space) * 4);
-    background: var(--surface);
-    border: 1px solid var(--edge);
+    background: var(--fill);
+    border: 1px solid transparent;
     -webkit-backdrop-filter: var(--blur);
     backdrop-filter: var(--blur);
     border-radius: var(--radius);

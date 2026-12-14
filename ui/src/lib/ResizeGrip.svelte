@@ -55,7 +55,7 @@
     width: 2px;
     border-radius: var(--radius-sm);
     background: transparent;
-    transition: background 120ms ease;
+    transition: background var(--dur) ease;
   }
   .grip:hover::after {
     background: var(--fill-hover);

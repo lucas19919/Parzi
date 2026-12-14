@@ -414,7 +414,7 @@
 <style>
   /* An agent that is off dims its name, not its switch. */
   .rows.off .row:first-child > :not(.row-ctl) {
-    opacity: 0.55;
+    opacity: var(--disabled);
   }
   .waiting {
     color: var(--muted);

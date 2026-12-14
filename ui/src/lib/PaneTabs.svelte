@@ -7,7 +7,7 @@
   import type { Tab } from "./tabs";
   import { tooltip } from "./tooltip";
 
-  /** The browser side bar's tabs: its pages and files, then + for the launcher. */
+  /** The side pane's tabs: its pages, files and New tabs, then + for a New tab. */
   export let items: PaneItem[] = [];
   export let active = "";
   export let pages: Tab[] = [];
@@ -18,11 +18,12 @@
   function titleOf(item: PaneItem): string {
     if (item.kind === "files") return "Files";
     if (item.kind === "plan") return "Plan";
+    if (item.kind === "new") return "New tab";
     if (item.kind === "file") return leafName(item.path ?? "");
     return pageOf(item.id)?.title || "New page";
   }
   function iconOf(item: PaneItem): IconName {
-    return item.kind === "files" ? "folder" : item.kind === "file" ? "file" : item.kind === "plan" ? "plan" : "globe";
+    return item.kind === "files" ? "folder" : item.kind === "file" ? "file" : item.kind === "plan" ? "plan" : item.kind === "new" ? "plus" : "globe";
   }
   let broken = new Set<string>();
 </script>
@@ -47,7 +48,7 @@
     </button>
   </div>
 {/each}
-<button class="add" aria-label="New" use:tooltip={"Open browser, files or plan"} on:click={() => dispatch("launcher")}>
+<button class="add" aria-label="New" use:tooltip={"New tab (Ctrl+B)"} on:click={() => dispatch("launcher")}>
   <Icon name="plus" />
 </button>
 
@@ -61,7 +62,7 @@
     align-items: center;
     padding-right: var(--space);
     border: 1px solid transparent;
-    border-radius: var(--radius);
+    border-radius: var(--radius-ctl);
     color: var(--muted);
     font-size: var(--fs-sm);
     font-weight: 500;
@@ -73,8 +74,8 @@
   }
   /* The open tab is glass like the cards, as in the session tabs. */
   .tab.active {
-    background: var(--surface);
-    border-color: var(--edge);
+    background: var(--selected);
+    border-color: transparent;
     -webkit-backdrop-filter: var(--blur);
     backdrop-filter: var(--blur);
     color: var(--text);
@@ -89,7 +90,7 @@
     padding: 0 calc(var(--space) * 2) 0 calc(var(--space) * 3);
     background: none;
     border: none;
-    border-radius: var(--radius);
+    border-radius: var(--radius-ctl);
     color: inherit;
     font: inherit;
     cursor: pointer;
@@ -130,7 +131,7 @@
     padding: 0;
     background: none;
     border: none;
-    border-radius: var(--radius-in);
+    border-radius: var(--radius-ctl);
     color: var(--muted);
     cursor: pointer;
   }
@@ -142,7 +143,7 @@
   .add {
     width: var(--h);
     height: var(--h);
-    border-radius: var(--radius);
+    border-radius: var(--radius-ctl);
   }
   .tab:hover .x,
   .tab.active .x {

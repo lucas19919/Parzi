@@ -77,7 +77,7 @@
   }
   /* A button in the header nests in the card's corner. */
   .actions :global(.icon-btn) {
-    border-radius: var(--radius-in);
+    border-radius: var(--radius-ctl);
   }
   .head {
     flex: 1;
@@ -118,9 +118,12 @@
   .chev {
     display: inline-flex;
     flex: none;
+    /* The glyph sits 3px inside its 12px box: pull the box out by that, so
+       the chevron ends on the same line as the values below it. */
+    margin-right: calc(var(--icon-inset) * -1);
     color: var(--muted);
     transform: rotate(-90deg);
-    transition: transform 160ms var(--ease-out);
+    transition: transform var(--dur) var(--ease-out);
   }
   .open .chev {
     transform: none;

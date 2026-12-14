@@ -62,7 +62,7 @@
     height: 100%;
     border-radius: inherit;
     background: var(--accent);
-    transition: width 400ms var(--ease-out);
+    transition: width var(--dur-move) var(--ease-out);
   }
   .value {
     font-size: var(--fs-sm);

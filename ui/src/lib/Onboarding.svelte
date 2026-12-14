@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { DUR } from "./motion";
   import { createEventDispatcher, onMount } from "svelte";
   import { fade, fly } from "svelte/transition";
   import Icon from "./Icon.svelte";
@@ -195,7 +196,7 @@
 
 <svelte:window on:keydown={onKey} />
 
-<div class="backdrop" transition:fade={{ duration: 150 }} role="presentation">
+<div class="backdrop" transition:fade={{ duration: DUR }} role="presentation">
   <div
     class="card"
     role="dialog"
@@ -203,7 +204,7 @@
     aria-label={TITLES[step]}
     tabindex="-1"
     bind:this={card}
-    transition:fly={{ y: 10, duration: 180 }}
+    transition:fly={{ y: 10, duration: DUR }}
   >
     <header class="page-bar">
       <div class="page-tabs" role="tablist" aria-label="Setup">
@@ -421,7 +422,7 @@
     gap: calc(var(--space) * 3);
     padding: calc(var(--space) * 2) calc(var(--space) * 3);
     border: 1px solid transparent;
-    border-radius: var(--radius);
+    border-radius: var(--radius-ctl);
     cursor: default;
     transition: background var(--dur) ease, border-color var(--dur) ease;
   }
@@ -442,7 +443,7 @@
     align-items: center;
     justify-content: center;
     background: var(--bg);
-    border: 1px solid var(--line);
+    border: 1px solid transparent;
     border-radius: var(--radius);
     font-size: var(--fs-sm);
     font-weight: 600;
@@ -490,7 +491,7 @@
     padding: var(--space) calc(var(--space) * 2);
     background: none;
     border: none;
-    border-radius: var(--radius);
+    border-radius: var(--radius-ctl);
     color: var(--muted);
     font: inherit;
     font-size: var(--fs-sm);
@@ -534,8 +535,8 @@
   .remote-form input {
     padding: calc(var(--space) * 2) calc(var(--space) * 3);
     background: var(--bg);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
+    border: 1px solid transparent;
+    border-radius: var(--radius-ctl);
     color: var(--text);
     font: inherit;
     font-size: var(--fs-md);
@@ -618,7 +619,7 @@
   .progress.sweep span {
     inset: 0 auto 0 0;
     width: 30%;
-    animation: sweep 1.3s ease-in-out infinite;
+    animation: sweep 1.4s ease-in-out infinite;
   }
   .action {
     display: flex;

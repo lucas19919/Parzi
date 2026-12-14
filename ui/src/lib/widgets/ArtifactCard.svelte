@@ -303,7 +303,7 @@
     background: var(--surface-raised);
     -webkit-backdrop-filter: var(--blur);
     backdrop-filter: var(--blur);
-    border-radius: var(--radius);
+    border-radius: var(--radius-ctl);
     opacity: 0;
     pointer-events: none;
     transition: opacity var(--dur) ease;
@@ -326,8 +326,8 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    background: var(--surface);
-    border: 1px solid var(--edge);
+    background: var(--fill);
+    border: 1px solid transparent;
     -webkit-backdrop-filter: var(--blur);
     backdrop-filter: var(--blur);
     border-radius: var(--radius);
@@ -371,7 +371,7 @@
     padding: calc(var(--space) * 2) calc(var(--space) * 3) calc(var(--space) * 8);
   }
   .reader .code :global(.codeblock) {
-    border: 1px solid var(--line);
+    border: 1px solid transparent;
     border-radius: var(--radius);
     background: var(--fill);
   }
@@ -428,7 +428,7 @@
     padding: 0 calc(var(--space) * 2);
     background: none;
     border: none;
-    border-radius: var(--radius);
+    border-radius: var(--radius-ctl);
     color: var(--muted);
     font: inherit;
     font-size: var(--fs-sm);
@@ -452,7 +452,7 @@
     padding: 0 calc(var(--space) * 2);
     background: transparent;
     border: none;
-    border-radius: var(--radius-in);
+    border-radius: var(--radius-ctl);
     color: var(--text);
     text-align: left;
     cursor: pointer;

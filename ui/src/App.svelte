@@ -23,6 +23,8 @@
   import PanelHeader from "./lib/PanelHeader.svelte";
   import SessionInfo from "./lib/SessionInfo.svelte";
   import SidePane from "./lib/SidePane.svelte";
+  import DotNav from "./lib/DotNav.svelte";
+  import { activeHeadingIndex } from "./lib/headings";
   import PaneStrip from "./lib/PaneStrip.svelte";
   import { EMPTY_PANE, INFO_TAB, loadPanes, savePanes, type PaneItem, type PaneState } from "./lib/sidePane";
   import FileReader, { fileDoc as diskDoc, imageDoc, isImagePath } from "./lib/FileReader.svelte";
@@ -481,7 +483,7 @@
     setPanelOpen(!(paneShown || pageInfoShown));
   }
 
-  /** Ctrl+B: open or jump to the workspace (browser/files/launcher); close if already there. */
+  /** Ctrl+B: open or jump to the workspace (its first tab, or a New tab); close if already there. */
   function togglePane(open?: boolean) {
     if (!sessionHasInfo) {
       if (tab.kind === "session" && open !== false) {
@@ -492,7 +494,7 @@
     }
     if (open === true) {
       setPanelOpen(true);
-      if (paneShowingInfo) setPane(paneKey, { ...pane, active: pane.items[0]?.id ?? "" });
+      if (paneShowingInfo) paneFront();
       return;
     }
     if (open === false) {
@@ -501,9 +503,9 @@
     }
     if (!paneShown) {
       setPanelOpen(true);
-      if (pane.active === INFO_TAB) setPane(paneKey, { ...pane, active: pane.items[0]?.id ?? "" });
+      if (pane.active === INFO_TAB) paneFront();
     } else if (paneShowingInfo) {
-      setPane(paneKey, { ...pane, active: pane.items[0]?.id ?? "" });
+      paneFront();
     } else {
       setPanelOpen(false);
     }
@@ -513,19 +515,44 @@
     if (key) panes = { ...panes, [key]: next };
   }
 
-  function paneAdd(kind: "browser" | "files" | "plan", url = "") {
+  /** Brings the pane's first tab to the front, or a New tab when it has none. */
+  function paneFront() {
+    if (pane.items.length) setPane(paneKey, { ...pane, active: pane.items[0].id });
+    else paneNewTab();
+  }
+
+  /** A New tab in the side pane: it becomes a page, the files list or the
+   *  plan when you pick. An untouched one is reused, not stacked. */
+  function paneNewTab() {
     const key = paneKey;
     if (!key) return;
+    const blank = pane.items.find((i) => i.kind === "new");
+    const item: PaneItem = blank ?? { id: `new-${Date.now().toString(36)}`, kind: "new" };
+    setPane(key, { items: blank ? pane.items : [...pane.items, item], active: item.id });
+  }
+
+  /** Opens a page, the files list or the plan in the pane; picked from a New
+   *  tab (from), it takes that tab's place. */
+  function paneAdd(kind: "browser" | "files" | "plan", url = "", from = "") {
+    const key = paneKey;
+    if (!key) return;
+    const filling = !!from && pane.items.some((i) => i.id === from);
+    const place = (item: PaneItem) => (filling ? pane.items.map((i) => (i.id === from ? item : i)) : [...pane.items, item]);
     if (kind === "files" || kind === "plan") {
       const have = pane.items.find((i) => i.kind === kind);
-      const item: PaneItem = have ?? { id: `${kind}-${Date.now().toString(36)}`, kind };
-      setPane(key, { items: have ? pane.items : [...pane.items, item], active: item.id });
+      if (have) {
+        // There is one already: go to it, and the New tab is no longer needed.
+        setPane(key, { items: filling ? pane.items.filter((i) => i.id !== from) : pane.items, active: have.id });
+        return;
+      }
+      const item: PaneItem = { id: `${kind}-${Date.now().toString(36)}`, kind };
+      setPane(key, { items: place(item), active: item.id });
       return;
     }
     const t: Tab = { ...pageTab(url, undefined, null, key), pane: true };
     t.composer = ensureComposer(t.composer);
     tabs = [...tabs, t];
-    setPane(key, { items: [...pane.items, { id: t.id, kind: "browser" }], active: t.id });
+    setPane(key, { items: place({ id: t.id, kind: "browser" }), active: t.id });
   }
 
   function paneClose(id: string) {
@@ -684,6 +711,34 @@
   }
 
   const follow = follower();
+
+  // The dot column beside the thread: one dot per message you sent.
+  let threadRef: Thread | null = null;
+  let threadMarks: { key: string; label: string; tone: "" | "wait" | "bad" }[] = [];
+  let threadActive = -1;
+  let markFrame = 0;
+  /** Lights the dot of the message at the top of the view. Turns not shown yet sit above it. */
+  function updateThreadActive() {
+    cancelAnimationFrame(markFrame);
+    markFrame = requestAnimationFrame(() => {
+      const el = scrollEl;
+      if (!el || !threadMarks.length) return void (threadActive = -1);
+      const box = el.getBoundingClientRect();
+      const tops = threadMarks.map((m) => {
+        const n = el.querySelector(`[data-mark="${CSS.escape(m.key)}"]`);
+        return n ? n.getBoundingClientRect().top - box.top + el.scrollTop : -Infinity;
+      });
+      threadActive = activeHeadingIndex(tops, el.scrollTop, el.clientHeight, el.scrollHeight, 96);
+    });
+  }
+  $: threadMarks, updateThreadActive();
+  function jumpToMark(index: number) {
+    const m = threadMarks[index];
+    if (!m || !threadRef) return;
+    follow.release();
+    threadActive = index;
+    void threadRef.jumpTo(m.key);
+  }
 
   async function scrollToBottom(smooth = false) {
     await tick();
@@ -2281,9 +2336,8 @@
         maximized={paneMax}
         on:pick={(e) => setPane(paneKey, { ...pane, active: e.detail.id })}
         on:close={(e) => paneClose(e.detail.id)}
-        on:launcher={() => setPane(paneKey, { ...pane, active: "" })}
+        on:launcher={paneNewTab}
         on:maximize={() => (paneMax = !paneMax)}
-        on:dismiss={() => setPanelOpen(false)}
       />
     </TopBar>
   {/if}
@@ -2397,8 +2451,18 @@
               </div>
             {:else if hasSession}
             <div class="workarea">
-              <div class="scroll" style:--dock="{dockHeight}px" bind:this={scrollEl} use:follow.attach>
+              {#if threadMarks.length >= 2}
+                <DotNav
+                  label="Your messages"
+                  items={threadMarks}
+                  active={threadActive}
+                  on:jump={(e) => jumpToMark(e.detail.index)}
+                />
+              {/if}
+              <div class="scroll" style:--dock="{dockHeight}px" bind:this={scrollEl} use:follow.attach on:scroll={updateThreadActive}>
                 <Thread
+                  bind:this={threadRef}
+                  bind:marks={threadMarks}
                   sessions={threads}
                   {events}
                   liveEvents={live.events}
@@ -2458,10 +2522,10 @@
               joined={true}
               handle={innerWidth >= 900}
               on:reveal={() => setPanelOpen(true)}
-              on:add={(e) => paneAdd(e.detail.kind, e.detail.url)}
+              on:add={(e) => paneAdd(e.detail.kind, e.detail.url, e.detail.from)}
               on:pick={(e) => setPane(paneKey, { ...pane, active: e.detail.id })}
               on:close={(e) => paneClose(e.detail.id)}
-              on:launcher={() => setPane(paneKey, { ...pane, active: "" })}
+              on:launcher={paneNewTab}
               on:maximize={() => (paneMax = !paneMax)}
               on:dismiss={() => setPanelOpen(false)}
               on:resize={resizePane}
@@ -2629,12 +2693,12 @@
      fade, so glass turns solid and outlines come in rather than snap. */
   .art-shift :global(:is(.info .card, .pane .card, .reader .card, .ob .box, .tabs .tab, .panel-btn, .info .card .btn)) {
     transition:
-      background 480ms var(--ease-even),
-      border-color 480ms var(--ease-even),
-      color 480ms var(--ease-even),
-      backdrop-filter 480ms var(--ease-even),
-      -webkit-backdrop-filter 480ms var(--ease-even),
-      transform 160ms ease;
+      background var(--dur-slow) var(--ease-even),
+      border-color var(--dur-slow) var(--ease-even),
+      color var(--dur-slow) var(--ease-even),
+      backdrop-filter var(--dur-slow) var(--ease-even),
+      -webkit-backdrop-filter var(--dur-slow) var(--ease-even),
+      transform var(--dur) ease;
   }
   /* Light theme, picture filling the window: Home is a dark scene (the
      theme marks data-scene). Over the picture the theme's colours swap,
@@ -2706,7 +2770,7 @@
     backdrop-filter: var(--blur);
   }
   .over-art :global(.tabs .tab.active) {
-    border-color: var(--edge);
+    border-color: transparent;
   }
   .over-art :global(.tabs .tab:hover:not(.active)),
   .over-art :global(.panel-btn:hover:not(.active)) {
@@ -2761,7 +2825,7 @@
     border: 1px solid var(--edge);
     border-bottom: none;
     border-radius: var(--radius) var(--radius) 0 0;
-    animation: enter 600ms var(--ease-out);
+    animation: enter var(--dur-slow) var(--ease-out);
   }
   .session {
     position: relative;
@@ -2783,7 +2847,7 @@
     border: 1px solid var(--edge);
     border-bottom: none;
     border-radius: var(--radius) var(--radius) 0 0;
-    animation: enter 600ms var(--ease-out);
+    animation: enter var(--dur-slow) var(--ease-out);
   }
   .page-card :global(.page) {
     flex: 1;
@@ -2796,9 +2860,17 @@
     }
   }
   .workarea {
+    position: relative;
     flex: 1;
     min-height: 0;
     display: flex;
+    container-type: inline-size;
+  }
+  /* Room for the dots beside the thread's column, or none at all. */
+  @container (max-width: 860px) {
+    .workarea :global(.dot-nav) {
+      display: none;
+    }
   }
 
   .stage-corner {
@@ -2811,7 +2883,7 @@
     gap: var(--space);
   }
   .corner-btn {
-    border-radius: var(--radius-in);
+    border-radius: var(--radius-ctl);
   }
   .cover :global(nav),
   .cover :global(header),
@@ -2825,7 +2897,8 @@
   .cover :global(header),
   .cover :global(.bar),
   .cover :global(.toolbar) {
-    padding-right: calc(var(--space) * 18);
+    --corner-room: calc(var(--space) * 18);
+    padding-right: var(--corner-room);
   }
   /* Out of flow: while one cover fades into another, neither takes space from the other. */
   .cover {
@@ -2860,7 +2933,7 @@
 
     width: min(var(--read), calc(100% - 64px - 2 * var(--shift, 0px)));
     transform: translate(calc(-50% - var(--shift, 0px)), 0);
-    transition: width 300ms var(--ease-out), bottom 300ms var(--ease-out), transform 300ms var(--ease-out);
+    transition: width var(--dur-move) var(--ease-out), bottom var(--dur-move) var(--ease-out), transform var(--dur-move) var(--ease-out);
   }
 
   .composer.docked {
@@ -2868,7 +2941,7 @@
 
     width: min(var(--read), calc(100% - 64px - 2 * var(--shift, 0px)));
     transform: translate(calc(-50% - var(--shift, 0px)), 0);
-    animation: dock-in 260ms var(--ease-out);
+    animation: dock-in var(--dur-move) var(--ease-out);
   }
   @keyframes dock-in {
     from {
@@ -2898,7 +2971,7 @@
     -webkit-backdrop-filter: var(--blur);
     backdrop-filter: var(--blur);
     border-radius: var(--radius);
-    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
+    box-shadow: var(--shadow-float);
     color: var(--text);
     font: inherit;
     font-size: var(--fs-sm);
@@ -2932,8 +3005,8 @@
     min-height: var(--h-sm);
     padding: var(--space) calc(var(--space) * 3);
     background: var(--hover);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
+    border: 1px solid transparent;
+    border-radius: var(--radius-ctl);
     color: var(--text);
     font: inherit;
     font-size: var(--fs-sm);

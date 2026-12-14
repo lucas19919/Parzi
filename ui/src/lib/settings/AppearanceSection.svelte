@@ -496,7 +496,7 @@
     overflow: hidden;
     background: var(--pp-st);
     border: 1px solid color-mix(in srgb, var(--pp-tx) 12%, var(--pp-st));
-    border-radius: var(--radius-in);
+    border-radius: var(--radius-ctl);
   }
   .pp-line {
     display: block;
@@ -538,9 +538,9 @@
     box-sizing: border-box;
     width: 100%;
     padding: var(--space);
-    background: var(--bg);
-    border: 1px solid var(--accent);
-    border-radius: var(--radius);
+    background: var(--selected);
+    border: 1px solid transparent;
+    border-radius: var(--radius-ctl);
     outline: none;
     color: var(--text);
     font: inherit;
@@ -569,7 +569,7 @@
     padding: 0 var(--space);
     background: var(--panel);
     border: none;
-    border-radius: var(--radius);
+    border-radius: var(--radius-ctl);
     color: var(--muted);
     font: inherit;
     font-size: var(--fs-xs);
@@ -598,7 +598,7 @@
     padding: 0;
     overflow: hidden;
     background: var(--bg);
-    border: 1px solid var(--line);
+    border: 1px solid transparent;
     border-radius: var(--radius);
     color: var(--muted);
     font-size: var(--fs-sm);
@@ -664,9 +664,9 @@
     flex: none;
     height: var(--h-field);
     padding: 0 calc(var(--space) * 3);
-    background: none;
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
+    background: var(--fill);
+    border: 1px solid transparent;
+    border-radius: var(--radius-ctl);
     color: var(--muted);
     font: inherit;
     font-size: var(--fs-sm);

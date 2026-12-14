@@ -203,20 +203,20 @@
     width: 276px;
     display: flex;
     flex-direction: column;
-    gap: calc(var(--space) * 0.5);
-    padding: calc(var(--space) * 1.5);
+    gap: var(--space);
+    padding: calc(var(--space) * 2);
     overflow-y: auto;
     background: var(--surface-raised);
     border: 1px solid var(--line);
     border-radius: var(--radius);
-    box-shadow: 0 10px 28px color-mix(in srgb, var(--scrim) 55%, transparent);
+    box-shadow: var(--shadow-float);
     -webkit-backdrop-filter: var(--blur);
     backdrop-filter: var(--blur);
     color: var(--text);
     font-size: var(--fs-sm);
   }
   .sec {
-    padding: var(--space) calc(var(--space) * 2) calc(var(--space) * 0.5);
+    padding: var(--space) calc(var(--space) * 2) var(--space);
     color: var(--muted);
     font-size: var(--fs-xs);
     font-weight: 600;
@@ -228,14 +228,14 @@
     overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: calc(var(--space) * 0.5);
+    gap: var(--space);
   }
   .item {
     display: flex;
     align-items: center;
     gap: calc(var(--space) * 2);
     width: 100%;
-    padding: calc(var(--space) * 1.5) calc(var(--space) * 2);
+    padding: calc(var(--space) * 2) calc(var(--space) * 2);
     background: transparent;
     border: none;
     border-radius: var(--radius-sm);
@@ -281,7 +281,7 @@
   }
   .tag {
     flex: none;
-    padding: 0 calc(var(--space) * 1.5);
+    padding: 0 calc(var(--space) * 2);
     background: var(--fill);
     border-radius: var(--radius-sm);
     color: var(--muted);
@@ -304,9 +304,9 @@
   .wt-form input {
     width: 100%;
     box-sizing: border-box;
-    padding: calc(var(--space) * 1.5) calc(var(--space) * 2);
+    padding: calc(var(--space) * 2) calc(var(--space) * 2);
     background: var(--fill);
-    border: 1px solid var(--edge);
+    border: 1px solid transparent;
     border-radius: var(--radius-sm);
     color: var(--text);
     font: inherit;
@@ -315,18 +315,19 @@
   }
   .search input:focus,
   .wt-form input:focus {
-    border-color: var(--line);
+    border-color: transparent;
+    background: var(--selected);
   }
   .wt-form {
     display: flex;
     align-items: center;
-    gap: calc(var(--space) * 1.5);
+    gap: calc(var(--space) * 2);
     padding: var(--space);
   }
   .wt-form .btn {
     flex: none;
     height: var(--h-sm);
-    padding: 0 calc(var(--space) * 2.5);
+    padding: 0 calc(var(--space) * 3);
     font-size: var(--fs-xs);
   }
 </style>

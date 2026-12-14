@@ -6,6 +6,13 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+- The Files tab is a real folder tree: click a folder to open it, click a file to read it, and the folders you opened stay open when you come back. Typing in the box still searches the whole project.
+- A column of dots on the thread's left edge, one per message you sent: hover for its first line, click to jump there. Amber marks a message the agent is waiting on you about, red one whose turn failed.
+- Cleaner replies: hyphens no longer render spaced out, source numbers are small raised figures that stay with their sentence, two messages in a row no longer run together, and table rows are tighter.
+- No outlines on buttons, tabs, fields or cards inside the window, and one corner size per kind of thing, so controls, cards and panels each look alike everywhere.
+- The pane's Session tab is a plain tab, and + opens a New tab you fill in place.
+- Every icon is redrawn on one pixel grid, at 16px and a proper 12px: lines are crisp instead of soft grey, all icons share one centre so none sits higher than its neighbours, and the window buttons and fullscreen come from the same set.
+- One look throughout: text greys, font weights (no more extra-bold), animation lengths and shadows each come from a short shared list, menus and pickers all float with the same shadow, and the top bar's two ends sit the same distance from the window edge.
 - Pin sessions to the top of the session manager: hover a row and click the pin. Pinned sessions stay in their own group across restarts, and pinning doesn't reorder the rest of the list.
 - Unified the session and side pane into one single card split by a quiet hairline, with the pane's tabs (Session info, Browser, Files, and Plan) in the top bar right above the pane, a small handle on the pane's edge to fold it away and bring it back (and no sidebar on Home), a compact Context breakdown, top bar icons in one grey and one line weight, and a flatter single-line Sessions list.
 - Markdown and file tabs now sit over the same dimmed glass wallpaper backdrop as sessions, keep their scroll position reliably when switching tabs, and include a minimal left-side dot navigator for jumping between document headings, with smooth, quiet dots and no names panel.

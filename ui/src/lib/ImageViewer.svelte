@@ -24,7 +24,7 @@
 
   <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-noninteractive-element-interactions -->
   <div class="viewer" role="dialog" aria-modal="true" aria-label={$viewed.alt || "Image"} on:click|self={closeImage} transition:fade={{ duration: DUR }}>
-    <img src={$viewed.src} alt={$viewed.alt} draggable="false" transition:scale={{ duration: 180, start: 0.96 }} />
+    <img src={$viewed.src} alt={$viewed.alt} draggable="false" transition:scale={{ duration: DUR, start: 0.96 }} />
     <button class="x" aria-label="Close" use:tooltip={"Close (Esc)"} on:click={closeImage}><Icon name="close" /></button>
     {#if $viewed.alt}<div class="cap">{$viewed.alt}</div>{/if}
   </div>
@@ -60,8 +60,8 @@
     justify-content: center;
     padding: 0;
     background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
+    border: 1px solid transparent;
+    border-radius: var(--radius-ctl);
     color: var(--text);
     cursor: pointer;
   }

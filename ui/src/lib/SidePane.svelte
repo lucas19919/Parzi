@@ -4,6 +4,7 @@
   import type { IconName } from "./icons";
   import PageView from "./PageView.svelte";
   import FileReader from "./FileReader.svelte";
+  import FileTree from "./FileTree.svelte";
   import ResizeGrip from "./ResizeGrip.svelte";
   import { api, type SessionMeta } from "./api";
   import { INFO_TAB, leafName, underFolder, type PaneState } from "./sidePane";
@@ -33,7 +34,8 @@
   export let joined = false;
 
   const dispatch = createEventDispatcher<{
-    add: { kind: "browser" | "files" | "plan"; url?: string };
+    /** from: the New tab the pick fills, if any. */
+    add: { kind: "browser" | "files" | "plan"; url?: string; from?: string };
     pick: { id: string };
     close: { id: string };
     launcher: void;
@@ -55,6 +57,7 @@
   $: showingInfo = hasInfo && pane.active === INFO_TAB;
   $: current = showingInfo ? null : (items.find((i) => i.id === pane.active) ?? null);
   $: page = current?.kind === "browser" ? (pageOf(current.id) ?? null) : null;
+  $: fills = current?.kind === "new" ? current.id : undefined;
 
   // Quick URL / search input on the empty launcher.
   let launchUrl = "";
@@ -62,7 +65,7 @@
     const url = toAddress(launchUrl);
     if (!url) return;
     launchUrl = "";
-    dispatch("add", { kind: "browser", url });
+    dispatch("add", { kind: "browser", url, from: fills });
   }
 
   // The files list: the session folder, narrowed as you type.
@@ -70,7 +73,8 @@
   let found: string[] = [];
   let listing = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  $: if (current?.kind === "files") search(folder, query);
+  // An empty box shows the folder tree; typing searches the whole project.
+  $: if (current?.kind === "files" && query.trim()) search(folder, query);
   function search(root: string, q: string) {
     clearTimeout(timer);
     timer = setTimeout(async () => {
@@ -129,20 +133,26 @@
         {#if current?.kind === "files"}
           <div class="files">
             <label class="find">
-              <Icon name="search" size={14} />
+              <Icon name="search" />
               <!-- svelte-ignore a11y-autofocus -->
               <input bind:value={query} placeholder={folder ? "Search files" : "No folder for this session"} disabled={!folder} autofocus spellcheck="false" />
             </label>
             <div class="list">
+              {#if !query.trim()}
+                {#if folder}
+                  <FileTree root={folder} on:open={(e) => dispatch("openFile", { path: underFolder(folder, e.detail.rel) })} />
+                {/if}
+              {:else}
               {#each found as rel (rel)}
                 <button class="row" title={rel} on:click={() => dispatch("openFile", { path: underFolder(folder, rel) })}>
-                  <Icon name="file" size={14} />
+                  <Icon name="file" />
                   <span class="name">{leafName(rel)}</span>
                   <span class="dir">{rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : ""}</span>
                 </button>
               {:else}
-                {#if folder && !listing}<p class="none">{query ? "No files match" : "No files"}</p>{/if}
+                {#if folder && !listing}<p class="none">No files match</p>{/if}
               {/each}
+              {/if}
             </div>
           </div>
         {:else if current?.kind === "file" && docs[current.id]}
@@ -179,10 +189,10 @@
               <p class="none">This session has no plan yet.</p>
             {/if}
           </div>
-        {:else if !current}
+        {:else if !current || current.kind === "new"}
           <div class="launch">
             <form class="launch-bar" on:submit|preventDefault={launchBrowse}>
-              <Icon name="globe" size={14} />
+              <Icon name="globe" />
               <input
                 bind:value={launchUrl}
                 placeholder="Search or enter an address"
@@ -194,7 +204,7 @@
             <div class="launch-list">
               {#each LAUNCH as l (l.kind)}
                 {@const off = l.kind === "plan" && !steps.length}
-                <button class="go" disabled={off} use:tooltip={off ? "This session has no plan yet" : ""} on:click={() => dispatch("add", { kind: l.kind })}>
+                <button class="go" disabled={off} use:tooltip={off ? "This session has no plan yet" : ""} on:click={() => dispatch("add", { kind: l.kind, from: fills })}>
                   <Icon name={l.icon} />
                   <span class="go-label">{l.label}</span>
                   <span class="go-hint">{l.hint}</span>
@@ -218,7 +228,7 @@
     display: flex;
     flex-direction: column;
     margin: 0 var(--gap) 0 0;
-    transition: width 300ms var(--ease-out), margin-right 300ms var(--ease-out);
+    transition: width var(--dur-move) var(--ease-out), margin-right var(--dur-move) var(--ease-out);
   }
   .pane.shut {
     margin-right: 0;
@@ -280,9 +290,9 @@
     padding: 0;
     transform: translateY(-50%);
     background: var(--fill);
-    border: 1px solid var(--line);
+    border: 1px solid transparent;
     border-right: none;
-    border-radius: var(--radius-in) 0 0 var(--radius-in);
+    border-radius: var(--radius-ctl) 0 0 var(--radius-ctl);
     color: var(--faint);
     cursor: pointer;
     opacity: 0.7;
@@ -337,12 +347,12 @@
     gap: calc(var(--space) * 2);
     padding: 0 calc(var(--space) * 3);
     background: var(--fill);
-    border: 1px solid var(--edge);
-    border-radius: var(--radius);
+    border: 1px solid transparent;
+    border-radius: var(--radius-ctl);
     color: var(--muted);
   }
   .launch-bar:focus-within {
-    border-color: var(--accent);
+    border-color: transparent;
     background: var(--selected);
   }
   .launch-bar input {
@@ -372,7 +382,7 @@
     padding: 0 calc(var(--space) * 3);
     background: none;
     border: none;
-    border-radius: var(--radius);
+    border-radius: var(--radius-ctl);
     color: var(--text);
     font: inherit;
     font-size: var(--fs-sm);
@@ -457,9 +467,9 @@
   .plan li {
     display: flex;
     align-items: flex-start;
-    gap: calc(var(--space) * 2.5);
+    gap: calc(var(--space) * 3);
     padding: var(--space) calc(var(--space) * 2);
-    border-radius: var(--radius);
+    border-radius: var(--radius-ctl);
     line-height: 1.45;
   }
   .plan li.active {
@@ -473,7 +483,7 @@
     width: 16px;
     height: 16px;
     flex: none;
-    margin-top: calc(var(--space) * 0.5);
+    margin-top: var(--space);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -501,9 +511,9 @@
     align-items: center;
     gap: calc(var(--space) * 2);
     margin: calc(var(--space) * 2);
-    padding: 0 calc(var(--space) * 2.5);
+    padding: 0 calc(var(--space) * 3);
     height: var(--h);
-    border-radius: var(--radius);
+    border-radius: var(--radius-ctl);
     background: var(--fill);
     color: var(--muted);
   }
@@ -533,10 +543,10 @@
     align-items: center;
     gap: calc(var(--space) * 2);
     height: var(--h);
-    padding: 0 calc(var(--space) * 2.5);
+    padding: 0 calc(var(--space) * 3);
     background: none;
     border: none;
-    border-radius: var(--radius);
+    border-radius: var(--radius-ctl);
     color: var(--text);
     font: inherit;
     font-size: var(--fs-sm);

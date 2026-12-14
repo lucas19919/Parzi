@@ -108,7 +108,7 @@
   <div class="q plan" role="group" aria-label="Proposed plan">
     <div class="head">
       <div class="head-main">
-        <span class="badge-icon" aria-hidden="true"><Icon name="plan" size={14} /></span>
+        <span class="badge-icon" aria-hidden="true"><Icon name="plan" /></span>
         <span class="title">Proposed plan</span>
         <span class="count">{proposal.items.length} {proposal.items.length === 1 ? "step" : "steps"}</span>
       </div>
@@ -226,7 +226,7 @@
         />
         {#if !multi}
           <button class="send" aria-label="Send" disabled={!text.trim()} on:click={sendText}>
-            <Icon name="arrowUp" size={14} />
+            <Icon name="arrowUp" />
           </button>
         {/if}
       </div>
@@ -246,10 +246,10 @@
   .q {
     display: flex;
     flex-direction: column;
-    gap: calc(var(--space) * 3.5);
+    gap: calc(var(--space) * 3);
     padding: calc(var(--space) * 4);
-    background: var(--surface);
-    border: 1px solid var(--edge);
+    background: var(--fill);
+    border: 1px solid transparent;
     -webkit-backdrop-filter: var(--blur);
     backdrop-filter: var(--blur);
     border-radius: var(--radius);
@@ -293,7 +293,7 @@
   }
   .count {
     flex: none;
-    padding: calc(var(--space) * 0.5) calc(var(--space) * 2);
+    padding: var(--space) calc(var(--space) * 2);
     background: var(--fill);
     border-radius: var(--radius-sm);
     color: var(--muted);
@@ -305,7 +305,7 @@
     padding: calc(var(--space) * 1) calc(var(--space) * 2);
     background: transparent;
     border: 1px solid transparent;
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-ctl);
     color: var(--muted);
     font: inherit;
     font-size: var(--fs-sm);
@@ -314,21 +314,21 @@
   }
   .ghost-btn:hover {
     background: var(--fill);
-    border-color: var(--edge);
+    border-color: transparent;
     color: var(--text);
   }
   .about {
     display: flex;
     flex-direction: column;
-    gap: calc(var(--space) * 1.5);
+    gap: calc(var(--space) * 2);
     max-height: 240px;
     margin: 0;
-    padding: calc(var(--space) * 2.5) calc(var(--space) * 3);
+    padding: calc(var(--space) * 3) calc(var(--space) * 3);
     overflow-y: auto;
     list-style: none;
     background: var(--fill);
-    border: 1px solid var(--edge);
-    border-radius: var(--radius-in);
+    border: 1px solid transparent;
+    border-radius: var(--radius-ctl);
     color: var(--muted);
     font-size: var(--fs-sm);
     line-height: 1.55;
@@ -337,7 +337,7 @@
     margin: 0;
   }
   .about .group {
-    margin-top: calc(var(--space) * 1.5);
+    margin-top: calc(var(--space) * 2);
     color: var(--text);
     font-weight: 600;
   }
@@ -377,7 +377,7 @@
   .tiles {
     display: flex;
     flex-direction: column;
-    gap: calc(var(--space) * 1.5);
+    gap: calc(var(--space) * 2);
   }
   .tile {
     display: flex;
@@ -385,10 +385,10 @@
     gap: calc(var(--space) * 3);
     width: 100%;
     min-height: var(--h-row);
-    padding: calc(var(--space) * 2.5) calc(var(--space) * 3);
+    padding: calc(var(--space) * 3) calc(var(--space) * 3);
     background: var(--fill);
-    border: 1px solid var(--edge);
-    border-radius: var(--radius-in);
+    border: 1px solid transparent;
+    border-radius: var(--radius-ctl);
     color: var(--text);
     font: inherit;
     text-align: left;
@@ -397,7 +397,7 @@
   }
   button.tile:hover {
     background: var(--fill-hover);
-    border-color: var(--line);
+    border-color: transparent;
   }
   .tile.on {
     background: var(--selected);
@@ -407,7 +407,7 @@
     flex: none;
     width: 16px;
     height: 16px;
-    margin-top: calc(var(--space) * 0.5);
+    margin-top: var(--space);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -447,9 +447,9 @@
     flex: none;
     align-self: center;
     min-width: 20px;
-    padding: calc(var(--space) * 0.5) calc(var(--space) * 1.5);
-    background: var(--surface);
-    border: 1px solid var(--edge);
+    padding: var(--space) calc(var(--space) * 2);
+    background: var(--fill);
+    border: 1px solid transparent;
     border-radius: var(--radius-sm);
     color: var(--muted);
     font-family: var(--mono);
@@ -459,13 +459,13 @@
   .own {
     align-items: center;
     cursor: text;
-    background: transparent;
-    border-color: var(--edge);
+    background: var(--fill);
+    border-color: transparent;
   }
   .own:focus-within,
   .own.filled {
     background: var(--fill);
-    border-color: var(--line);
+    border-color: transparent;
   }
   textarea {
     flex: 1;
@@ -520,27 +520,27 @@
   .steps {
     display: flex;
     flex-direction: column;
-    gap: calc(var(--space) * 1.5);
+    gap: calc(var(--space) * 2);
     margin: 0;
     padding: 0;
     list-style: none;
   }
   .step-row {
     background: var(--fill);
-    border: 1px solid var(--edge);
-    border-radius: var(--radius-in);
+    border: 1px solid transparent;
+    border-radius: var(--radius-ctl);
     overflow: hidden;
     transition: border-color var(--dur) ease;
   }
   .step-row:hover {
-    border-color: var(--line);
+    border-color: transparent;
   }
   .step-head {
     display: flex;
     align-items: center;
-    gap: calc(var(--space) * 2.5);
+    gap: calc(var(--space) * 3);
     width: 100%;
-    padding: calc(var(--space) * 2.5) calc(var(--space) * 3);
+    padding: calc(var(--space) * 3) calc(var(--space) * 3);
     background: transparent;
     border: none;
     color: var(--text);
@@ -559,8 +559,8 @@
     align-items: center;
     justify-content: center;
     border-radius: 50%;
-    background: var(--surface);
-    border: 1px solid var(--edge);
+    background: var(--fill);
+    border: 1px solid transparent;
     color: var(--muted);
     font-family: var(--mono);
     font-size: var(--fs-xs);
@@ -582,7 +582,9 @@
     transform: rotate(180deg);
   }
   .step-detail {
-    padding: 0 calc(var(--space) * 3) calc(var(--space) * 2.5) calc(var(--space) * 10);
+    /* Under the step's title: past the number and its gap. */
+    --title-line: calc(var(--space) * 10);
+    padding: 0 calc(var(--space) * 3) calc(var(--space) * 3) var(--title-line);
     color: var(--muted);
     font-size: var(--fs-sm);
     line-height: 1.55;

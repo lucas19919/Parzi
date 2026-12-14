@@ -7,7 +7,9 @@
   import { tooltip } from "./tooltip";
 
   /** The side pane's tabs, shown in the top bar above the pane: Session,
-   *  then its pages and files, + for the launcher, and maximize. */
+   *  pinned first, then its pages, files and New tabs, + for a New tab,
+   *  and maximize. Clicking a tab only switches to it; the pane's edge
+   *  handle and Ctrl+J fold the pane away. */
   export let pane: PaneState;
   export let pages: Tab[] = [];
   export let infoCount = 0;
@@ -18,50 +20,35 @@
     close: { id: string };
     launcher: void;
     maximize: void;
-    dismiss: void;
   }>();
 
   $: pageOf = (id: string) => pages.find((t) => t.id === id);
   $: items = pane.items.filter((i) => i.kind !== "browser" || pageOf(i.id));
   $: showingInfo = pane.active === INFO_TAB;
-  $: current = showingInfo ? null : (items.find((i) => i.id === pane.active) ?? null);
 </script>
 
 <div class="strip" role="tablist" aria-label="Side pane">
   <button
     class="info-tab"
     class:active={showingInfo}
-    class:compact={items.length > 0}
     role="tab"
     aria-selected={showingInfo}
-    aria-label={showingInfo ? "Collapse side pane" : infoCount > 0 ? `Session info, ${infoCount} running` : "Session info"}
-    use:tooltip={showingInfo ? "Collapse side pane (Ctrl+J)" : "Session info (Ctrl+J)"}
-    on:click={() => (showingInfo ? dispatch("dismiss") : dispatch("pick", { id: INFO_TAB }))}
+    aria-label={infoCount > 0 ? `Session, ${infoCount} running` : "Session"}
+    use:tooltip={"Session (Ctrl+J)"}
+    on:click={() => dispatch("pick", { id: INFO_TAB })}
   >
     <span class="flip"><Icon name="panel" /></span>
-    {#if !items.length}<span>Session</span>{/if}
+    <span>Session</span>
     {#if infoCount > 0 && !showingInfo}<span class="live-dot" aria-hidden="true" />{/if}
   </button>
-  {#if items.length}
-    <PaneTabs
-      {items}
-      active={pane.active}
-      {pages}
-      on:pick={(e) => dispatch("pick", e.detail)}
-      on:close={(e) => dispatch("close", e.detail)}
-      on:launcher={() => dispatch("launcher")}
-    />
-  {:else}
-    <button
-      class="act"
-      class:active={!showingInfo && !current}
-      aria-label="New"
-      use:tooltip={"Open browser, files or plan (Ctrl+B)"}
-      on:click={() => dispatch("launcher")}
-    >
-      <Icon name="plus" />
-    </button>
-  {/if}
+  <PaneTabs
+    {items}
+    active={pane.active}
+    {pages}
+    on:pick={(e) => dispatch("pick", e.detail)}
+    on:close={(e) => dispatch("close", e.detail)}
+    on:launcher={() => dispatch("launcher")}
+  />
 </div>
 {#if !showingInfo}
   <button
@@ -95,20 +82,13 @@
     padding: 0;
     background: transparent;
     border: 1px solid transparent;
-    border-radius: var(--radius);
+    border-radius: var(--radius-ctl);
     color: var(--muted);
     cursor: pointer;
     transition: background var(--dur) ease, color var(--dur) ease;
   }
   .act:hover {
     background: var(--hover);
-    color: var(--text);
-  }
-  .act.active {
-    background: var(--surface);
-    border-color: var(--edge);
-    -webkit-backdrop-filter: var(--blur);
-    backdrop-filter: var(--blur);
     color: var(--text);
   }
   .info-tab {
@@ -122,24 +102,20 @@
     padding: 0 calc(var(--space) * 3);
     background: transparent;
     border: 1px solid transparent;
-    border-radius: var(--radius);
+    border-radius: var(--radius-ctl);
     color: var(--muted);
     font: inherit;
     font-size: var(--fs-sm);
     font-weight: 500;
     cursor: pointer;
   }
-  .info-tab.compact {
-    width: var(--h);
-    padding: 0;
-  }
   .info-tab:hover {
     background: var(--hover);
     color: var(--text);
   }
   .info-tab.active {
-    background: var(--surface);
-    border-color: var(--edge);
+    background: var(--selected);
+    border-color: transparent;
     -webkit-backdrop-filter: var(--blur);
     backdrop-filter: var(--blur);
     color: var(--text);

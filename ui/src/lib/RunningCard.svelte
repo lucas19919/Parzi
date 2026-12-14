@@ -176,10 +176,10 @@
   /* A session it started: its title, and under it what it is doing now. */
   .sub {
     align-items: flex-start;
-    padding-block: calc(var(--space) * 1.5);
+    padding-block: calc(var(--space) * 2);
   }
   .sub .mark {
-    margin-top: calc(var(--space) * 0.5);
+    margin-top: var(--space);
   }
   .sub-text {
     flex: 1;
@@ -205,7 +205,7 @@
   .spin {
     width: 12px;
     height: 12px;
-    animation: spin 0.9s linear infinite;
+    animation: spin 0.8s linear infinite;
   }
   .spin circle {
     fill: none;
@@ -234,7 +234,7 @@
     padding: 0;
     background: none;
     border: none;
-    border-radius: var(--radius);
+    border-radius: var(--radius-ctl);
     cursor: pointer;
   }
   .stop:hover {
@@ -252,7 +252,7 @@
   .chev {
     display: inline-flex;
     transform: rotate(-90deg);
-    transition: transform 160ms var(--ease-out);
+    transition: transform var(--dur) var(--ease-out);
   }
   .chev.open {
     transform: none;

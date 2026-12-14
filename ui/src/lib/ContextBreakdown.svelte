@@ -134,7 +134,7 @@
     padding: var(--space) calc(var(--space) * 2);
     background: none;
     border: none;
-    border-radius: var(--radius);
+    border-radius: var(--radius-ctl);
     font: inherit;
     text-align: left;
     cursor: pointer;
@@ -258,7 +258,7 @@
     margin-left: calc(var(--space) * -2);
     background: none;
     border: none;
-    border-radius: var(--radius);
+    border-radius: var(--radius-ctl);
     color: var(--muted);
     font: inherit;
     font-size: var(--fs-sm);

@@ -81,7 +81,7 @@
     background: var(--text);
     border: none;
     border-radius: 50%;
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+    box-shadow: var(--shadow-knob);
     transition: transform var(--dur) ease;
   }
   input[type="range"]:hover::-webkit-slider-thumb,

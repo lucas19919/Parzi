@@ -20,13 +20,13 @@ const radiusProp = /(?:^|[;{\s])border-radius\s*:\s*([^;]+);/g;
 const sizeProp = /(?:^|[;{\s])font-size\s*:\s*([^;]+);/g;
 const weightProp = /(?:^|[;{\s])font-weight\s*:\s*([^;]+);/g;
 
-// Only the switch and the slider track are pills. Every box is --radius,
-// a rounded thing inside a box's corner is --radius-in, marks inside text or
-// a control are --radius-sm, dots and knobs are 50%.
+// Only the switch and the slider track are pills. Corners go by what a thing
+// is: boxes are --radius, controls (buttons, tabs, inputs, rows, chips) are
+// --radius-ctl wherever they sit, marks are --radius-sm, dots and knobs 50%.
 // Which of the two a box needs depends on what it is, so lint-radii.mjs
 // checks that on the rendered page.
 const PILLS = new Set(["lib/settings/shared.css", "lib/settings/Slider.svelte"]);
-const WEIGHTS = new Set(["400", "500", "600", "700", "inherit"]);
+const WEIGHTS = new Set(["400", "500", "600", "inherit"]);
 const RAW_SIZE_OK = new Set(["theme.css"]);
 
 function stylesOf(text, file) {
@@ -43,12 +43,18 @@ for (const file of styled) {
   const rel = relOf(file);
   const text = readFileSync(file, "utf8");
   const css = stylesOf(text, file).replace(/\/\*[\s\S]*?\*\//g, "");
+  // Spacing steps are 1, 2, 3, 4, 6 and 8 times --space (either sign). A line
+  // that is a sum (an indent, an edge) is written as one, or named.
+  const STEPS = new Set(["1", "2", "3", "4", "6", "8"]);
   for (const m of css.matchAll(spaceProp)) {
     if (/px/.test(m[2])) problems.push(`${rel}: ${m[1]}: ${m[2].trim()}`);
+    for (const s of m[2].matchAll(/calc\(var\(--space\) \* -?([\d.]+)\)/g)) {
+      if (!STEPS.has(s[1])) problems.push(`${rel}: ${m[1]}: ${m[2].trim()} (off the spacing scale)`);
+    }
   }
   for (const m of css.matchAll(radiusProp)) {
     const rest = m[1]
-      .replace(/var\(--(?:radius|radius-sm|radius-in)\)/g, "")
+      .replace(/var\(--(?:radius|radius-sm|radius-ctl)\)/g, "")
       .replace(/\b0\b/g, "")
       .replace(/50%/g, "")
       .replace(/inherit/g, "")
@@ -61,6 +67,10 @@ for (const file of styled) {
     if (/\d(px|rem)/.test(m[1].replace(/clamp\(.*\)/, "")) && !RAW_SIZE_OK.has(rel)) {
       problems.push(`${rel}: font-size: ${m[1].trim()}`);
     }
+  }
+  // Motion goes by the four --dur tokens; only loops (seconds) set their own pace.
+  for (const m of css.matchAll(/(?:^|[;{\s])((?:transition|animation)(?:-duration)?)\s*:\s*([^;]+);/g)) {
+    if (/(?<![\d.])\d{2,}ms/.test(m[2]) && rel !== "theme.css") problems.push(`${rel}: ${m[1]}: ${m[2].trim()}`);
   }
   for (const m of css.matchAll(weightProp)) {
     if (!WEIGHTS.has(m[1].trim())) problems.push(`${rel}: font-weight: ${m[1].trim()}`);

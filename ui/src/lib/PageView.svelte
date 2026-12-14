@@ -288,16 +288,16 @@
   {#if !immersive}
     <div class="toolbar">
       <button class="nav" use:tooltip={"Back (Alt+Left)"} disabled={!tab.canGoBack} on:click={() => nav("back")}>
-        <Icon name="arrowLeft" size={14} />
+        <Icon name="arrowLeft" />
       </button>
       <button class="nav" use:tooltip={"Forward (Alt+Right)"} disabled={!tab.canGoForward} on:click={() => nav("forward")}>
-        <Icon name="arrowRight" size={14} />
+        <Icon name="arrowRight" />
       </button>
       {#if tab.loading}
-        <button class="nav" use:tooltip={"Stop loading"} on:click={() => nav("stop")}><Icon name="close" size={14} /></button>
+        <button class="nav" use:tooltip={"Stop loading"} on:click={() => nav("stop")}><Icon name="close" /></button>
       {:else}
         <button class="nav" use:tooltip={"Reload (Ctrl+R)"} disabled={!url} on:click={() => nav("reload")}>
-          <Icon name="reload" size={14} />
+          <Icon name="reload" />
         </button>
       {/if}
       <form bind:this={form} class="address" class:editing on:submit|preventDefault={go}>
@@ -329,11 +329,11 @@
       {#if devices}
         <div class="devices">
           <button class="nav" class:on={device === "laptop"} aria-pressed={device === "laptop"} use:tooltip={"As on a laptop"} on:click={() => (device = "laptop")}>
-            <Icon name="laptop" size={14} />
+            <Icon name="laptop" />
           </button>
           {#each PHONE_IDS as id (id)}
             <button class="nav label" class:on={device === id} aria-pressed={device === id} use:tooltip={PHONES[id].tip} on:click={() => (device = id)}>
-              <Icon name={id === "duo" ? "duo" : "phone"} size={14} />{PHONES[id].label}
+              <Icon name={id === "duo" ? "duo" : "phone"} />{PHONES[id].label}
             </button>
           {/each}
         </div>
@@ -365,7 +365,7 @@
                   duoPose = duoOpenPose;
                 }}
               >
-                <Icon name="rotate" size={14} />
+                <Icon name="rotate" />
               </button>
             {/if}
           </div>
@@ -373,7 +373,7 @@
       {/if}
       {#if attach}
         <button class="nav" use:tooltip={"Attach a screenshot to the chat"} disabled={!url || !!tab.crashed} on:click={() => dispatch("attach")}>
-          <Icon name="camera" size={14} />
+          <Icon name="camera" />
         </button>
       {/if}
       <button
@@ -382,7 +382,7 @@
         disabled={!/^https?:\/\//i.test(url)}
         on:click={() => api.openConfirmedUrl(url).catch((e) => dispatch("error", { text: String(e) }))}
       >
-        <Icon name="external" size={14} />
+        <Icon name="external" />
       </button>
     </div>
   {/if}
@@ -458,7 +458,7 @@
     padding: 0 calc(var(--space) * 2);
     background: var(--hover);
     border: none;
-    border-radius: var(--radius);
+    border-radius: var(--radius-ctl);
     color: var(--muted);
     font: inherit;
     font-size: var(--fs-xs);
@@ -495,7 +495,7 @@
     padding: 0;
     background: none;
     border: none;
-    border-radius: var(--radius);
+    border-radius: var(--radius-ctl);
     color: var(--muted);
     cursor: pointer;
   }
@@ -521,7 +521,7 @@
     padding: 0 calc(var(--space) * 3);
     background: var(--panel);
     border: 1px solid transparent;
-    border-radius: var(--radius);
+    border-radius: var(--radius-ctl);
     overflow: hidden;
   }
   .address:hover {
@@ -561,7 +561,7 @@
     height: 2px;
     width: 30%;
     background: var(--accent);
-    animation: sweep 1.1s ease-in-out infinite;
+    animation: sweep 1.4s ease-in-out infinite;
   }
   .infobar {
     flex: none;
@@ -646,7 +646,7 @@
     align-items: center;
     justify-content: center;
     border: 1px solid var(--line);
-    border-radius: var(--radius-in);
+    border-radius: var(--radius-ctl);
     overflow: hidden;
     background: var(--bg);
   }
@@ -676,7 +676,7 @@
     inset: 0;
     background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--text) 5%, transparent) 50%, transparent 70%);
     background-size: 200% 100%;
-    animation: load-sweep 1.6s ease-in-out infinite;
+    animation: load-sweep 1.4s ease-in-out infinite;
     pointer-events: none;
   }
   @keyframes load-sweep {

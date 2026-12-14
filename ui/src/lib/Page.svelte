@@ -77,7 +77,9 @@
     position: sticky;
     top: 0;
     width: calc(var(--space) * 55);
-    margin-left: calc(var(--space) * 7);
+    /* On the page title's text edge (28px, MASTER.md). */
+    --title-edge: calc(var(--space) * 7);
+    margin-left: var(--title-edge);
     padding-top: calc(var(--space) * 6);
   }
 </style>

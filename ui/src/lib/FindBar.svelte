@@ -122,13 +122,13 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space);
-    padding: var(--space) var(--space) var(--space) calc(var(--space) * 2.5);
+    padding: var(--space) var(--space) var(--space) calc(var(--space) * 3);
     background: var(--surface-raised);
     border: 1px solid var(--edge);
     border-radius: var(--radius);
     -webkit-backdrop-filter: var(--blur);
     backdrop-filter: var(--blur);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+    box-shadow: var(--shadow-float);
   }
   .ico {
     display: inline-flex;
@@ -166,7 +166,7 @@
     justify-content: center;
     background: transparent;
     border: none;
-    border-radius: var(--radius-in);
+    border-radius: var(--radius-ctl);
     color: var(--muted);
     cursor: pointer;
   }
@@ -175,7 +175,7 @@
     color: var(--text);
   }
   .btn:disabled {
-    opacity: 0.35;
+    opacity: var(--disabled);
     cursor: default;
   }
   .btn.up :global(svg) {

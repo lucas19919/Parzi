@@ -1,6 +1,6 @@
 <script lang="ts">
   import { SLIDE } from "./motion";
-  import { createEventDispatcher } from "svelte";
+  import { createEventDispatcher, tick } from "svelte";
   import { open } from "@tauri-apps/plugin-dialog";
   import { fade } from "svelte/transition";
   import { cubicOut } from "svelte/easing";
@@ -138,6 +138,44 @@
     visibleTurns = WINDOW;
   }
   $: firstShown = Math.max(0, turns.length - visibleTurns);
+
+  /** One mark per message you sent, for the dot column beside the thread:
+   *  its first line, amber while the agent waits on you after it, red when
+   *  that turn failed. Read with bind:marks. */
+  export let marks: { key: string; label: string; tone: "" | "wait" | "bad" }[] = [];
+  const mine = (x: { session?: string } | null) => !!x && (!x.session || x.session === session);
+  $: waitsOnYou = !!proposal || mine(question) || mine(approval) || mine(request);
+  $: marks = turns.flatMap((t, i) => {
+    if (!t.user) return [];
+    const line = stripMarker(t.user.text).trim().split("\n")[0].trim();
+    const label = line.length > 80 ? `${line.slice(0, 79)}…` : line || "Your message";
+    const tone = t.blocks.some((b) => b.kind === "error") ? "bad" : waitsOnYou && i === turns.length - 1 ? "wait" : "";
+    return [{ key: t.key, label, tone } as (typeof marks)[number]];
+  });
+
+  let col: HTMLElement | null = null;
+  /** Scrolls the turn with this key to the top, first showing earlier turns if it is among them. */
+  export async function jumpTo(key: string) {
+    const at = turns.findIndex((t) => t.key === key);
+    if (at < 0) return;
+    const revealed = at < firstShown;
+    if (revealed) {
+      visibleTurns = turns.length - at;
+      await tick();
+    }
+    const find = () => col?.querySelector<HTMLElement>(`[data-mark="${CSS.escape(key)}"]`);
+    const el = find();
+    if (!el) return;
+    // A near message glides there; a far one, or one just shown, is put there at once.
+    const reduced = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const far = Math.abs(el.getBoundingClientRect().top) > window.innerHeight * 1.5;
+    el.scrollIntoView({ behavior: reduced || far || revealed ? "auto" : "smooth", block: "start" });
+    if (revealed) {
+      // The turns just shown lay out over the next frames: settle on the message again.
+      for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(() => r(null)));
+      find()?.scrollIntoView({ behavior: "auto", block: "start" });
+    }
+  }
   $: shownTurns = firstShown > 0 ? turns.slice(firstShown) : turns;
 
   $: liveTurn = streaming && turns.length ? turns[turns.length - 1] : null;
@@ -301,7 +339,7 @@
 </script>
 
 <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
-<div class="thread-col" on:click={onClick}>
+<div class="thread-col" bind:this={col} on:click={onClick}>
   {#if draft}
     <DraftCard title={draft.title} brief={draft.brief} starting={draftStarting} on:start={() => dispatch("startDraft")} on:remove={() => dispatch("removeDraft")} />
   {/if}
@@ -313,7 +351,7 @@
   {#each shownTurns as turn (turn.key)}
     {@const reply = turn === liveTurn ? null : replyOf(turn)}
     {@const folded = turn === liveTurn ? null : foldTurn(turn)}
-    <div class="turn">
+    <div class="turn" data-mark={turn.user ? turn.key : undefined}>
       {#if turn.user}
         {@const u = turn.user}
         {@const images = attachedImages(u.text)}
@@ -540,6 +578,7 @@
     flex-direction: column;
     gap: calc(var(--space) * 3);
     min-width: 0;
+    scroll-margin-top: calc(var(--space) * 6);
     /* Turns out of view are not laid out or painted, so a long thread
        costs a streaming reply nothing. The clip margin leaves room for a
        wide table that reaches past the column. */
@@ -582,8 +621,8 @@
     min-width: 0;
     max-width: 100%;
     padding: calc(var(--space) * 4);
-    background: var(--surface);
-    border: 1px solid var(--edge);
+    background: var(--fill);
+    border: 1px solid transparent;
     -webkit-backdrop-filter: var(--blur);
     backdrop-filter: var(--blur);
     border-radius: var(--radius);
@@ -629,7 +668,7 @@
     max-width: 280px;
     height: 26px;
     padding: 0 calc(var(--space) * 3);
-    border: 1px solid var(--line);
+    border: 1px solid transparent;
     border-radius: var(--radius);
     background: var(--hover);
     color: var(--muted);
@@ -657,7 +696,7 @@
     min-width: 88px;
     max-width: 200px;
     object-fit: cover;
-    border: 1px solid var(--line);
+    border: 1px solid transparent;
     border-radius: var(--radius);
   }
   .body {
@@ -683,7 +722,7 @@
     padding: 0;
     background: none;
     border: none;
-    border-radius: var(--radius);
+    border-radius: var(--radius-ctl);
     color: var(--muted);
     cursor: pointer;
     opacity: 0;
@@ -750,8 +789,8 @@
     flex-direction: column;
     gap: calc(var(--space) * 3);
     padding: calc(var(--space) * 3) calc(var(--space) * 4);
-    background: var(--surface);
-    border: 1px solid var(--edge);
+    background: var(--fill);
+    border: 1px solid transparent;
     -webkit-backdrop-filter: var(--blur);
     backdrop-filter: var(--blur);
     border-radius: var(--radius);
@@ -805,7 +844,7 @@
     padding: var(--space) calc(var(--space) * 2);
     background: none;
     border: none;
-    border-radius: var(--radius);
+    border-radius: var(--radius-ctl);
     color: var(--muted);
     font: inherit;
     font-size: var(--fs-sm);
@@ -831,7 +870,7 @@
     padding: calc(var(--space) * 2) calc(var(--space) * 3);
     background: var(--fill);
     border: 1px solid transparent;
-    border-radius: var(--radius);
+    border-radius: var(--radius-ctl);
     color: var(--text);
     font: inherit;
     font-size: var(--fs-md);
@@ -855,11 +894,11 @@
   }
   .earlier {
     align-self: center;
-    margin: calc(var(--space) * 1.5) 0;
+    margin: calc(var(--space) * 2) 0;
     padding: var(--space) calc(var(--space) * 3);
     background: var(--fill);
     border: 1px solid transparent;
-    border-radius: var(--radius);
+    border-radius: var(--radius-ctl);
     color: var(--muted);
     font: inherit;
     font-size: var(--fs-sm);

@@ -1,4 +1,5 @@
 <script context="module" lang="ts">
+  import { DUR } from "./motion";
   /** A tile of random grey pixels, made once. Scaled up without smoothing,
    *  each pixel turns into a square dot of the dither size. */
   let tile = "";
@@ -64,7 +65,7 @@
       class="art"
       class:leaving
       class:dim
-      in:fade={{ duration: 220 }}
+      in:fade={{ duration: DUR }}
       on:transitionend={(e) => e.target === e.currentTarget && e.propertyName === "opacity" && gone()}
     >
       <img src={shown} alt="" />
@@ -96,7 +97,7 @@
     mask-image: linear-gradient(to bottom, transparent 0, black 28%, black 55%, transparent 100%);
     /* An even curve: the app's sharp ease-out would clear the picture in
        the first few frames, which reads as a cut. */
-    transition: opacity 520ms var(--ease-even);
+    transition: opacity var(--dur-slow) var(--ease-even);
   }
   .art.leaving {
     opacity: 0;
@@ -113,7 +114,7 @@
     height: 100%;
     object-fit: cover;
     object-position: center var(--bg-y, 50%);
-    transition: filter 520ms var(--ease-even), transform 520ms var(--ease-even);
+    transition: filter var(--dur-slow) var(--ease-even), transform var(--dur-slow) var(--ease-even);
   }
   /* Dimmed: blurred past recognition into colour, under a veil of the
      page colour. The veil eases in, so Home to a session is one motion. */
@@ -122,7 +123,7 @@
     inset: 0;
     background: color-mix(in srgb, var(--bg) 60%, transparent);
     opacity: 0;
-    transition: opacity 520ms var(--ease-even);
+    transition: opacity var(--dur-slow) var(--ease-even);
   }
   .dim img {
     filter: blur(24px) saturate(1.3);

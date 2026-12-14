@@ -370,14 +370,14 @@
     min-width: 96px;
     padding: 0 var(--space) 0 0;
     border: 1px solid transparent;
-    border-radius: var(--radius);
+    border-radius: var(--radius-ctl);
     color: var(--muted);
     font-size: var(--fs-sm);
     font-weight: 500;
     white-space: nowrap;
     cursor: pointer;
     user-select: none;
-    transition: background var(--dur) ease, color var(--dur) ease, transform 160ms ease;
+    transition: background var(--dur) ease, color var(--dur) ease, transform var(--dur) ease;
   }
   .tab.dragging {
     position: relative;
@@ -386,7 +386,7 @@
     border-color: transparent;
     -webkit-backdrop-filter: var(--blur);
     backdrop-filter: var(--blur);
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+    box-shadow: var(--shadow-float);
     cursor: grabbing;
     transition: background var(--dur) ease, color var(--dur) ease;
   }
@@ -397,8 +397,8 @@
 
   /* The open tab is glass like the cards: the same surface and edge. */
   .tab.active {
-    background: var(--surface);
-    border-color: var(--edge);
+    background: var(--selected);
+    border-color: transparent;
     -webkit-backdrop-filter: var(--blur);
     backdrop-filter: var(--blur);
     color: var(--text);
@@ -470,14 +470,14 @@
     background: var(--surface);
     border: none;
     /* The card edge, drawn inside so the shell stays at tab height. */
-    box-shadow: inset 0 0 0 1px var(--edge);
+    box-shadow: none;
     -webkit-backdrop-filter: var(--blur);
     backdrop-filter: var(--blur);
-    border-radius: var(--radius);
+    border-radius: var(--radius-ctl);
   }
   .group .tab {
     height: var(--h);
-    border-radius: var(--radius);
+    border-radius: var(--radius-ctl);
   }
   .group .tab.active {
     background: var(--selected);
@@ -495,7 +495,7 @@
     height: 18px;
     padding: 0 var(--space);
     border: 1px solid transparent;
-    border-radius: var(--radius-in);
+    border-radius: var(--radius-ctl);
     background: var(--surface);
     -webkit-backdrop-filter: var(--blur);
     backdrop-filter: var(--blur);
@@ -523,7 +523,7 @@
     padding: 0;
     background: transparent;
     border: none;
-    border-radius: var(--radius-in);
+    border-radius: var(--radius-ctl);
     color: var(--muted);
     cursor: pointer;
     opacity: 0;
@@ -549,7 +549,7 @@
     padding: 0;
     background: transparent;
     border: none;
-    border-radius: var(--radius);
+    border-radius: var(--radius-ctl);
     color: var(--muted);
     cursor: pointer;
   }

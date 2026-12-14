@@ -554,7 +554,7 @@
       </div>
     {/if}
     {#if slashItems.length || atItems.length}
-      <div class="suggest" data-ui-list transition:fade={{ duration: 100 }}>
+      <div class="suggest" data-ui-list transition:fade={{ duration: DUR }}>
         {#each slashItems as cmd, i (cmd.name)}
           <button class:on={i === slashIndex} on:click={() => runSlash(cmd.name)} on:mousemove={() => (slashIndex = i)}>
             <span class="mono">/{cmd.name}</span><span class="hint">{cmd.hint}</span>
@@ -810,7 +810,7 @@
     gap: calc(var(--space) * 3);
     padding: calc(var(--space) * 3);
     background: var(--surface);
-    border: 1px solid var(--edge);
+    border: 1px solid transparent;
     -webkit-backdrop-filter: var(--blur);
     backdrop-filter: var(--blur);
     border-radius: var(--radius);
@@ -972,8 +972,8 @@
     flex-direction: column;
     margin: 0 0 calc(var(--space) * 2);
     padding: var(--space);
-    background: var(--surface);
-    border: 1px solid var(--edge);
+    background: var(--fill);
+    border: 1px solid transparent;
     -webkit-backdrop-filter: var(--blur);
     backdrop-filter: var(--blur);
     border-radius: var(--radius);
@@ -1003,7 +1003,7 @@
     padding: 0 calc(var(--space) * 3);
     background: var(--accent);
     border: none;
-    border-radius: var(--radius-in);
+    border-radius: var(--radius-ctl);
     color: var(--bg);
     font: inherit;
     font-size: var(--fs-xs);
@@ -1022,7 +1022,7 @@
     gap: calc(var(--space) * 2);
     min-height: var(--h);
     padding: 0 var(--space) 0 calc(var(--space) * 2);
-    border-radius: var(--radius-in);
+    border-radius: var(--radius-ctl);
     cursor: grab;
   }
   .queue-item:hover,
@@ -1103,7 +1103,7 @@
     margin: 0;
     padding: 0 var(--space) 0 calc(var(--space) * 3);
     background: var(--hover);
-    border-radius: var(--radius);
+    border-radius: var(--radius-ctl);
     color: var(--muted);
     font-size: var(--fs-sm);
   }
@@ -1125,7 +1125,7 @@
     padding: 0;
     background: none;
     border: none;
-    border-radius: var(--radius);
+    border-radius: var(--radius-ctl);
     color: var(--muted);
     cursor: pointer;
   }
@@ -1158,7 +1158,7 @@
     border: 1px solid transparent;
     -webkit-backdrop-filter: var(--blur);
     backdrop-filter: var(--blur);
-    border-radius: var(--radius);
+    border-radius: var(--radius-ctl);
     color: var(--muted);
     font-size: var(--fs-sm);
   }
@@ -1241,7 +1241,7 @@
     padding: calc(var(--space) * 2) calc(var(--space) * 2);
     background: transparent;
     border: none;
-    border-radius: var(--radius);
+    border-radius: var(--radius-ctl);
     color: var(--muted);
     font-size: var(--fs-md);
     text-align: left;
@@ -1303,7 +1303,7 @@
     padding: 0 calc(var(--space) * 2);
     background: transparent;
     border: none;
-    border-radius: var(--radius-in);
+    border-radius: var(--radius-ctl);
     color: var(--text);
     text-align: left;
     cursor: pointer;

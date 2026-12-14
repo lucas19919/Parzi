@@ -141,7 +141,7 @@
   }
   .viz.bad {
     padding: calc(var(--space) * 3) calc(var(--space) * 4);
-    border: 1px solid var(--line);
+    border: 1px solid transparent;
     border-radius: var(--radius);
     background: var(--fill);
   }
@@ -151,7 +151,7 @@
     opacity: 0;
   }
   .viz.rising :global(.rise) {
-    animation: -global-viz-rise 420ms var(--ease-out) both;
+    animation: -global-viz-rise var(--dur-slow) var(--ease-out) both;
     animation-delay: calc(min(var(--i, 0), 14) * 45ms);
   }
   @keyframes -global-viz-rise {

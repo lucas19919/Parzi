@@ -176,3 +176,16 @@ test("a session the agent starts reads apart from its own subagents", () => {
   assert.equal(groupLine("session", [started, { ...started, target: "Audit: Mail", full: "Audit: Mail" }], false), "Started 2 sessions");
   assert.equal(groupLine("subagent", [asked, asked], true), "Asking 2 subagents");
 });
+
+test("two whole messages in a row stay two paragraphs", () => {
+  const events: ChatEvent[] = [
+    { kind: "user", text: "go" },
+    { kind: "assistant", text: "*Measured in a dev build.*", done: false },
+    { kind: "assistant", text: "Here is where it stands.", done: true },
+    { kind: "assistant", text: "\nAlready on its own line.", done: true },
+  ];
+  const t = buildTurns(events)[0];
+  assert.equal(t.blocks.length, 1);
+  const b = t.blocks[0];
+  assert.equal(b.kind === "text" && b.text, "*Measured in a dev build.*\n\nHere is where it stands.\nAlready on its own line.");
+});

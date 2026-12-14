@@ -1,4 +1,5 @@
 <script lang="ts" context="module">
+  import { MOVE } from "./motion";
   import type { ArtifactDoc } from "./tabs";
 
   export const FILE_MIN = 220;
@@ -68,6 +69,7 @@
   import Icon from "./Icon.svelte";
   import ResizeGrip from "./ResizeGrip.svelte";
   import { api, brain } from "./api";
+  import DotNav from "./DotNav.svelte";
   import { activeHeadingIndex, collectHeadings, scrollToHeading, type HeadingItem } from "./headings";
   import { joinPath, splitHref } from "./linkRules";
   import { saveFile } from "./saveFile";
@@ -130,7 +132,7 @@
     const w = node.offsetWidth;
     const gap = parseFloat(getComputedStyle(node).marginRight) || 0;
     return {
-      duration: 260,
+      duration: MOVE,
       easing: cubicOut,
       css: (t: number) => `width: ${t * w}px; margin-right: ${t * gap}px; opacity: ${t}; overflow: hidden;`,
     };
@@ -451,23 +453,12 @@
     </div>
     <div class="body-wrap">
       {#if full && markdown && headings.length >= 2}
-        <nav class="dot-nav" aria-label="Document sections">
-          <div class="dots" class:dense={headings.length > 14}>
-            {#each headings as h, i (i)}
-              <button
-                class="dot-btn"
-                class:active={i === activeHeading}
-                class:sub={h.level > minLevel}
-                aria-label={h.text}
-                title={h.text}
-                aria-current={i === activeHeading ? "location" : undefined}
-                on:click={() => jumpHeading(i)}
-              >
-                <span class="dot" />
-              </button>
-            {/each}
-          </div>
-        </nav>
+        <DotNav
+          label="Document sections"
+          items={headings.map((h) => ({ label: h.text, sub: h.level > minLevel }))}
+          active={activeHeading}
+          on:jump={(e) => jumpHeading(e.detail.index)}
+        />
       {/if}
       <!-- svelte-ignore a11y-no-static-element-interactions a11y-click-events-have-key-events -->
       <div class="doc msg" bind:this={docEl} on:scroll={onScroll} on:click={onDocClick}>
@@ -536,70 +527,6 @@
     min-height: 0;
     display: flex;
   }
-  .dot-nav {
-    position: absolute;
-    left: calc(var(--space) * 3);
-    top: 50%;
-    transform: translateY(-50%);
-    z-index: 10;
-    display: flex;
-    align-items: center;
-    padding: calc(var(--space) * 2) var(--space);
-  }
-  .dots {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: calc(var(--space) * 1.5);
-    max-height: 60vh;
-    overflow-y: auto;
-    scrollbar-width: none;
-  }
-  .dots::-webkit-scrollbar {
-    display: none;
-  }
-  .dots.dense {
-    gap: var(--space);
-  }
-  .dot-btn {
-    width: 14px;
-    height: 14px;
-    padding: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    background: transparent;
-    border: none;
-    cursor: pointer;
-  }
-  .dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: color-mix(in srgb, var(--text) 24%, transparent);
-    transition:
-      background-color 220ms ease,
-      transform 300ms cubic-bezier(0.22, 1, 0.36, 1),
-      opacity 220ms ease;
-    will-change: transform;
-  }
-  .dot-btn.sub .dot {
-    width: 5px;
-    height: 5px;
-  }
-  .dot-btn:hover .dot {
-    background: color-mix(in srgb, var(--text) 56%, transparent);
-    transform: scale(1.25);
-  }
-  .dot-btn.active .dot {
-    background: var(--text);
-    transform: scale(1.35);
-  }
-  @media (max-width: 900px) {
-    .dot-nav {
-      display: none;
-    }
-  }
   .card {
     flex: 1;
     min-height: 0;
@@ -657,7 +584,7 @@
     display: block;
     max-width: 100%;
     height: auto;
-    border-radius: var(--radius-in);
+    border-radius: var(--radius-ctl);
     cursor: zoom-in;
   }
   .empty {

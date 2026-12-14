@@ -244,9 +244,10 @@
     flex: none;
     height: var(--h-field);
     padding: 0 calc(var(--space) * 2);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-in);
+    border: 1px solid transparent;
+    border-radius: var(--radius-ctl);
     color: var(--muted);
+    background: var(--fill);
   }
   .search input {
     flex: 1;
@@ -285,7 +286,7 @@
     padding: 0 calc(var(--space) * 2);
     background: transparent;
     border: none;
-    border-radius: var(--radius-in);
+    border-radius: var(--radius-ctl);
     color: var(--text);
     font-size: var(--fs-md);
     text-align: left;
@@ -326,7 +327,7 @@
     display: inline-flex;
     gap: var(--space);
     flex: none;
-    opacity: 0.8;
+    color: var(--muted);
   }
   .empty {
     padding: calc(var(--space) * 4);

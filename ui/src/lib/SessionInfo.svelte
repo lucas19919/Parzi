@@ -272,7 +272,7 @@
     display: flex;
     flex-direction: column;
     margin: 0 var(--gap) 0 0;
-    transition: width 300ms var(--ease-out), margin-right 300ms var(--ease-out);
+    transition: width var(--dur-move) var(--ease-out), margin-right var(--dur-move) var(--ease-out);
   }
   .col {
     flex: 1;
@@ -333,6 +333,8 @@
   .row-chev {
     flex: none;
     display: inline-flex;
+    /* Ends on the values' line, as the section chevron does (InfoCard). */
+    margin-right: calc(var(--icon-inset) * -1);
     color: var(--faint);
     transition: color var(--dur) ease;
   }

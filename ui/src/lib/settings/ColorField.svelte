@@ -49,7 +49,7 @@
     height: 28px;
     overflow: hidden;
     border-radius: 50%;
-    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25), 0 0 0 1px var(--line);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--scrim) 40%, transparent), 0 0 0 1px var(--line);
     cursor: pointer;
   }
   .sw input {
@@ -80,8 +80,8 @@
     height: var(--h-field);
     padding: 0 calc(var(--space) * 2);
     background: var(--bg);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
+    border: 1px solid transparent;
+    border-radius: var(--radius-ctl);
     outline: none;
     color: var(--muted);
     font-family: var(--mono), ui-monospace, monospace;
