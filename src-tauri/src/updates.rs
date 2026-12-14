@@ -3,6 +3,12 @@
 //! at every build, pre-releases included. Dev is opt-in, in Settings, General.
 //! The plugin's JavaScript check cannot pick an endpoint, so the check, the
 //! download and the install run here.
+//!
+//! On Windows the install runs in Parzi's own update window (setup/, built
+//! into this program by build.rs): Parzi writes the verified installer and
+//! that window to a temp folder, starts the window and closes; the window
+//! runs the installer silently and opens the new Parzi. A build without the
+//! window uses the plugin's installer window instead.
 
 use std::sync::Mutex;
 
@@ -89,9 +95,68 @@ pub async fn update_download(app: AppHandle, state: State<'_, Updates>) -> Resul
     Ok(())
 }
 
-/// Installs the downloaded update. On Windows the installer closes Parzi.
+#[cfg(windows)]
+const UPDATE_WINDOW: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/update-window.exe"));
+
+/// Where an update's installer and window wait. Cleared before each update,
+/// and a while after launch, once the window has let go of it.
+#[cfg(windows)]
+fn update_dir() -> std::path::PathBuf {
+    std::env::temp_dir().join("parzi-update")
+}
+
+#[cfg(windows)]
+pub fn clear_leftovers() {
+    std::thread::spawn(|| {
+        std::thread::sleep(std::time::Duration::from_secs(60));
+        let _ = std::fs::remove_dir_all(update_dir());
+    });
+}
+
+#[cfg(not(windows))]
+pub fn clear_leftovers() {}
+
+/// Starts the update window on the installer, if this build has the window
+/// and the download is an installer program (an `MZ` executable). Returns
+/// whether it did; the caller then closes Parzi.
+#[cfg(windows)]
+fn hand_off(app: &AppHandle, to: &str, installer: &[u8]) -> Result<bool, String> {
+    use std::os::windows::process::CommandExt;
+    if UPDATE_WINDOW.is_empty() || !installer.starts_with(b"MZ") {
+        return Ok(false);
+    }
+    let dir = update_dir();
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).map_err(|e| format!("update folder: {e}"))?;
+    let setup = dir.join("parzi-install.exe");
+    let window = dir.join("parzi-update.exe");
+    std::fs::write(&setup, installer).map_err(|e| format!("update installer: {e}"))?;
+    std::fs::write(&window, UPDATE_WINDOW).map_err(|e| format!("update window: {e}"))?;
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    // Its own process group, so it outlives Parzi closing.
+    const DETACHED: u32 = 0x0000_0008 | 0x0000_0200;
+    std::process::Command::new(&window)
+        .arg("--update")
+        .arg(&setup)
+        .arg("--app")
+        .arg(&exe)
+        .args([
+            "--from",
+            &app.package_info().version.to_string(),
+            "--to",
+            to,
+        ])
+        .creation_flags(DETACHED)
+        .spawn()
+        .map_err(|e| format!("update window: {e}"))?;
+    Ok(true)
+}
+
+/// Installs the downloaded update. Returns true when Parzi is closing for it
+/// (the update window opens the new version); false when the caller restarts.
 #[tauri::command]
-pub fn update_install(state: State<'_, Updates>) -> Result<(), String> {
+#[cfg_attr(not(windows), allow(unused_variables))]
+pub fn update_install(app: AppHandle, state: State<'_, Updates>) -> Result<bool, String> {
     let update = state
         .pending
         .lock()
@@ -104,7 +169,13 @@ pub fn update_install(state: State<'_, Updates>) -> Result<(), String> {
         .map_err(|e| e.to_string())?
         .take()
         .ok_or("the update is not downloaded yet")?;
-    update.install(bytes).map_err(|e| e.to_string())
+    #[cfg(windows)]
+    if hand_off(&app, &update.version, &bytes)? {
+        app.exit(0);
+        return Ok(true);
+    }
+    update.install(bytes).map_err(|e| e.to_string())?;
+    Ok(false)
 }
 
 #[cfg(test)]

@@ -754,6 +754,7 @@ fn main() {
             }
             app.manage(remote::RemoteState::default());
             app.manage(updates::Updates::default());
+            updates::clear_leftovers();
             remote::start_ticker(app.handle());
             app.manage(AppState {
                 orch,

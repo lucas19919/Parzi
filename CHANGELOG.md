@@ -6,6 +6,7 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+- Updating on Windows happens in a small glass window with the version it's going to and a quiet progress line, instead of the old installer box; Parzi reopens on its own when it's done. Parzi Setup has the same look and the current logo.
 - The Files tab is a real folder tree: click a folder to open it, click a file to read it, and the folders you opened stay open when you come back. Typing in the box still searches the whole project.
 - A column of dots on the thread's left edge, one per message you sent: hover for its first line, click to jump there. Amber marks a message the agent is waiting on you about, red one whose turn failed.
 - Cleaner replies: hyphens no longer render spaced out, source numbers are small raised figures that stay with their sentence, two messages in a row no longer run together, and table rows are tighter.

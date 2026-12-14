@@ -216,7 +216,7 @@ export const api = {
   /** A newer build on the stable channel, or on the dev channel (pre-releases too). */
   updateCheck: (dev: boolean) => invoke<{ version: string; body?: string } | null>("update_check", { dev }),
   updateDownload: () => invoke<void>("update_download"),
-  updateInstall: () => invoke<void>("update_install"),
+  updateInstall: () => invoke<boolean>("update_install"),
   onUpdateProgress: (fn: (p: { chunk: number; total: number | null }) => void) =>
     listen<{ chunk: number; total: number | null }>("parzi://update-progress", (e) => fn(e.payload)),
   openConfirmedUrl: (url: string) => invoke<void>("open_confirmed_url", { url }),

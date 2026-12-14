@@ -1,37 +1,53 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="__GLASS__">
 <head>
 <meta charset="utf-8">
-<title>Parzi Setup</title>
+<title>Parzi</title>
 <style>
-  /* The app's graphite tokens, from ui/src/theme.css. */
+  /* The app's graphite tokens and its design rules (design-system/parzi/MASTER.md):
+     filled controls with no outlines, 8px control corners, 4px marks, 400/500/600. */
   :root {
     --bg: #161616;
+    /* What the app's panels measure on screen: --surface over the stage. */
+    --window: #1c1c1c;
     --text: #ececec;
     --muted: color-mix(in srgb, var(--text) 78%, var(--bg));
-    --line: color-mix(in srgb, var(--text) 12%, var(--bg));
-    --hover: color-mix(in srgb, var(--text) 6%, transparent);
+    --faint: color-mix(in srgb, var(--muted) 62%, var(--bg));
+    --fill: color-mix(in srgb, var(--text) 8%, transparent);
+    --fill-hover: color-mix(in srgb, var(--text) 14%, transparent);
+    --track: color-mix(in srgb, var(--text) 12%, transparent);
     --space: 4px;
-    --radius: 12px;
+    --radius-ctl: 8px;
+    --radius-sm: 4px;
     --h: 28px;
     --dur: 140ms;
+    --dur-move: 280ms;
+    --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   }
   @font-face { font-family: "Inter"; font-weight: 400; src: url(inter-400.woff2) format("woff2"); }
+  @font-face { font-family: "Inter"; font-weight: 500; src: url(inter-500.woff2) format("woff2"); }
   @font-face { font-family: "Inter"; font-weight: 600; src: url(inter-600.woff2) format("woff2"); }
   * { box-sizing: border-box; margin: 0; }
-  html, body { height: 100%; overflow: hidden; background: var(--bg); }
+  html, body { height: 100%; overflow: hidden; background: var(--window); }
+  /* Windows' dark acrylic is a light grey on its own (it measured #383838).
+     This tint brings the glass down to the app's panel colour, with only a
+     hint of the desktop left showing through. */
+  html.glass, html.glass body { background: color-mix(in srgb, var(--bg) 84%, transparent); }
   body {
     display: flex;
     flex-direction: column;
-    padding: calc(var(--space) * 7);
+    padding: calc(var(--space) * 6);
     color: var(--text);
     font: 400 13px/1.45 Inter, "Segoe UI Variable", "Segoe UI", sans-serif;
     user-select: none;
     cursor: default;
   }
-  svg { display: block; width: 36px; height: 36px; flex: none; }
-  h1 { margin-top: calc(var(--space) * 5); font-size: 18px; font-weight: 600; line-height: 1.3; }
-  p { margin-top: var(--space); color: var(--muted); }
+  header { display: flex; align-items: center; gap: calc(var(--space) * 3); }
+  svg { display: block; width: 24px; height: 24px; flex: none; }
+  h1 { font-size: 15px; font-weight: 600; line-height: 1.3; }
+  p { margin-top: calc(var(--space) * 3); color: var(--muted); font-variant-numeric: tabular-nums; }
+  .text { transition: opacity var(--dur) ease; }
+  .text.swap { opacity: 0; }
   footer {
     margin-top: auto;
     min-height: var(--h);
@@ -40,38 +56,52 @@
     justify-content: flex-end;
     gap: calc(var(--space) * 2);
   }
-  .track { width: 100%; height: 2px; overflow: hidden; background: var(--line); }
-  .bar { width: 36%; height: 100%; background: var(--text); animation: slide 1.3s ease-in-out infinite; }
-  .done .bar { width: 100%; animation: none; }
+  .track {
+    width: 100%;
+    height: 4px;
+    margin-bottom: calc(var(--space) * 3);
+    overflow: hidden;
+    border-radius: var(--radius-sm);
+    background: var(--track);
+  }
+  .bar {
+    width: 36%;
+    height: 100%;
+    border-radius: var(--radius-sm);
+    background: var(--text);
+    animation: slide 1.4s ease-in-out infinite;
+  }
+  .done .bar { width: 100%; animation: none; transform: none; transition: width var(--dur-move) var(--ease-out); }
   @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(280%); } }
   button {
     height: var(--h);
     padding: 0 calc(var(--space) * 3);
     color: var(--text);
     font: inherit;
-    font-weight: 400;
-    background: none;
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    transition: background var(--dur);
+    font-weight: 500;
+    background: var(--fill);
+    border: none;
+    border-radius: var(--radius-ctl);
+    transition: background var(--dur) ease;
   }
-  button:hover { background: var(--hover); }
-  button:focus-visible { outline: 1px solid var(--text); outline-offset: 1px; }
-  button.primary { color: var(--bg); background: var(--text); border-color: var(--text); }
+  button:hover { background: var(--fill-hover); }
+  button:active { transform: scale(0.97); }
+  button:focus-visible { outline: none; background: var(--fill-hover); }
+  button.primary { color: var(--bg); background: var(--text); font-weight: 600; }
   button.primary:hover { background: var(--muted); }
   [hidden] { display: none; }
 </style>
 </head>
-<body>
-  <svg viewBox="0 0 1024 1024" aria-hidden="true">
-    <defs><clipPath id="inner"><circle cx="512" cy="512" r="256"/></clipPath></defs>
-    <g clip-path="url(#inner)" stroke="#ececec" stroke-width="80">
-      <path d="M 240 240 L 784 784"/><path d="M 342 116 L 908 682"/><path d="M 116 342 L 682 908"/>
-    </g>
-    <circle cx="512" cy="512" r="340" fill="none" stroke="#ececec" stroke-width="84"/>
-  </svg>
-  <h1 id="title">Installing Parzi</h1>
-  <p id="note">This takes a few seconds.</p>
+<body data-start="__START__" data-detail="__DETAIL__">
+  <header>
+    <!-- The Parzi mark, from ui/public/favicon.svg without its tile. -->
+    <svg viewBox="118 128 780 780" aria-hidden="true">
+      <path fill="#ececec" d="M555.04 180.13A28.00 28.00 0 0 1 585.70 220.78L250.07 842.30A28.00 28.00 0 0 1 225.44 857.00L148.16 857.00A28.00 28.00 0 0 1 123.52 815.70L448.72 213.47A28.00 28.00 0 0 1 467.34 199.43Z"/>
+      <path fill="#ececec" d="M671.41 213.58A28.00 28.00 0 0 1 719.14 211.04L892.70 464.00A28.00 28.00 0 0 1 869.62 507.84L559.45 507.84A28.00 28.00 0 0 1 534.81 466.54L567.21 406.54A28.00 28.00 0 0 1 591.85 391.84L649.34 391.84A28.00 28.00 0 0 0 672.43 348.00L640.92 302.07A28.00 28.00 0 0 1 639.37 272.92Z"/>
+    </svg>
+    <h1 class="text" id="title">Parzi</h1>
+  </header>
+  <p class="text" id="note"></p>
   <footer id="footer">
     <div class="track" id="track"><div class="bar"></div></div>
     <button id="second" hidden></button>
@@ -80,6 +110,7 @@
 <script>
   const STATES = {
     installing: { title: "Installing Parzi", note: "This takes a few seconds.", track: true },
+    updating: { title: "Updating Parzi", note: "This takes a few seconds.", track: true },
     opening: { title: "Opening Parzi", note: "All set.", track: true, done: true },
     open: {
       title: "Parzi is open",
@@ -92,9 +123,15 @@
       first: ["Try again", "install"],
       second: ["Close", "close"],
     },
+    "update-failed": {
+      title: "The update didn't finish",
+      first: ["Try again", "install"],
+      second: ["Open Parzi", "open"],
+    },
   };
   const $ = (id) => document.getElementById(id);
   const send = (m) => window.ipc.postMessage(m);
+  let shown = false;
 
   function button(el, spec) {
     el.hidden = !spec;
@@ -104,8 +141,7 @@
     }
   }
 
-  function show(name, detail) {
-    const s = STATES[name];
+  function draw(s, detail) {
     $("title").textContent = s.title;
     $("note").textContent = detail || s.note || "";
     $("track").hidden = !s.track;
@@ -114,10 +150,26 @@
     button($("second"), s.second);
   }
 
+  // The first state draws at once; later ones cross-fade the text.
+  function show(name, detail) {
+    const s = STATES[name];
+    if (!shown) {
+      shown = true;
+      return draw(s, detail);
+    }
+    const text = document.querySelectorAll(".text");
+    text.forEach((t) => t.classList.add("swap"));
+    setTimeout(() => {
+      draw(s, detail);
+      text.forEach((t) => t.classList.remove("swap"));
+    }, 140);
+  }
+
   document.addEventListener("contextmenu", (e) => e.preventDefault());
   document.addEventListener("mousedown", (e) => {
     if (e.button === 0 && !e.target.closest("button")) send("drag");
   });
+  show(document.body.dataset.start, document.body.dataset.detail);
   // Show the window only once this has really drawn.
   document.fonts.ready.then(() =>
     requestAnimationFrame(() => requestAnimationFrame(() => send("ready")))

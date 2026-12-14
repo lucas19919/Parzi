@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 // them. The command list is read from generate_handler! so it cannot drift;
 // capabilities/default.json grants the set to the `main` webview only.
 fn main() {
+    update_window();
     let manifest_dir =
         PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
     let main_rs = manifest_dir.join("src").join("main.rs");
@@ -26,6 +27,22 @@ fn main() {
     if let Err(e) = tauri_build::try_build(attributes) {
         println!("{e:#}");
         std::process::exit(1);
+    }
+}
+
+/// The window Windows updates run in: setup/ built with no installer inside
+/// (release.yml builds it first and sets `PARZI_UPDATER`). Unset, it is empty
+/// and updates use the plugin's own installer window.
+fn update_window() {
+    println!("cargo:rerun-if-env-changed=PARZI_UPDATER");
+    let out = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR")).join("update-window.exe");
+    match std::env::var("PARZI_UPDATER") {
+        Ok(path) if !path.is_empty() => {
+            println!("cargo:rerun-if-changed={path}");
+            std::fs::copy(Path::new(&path), &out)
+                .unwrap_or_else(|e| panic!("PARZI_UPDATER {path}: {e}"));
+        }
+        _ => write_if_changed(&out, ""),
     }
 }
 

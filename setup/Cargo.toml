@@ -4,7 +4,7 @@ version = "1.0.0"
 edition = "2021"
 license = "MIT"
 publish = false
-description = "The one-click Windows setup window. Carries the NSIS installer and runs it silently."
+description = "The one-click Windows setup window, and the window Parzi updates in. Runs the NSIS installer silently."
 
 # Its own workspace, like src-tauri: it embeds an installer built by src-tauri,
 # so it can't be built along with the crates that go into that installer.
@@ -14,6 +14,8 @@ description = "The one-click Windows setup window. Carries the NSIS installer an
 tao = "0.35"
 wry = { version = "0.55", default-features = false, features = ["protocol", "os-webview"] }
 winreg = "0.55"
+window-vibrancy = "0.6"
+windows-sys = { version = "0.61", features = ["Win32_Graphics_Dwm"] }
 
 [target.'cfg(windows)'.build-dependencies]
 tauri-winres = "0.3"

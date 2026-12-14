@@ -136,14 +136,17 @@ export async function installUpdate() {
   if (!pending) return;
   updateState.set("downloading");
   updateMsg.set("Finishing install…");
+  let closing = false;
   try {
-    await api.updateInstall();
+    closing = await api.updateInstall();
   } catch (e) {
     updateState.set("error");
     updateMsg.set(`Install failed: ${e}`);
     return;
   }
-  // The Windows installer has closed Parzi by now; elsewhere the new app waits for a restart.
+  // On Windows the update window has taken over and Parzi is closing: a
+  // restart now would start the old version. Elsewhere the new app waits for one.
+  if (closing) return;
   try {
     await api.restartApp();
   } catch {

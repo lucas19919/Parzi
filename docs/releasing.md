@@ -56,3 +56,15 @@ for every workflow.
 Each release also uploads its `latest.json` to a rolling pre-release called
 `updater-dev`. The Dev builds switch makes Parzi check that file. It is a
 pre-release, so the stable channel (`releases/latest`) never sees it.
+
+## The update window (Windows)
+
+An update installs through `setup/` built with no installer inside: the
+release job builds it first and sets `PARZI_UPDATER`, and `src-tauri/build.rs`
+puts it inside the app. When an update is ready, Parzi writes the verified
+installer and that window to `%TEMP%\parzi-update`, starts the window and
+closes; the window runs the installer with `/S /UPDATE /R` and lets go once
+the new Parzi is running. A build without `PARZI_UPDATER` (any local build)
+falls back to the plugin's NSIS progress window. The window an update shows
+is the one inside the version being replaced, so a change to it is first seen
+one release later.

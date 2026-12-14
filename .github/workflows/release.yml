@@ -110,6 +110,17 @@ jobs:
           cache-workspaces: src-tauri -> target
           cache-save: "false"
 
+      # The window Windows updates run in: setup/ with no installer inside,
+      # built into the app (src-tauri/build.rs reads PARZI_UPDATER). Without
+      # it, updates fall back to the stock NSIS progress window.
+      - name: Build the update window
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          cargo build --release --locked --manifest-path setup/Cargo.toml
+          cp setup/target/release/parzi-setup.exe "$RUNNER_TEMP/parzi-update.exe"
+          echo "PARZI_UPDATER=$RUNNER_TEMP/parzi-update.exe" >> "$GITHUB_ENV"
+
       # Pinned: floating @v0 once pulled a CLI with different hook-cwd
       # behavior and broke a release. Bump deliberately, never floating.
       - uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5
