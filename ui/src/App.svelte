@@ -2700,6 +2700,16 @@
       -webkit-backdrop-filter var(--dur-slow) var(--ease-even),
       transform var(--dur) ease;
   }
+  /* The title bar's picked tab and hover fills are see-through, so over the
+     picture they took its colour and the open tab looked different on Home
+     than in a session. Over the picture they are solid, mixed from the same
+     two colours, so they land on exactly the colour they have over the plain
+     window. Set on each element, so a tab with swapped colours (below) mixes
+     its own. */
+  .over-art :global(.topbar *) {
+    --selected: color-mix(in srgb, var(--text) 10%, var(--bg));
+    --hover: color-mix(in srgb, var(--text) 6%, var(--bg));
+  }
   /* Light theme, picture filling the window: Home is a dark scene (the
      theme marks data-scene). Over the picture the theme's colours swap,
      its text colour the ground and its ground the text, so the title bar
@@ -2759,22 +2769,6 @@
   }
   :global(html[data-tone="light"]) .over-art :global(.topbar svg) {
     filter: drop-shadow(0 0 1px color-mix(in srgb, var(--bg) 70%, transparent));
-  }
-  /* Tabs over the picture: the open tab and the side-column toggle when
-     on are the cards' glass; under the pointer, a lighter frost. */
-  .over-art :global(.tabs .tab:is(.active, :hover)),
-  .over-art :global(.panel-btn:is(.active, :hover)) {
-    background: var(--surface);
-    border-color: transparent;
-    -webkit-backdrop-filter: var(--blur);
-    backdrop-filter: var(--blur);
-  }
-  .over-art :global(.tabs .tab.active) {
-    border-color: transparent;
-  }
-  .over-art :global(.tabs .tab:hover:not(.active)),
-  .over-art :global(.panel-btn:hover:not(.active)) {
-    background: var(--fill-hover);
   }
 
   main {

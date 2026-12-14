@@ -43,24 +43,41 @@
     gap: var(--space);
     flex: none;
   }
+  /* Square, like every icon button. A glyph's 1px lines sit on pixel
+     centres, so its middle is half a pixel past the middle of an even box:
+     the hover square is drawn 1px in from the top and left, an odd 27px,
+     centred on the glyph itself. */
   .win-btn {
+    position: relative;
+    isolation: isolate;
     width: var(--h);
-    height: var(--h-sm);
+    height: var(--h);
     display: inline-flex;
     align-items: center;
     justify-content: center;
     background: transparent;
     border: none;
-    border-radius: var(--radius-ctl);
     color: var(--muted);
     cursor: pointer;
   }
+  .win-btn::before {
+    content: "";
+    position: absolute;
+    inset: 1px 0 0 1px;
+    z-index: -1;
+    border-radius: var(--radius-ctl);
+    transition: background var(--dur) ease;
+  }
   .win-btn:hover {
-    background: var(--hover);
     color: var(--text);
   }
+  .win-btn:hover::before {
+    background: var(--hover);
+  }
   .win-btn.close:hover {
-    background: var(--bad);
     color: white;
+  }
+  .win-btn.close:hover::before {
+    background: var(--bad);
   }
 </style>

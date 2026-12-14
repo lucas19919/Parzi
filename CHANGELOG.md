@@ -6,6 +6,8 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+- Settings cards are calmer: no lines between rows, and a card with one setting says what it is in one line instead of a title over another title.
+- The open tab looks the same on Home as in a session, and the window buttons light up as squares centred on their icons.
 - Updating on Windows happens in a small glass window with the version it's going to and a quiet progress line, instead of the old installer box; Parzi reopens on its own when it's done. Parzi Setup has the same look and the current logo.
 - The Files tab is a real folder tree: click a folder to open it, click a file to read it, and the folders you opened stay open when you come back. Typing in the box still searches the whole project.
 - A column of dots on the thread's left edge, one per message you sent: hover for its first line, click to jump there. Amber marks a message the agent is waiting on you about, red one whose turn failed.

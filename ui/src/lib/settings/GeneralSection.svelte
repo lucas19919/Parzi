@@ -15,7 +15,6 @@
   let web: BrowserPrefs | null = null;
 
   let version = "";
-  let sessions = 0;
 
   $: pct = $dlTotal > 0 ? Math.min(100, Math.round(($dlDone / $dlTotal) * 100)) : 0;
 
@@ -28,14 +27,9 @@
     }
   }
 
-  async function countSessions() {
-    sessions = (await api.listThreads().catch(() => [])).length;
-  }
-
   async function clearSessions() {
     try {
       await clearFinishedSessions();
-      await countSessions();
     } catch (e) {
       notify(`Could not clear sessions: ${e}`, true);
     }
@@ -44,7 +38,6 @@
   onMount(() => {
     browserPrefs.get().then((p) => (web = p)).catch(() => {});
     api.appVersion().then((v) => (version = v)).catch(() => {});
-    void countSessions();
   });
 </script>
 
@@ -98,9 +91,8 @@
 
 <div class="pref-section">
   <div class="rows">
-    <div class="row row-title"><span>Sessions</span></div>
     <div class="row">
-      <span class="row-label">{sessions} {sessions === 1 ? "session" : "sessions"}</span>
+      <span class="row-label">Sessions</span>
       <span class="row-ctl auto"><button class="btn" on:click={clearSessions}><Icon name="trash" size={12} /><span>Delete</span></button></span>
     </div>
   </div>
@@ -108,9 +100,8 @@
 
 <div class="pref-section">
   <div class="rows">
-    <div class="row row-title"><span>Set up Parzi</span></div>
     <div class="row">
-      <span class="row-label">Guided setup<small>Agents, your other tools and the remote, step by step</small></span>
+      <span class="row-label">Set up Parzi</span>
       <span class="row-ctl auto"><button class="btn" on:click={onSetup}><Icon name="wrench" size={12} /><span>Set up</span></button></span>
     </div>
   </div>
@@ -118,9 +109,8 @@
 
 <div class="pref-section">
   <div class="rows">
-    <div class="row row-title"><span>Report a problem</span></div>
     <div class="row">
-      <span class="row-label">Something broken?<small>Open a GitHub issue with the details filled in</small></span>
+      <span class="row-label">Report a problem</span>
       <span class="row-ctl auto"><button class="btn" on:click={onReport}><Icon name="alert" size={12} /><span>Report</span></button></span>
     </div>
   </div>

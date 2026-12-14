@@ -377,8 +377,8 @@
 {:else if which === "remote"}
   <div class="pref-section">
     <div class="rows">
-      <div class="row row-title"><span>Remote</span></div>
       {#if info}
+        <div class="row row-title"><span>Remote</span></div>
         <div class="row">
           <span class="row-label">{info.label}
             <small>Parzi {info.version || "?"}{
@@ -396,7 +396,7 @@
         </div>
       {:else}
         <div class="row">
-          <span class="row-label">Not linked</span>
+          <span class="row-label">Remote<small>Not linked</small></span>
           <span class="row-ctl auto"><button class="btn" on:click={() => dispatch("setupRemote")}><Icon name="wrench" size={12} /><span>Set up</span></button></span>
         </div>
       {/if}
@@ -534,9 +534,6 @@
 {/if}
 
 <style>
-  .conn {
-    border-top: 1px solid var(--line);
-  }
   /* A connector that is off dims, its switch does not. */
   .conn.off .row-main {
     opacity: var(--disabled);

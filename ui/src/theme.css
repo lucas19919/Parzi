@@ -391,7 +391,8 @@ button.info-line.row:hover { background: var(--hover); }
 .info-v.mono { font-family: var(--mono); font-size: var(--fs-xs); }
 .info-time { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
 
-/* Cards inside a Page: a title row, then divided rows. */
+/* Cards inside a Page: a title row when there is more than one row, then the
+   rows. Glass shows the card; nothing divides it inside. */
 .page .rows {
   background: var(--fill); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
   border: 1px solid transparent;
@@ -405,14 +406,12 @@ button.info-line.row:hover { background: var(--hover); }
 }
 .page .rows > .row:first-child { padding-top: calc(var(--space) * 3); }
 .page .rows > .row:last-child { padding-bottom: calc(var(--space) * 3); }
-.page .rows .row + .row { border-top: 1px solid var(--line); }
 .page .rows .row .tin:not(.fixed) { flex: 1; min-width: 0; }
-.page .rows .details { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
+.page .rows .details { display: flex; flex-direction: column; }
 .page .rows button.row {
-  width: 100%; background: none; border-left: none; border-right: none; border-bottom: none;
+  width: 100%; background: none; border: none;
   font: inherit; text-align: left; color: var(--text); cursor: pointer;
 }
-.page .rows > button.row:first-child { border-top: none; }
 .page .rows button.row:hover { background: var(--hover); }
 .page .rows .row:has(> .row-main):hover { background: var(--hover); }
 /* The clickable part of a row: reaches the row's edges, up to the controls after it. */

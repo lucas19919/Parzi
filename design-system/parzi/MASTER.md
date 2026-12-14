@@ -70,6 +70,10 @@ font size, weight or colour next to it:
 
 Position gives the hierarchy, so a page title and a section title match. In
 Settings the tabs are the page title and `.row-title` is the section title.
+A card with one row has no `.row-title`: the row's label is the title, with a
+`<small>` only for a state the label doesn't say (Not linked), so titles never
+stack. Nothing divides a card's rows;
+the glass shows the card (2026-12-14).
 
 `npm run lint:tokens` runs in CI. It rejects raw px spacing, radii and font
 sizes off the rules above, other font weights, hex outside `theme.css`,

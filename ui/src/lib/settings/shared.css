@@ -17,10 +17,9 @@
   padding: calc(var(--space) * 4);
 }
 
-/* A row with one control is as tall as one with a field: 8px, the field,
-   8px, and the 1px line above it. */
+/* A row with one control is as tall as one with a field: 8px, the field, 8px. */
 .page .rows .row.ctl-row {
-  min-height: calc(var(--space) * 12 + 1px);
+  min-height: calc(var(--space) * 12);
 }
 
 /* Header actions share one width so state changes never bounce the row. */
