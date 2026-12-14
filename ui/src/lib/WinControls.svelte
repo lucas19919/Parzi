@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { getCurrentWindow } from "@tauri-apps/api/window";
+  import Icon from "./Icon.svelte";
   import { tooltip } from "./tooltip";
   import { windowClose, windowMaximize, windowMinimize } from "./windowChrome";
 
@@ -23,20 +24,15 @@
 </script>
 
 <div class="window-controls">
+  <!-- The same icon set and grid as the rest of the top bar. -->
   <button class="win-btn" use:tooltip={"Minimize"} tabindex="-1" on:click={windowMinimize}>
-    <svg width="10" height="10" viewBox="0 0 10 10"><path d="M0 5h10" stroke="currentColor" /></svg>
+    <Icon name="winMin" />
   </button>
   <button class="win-btn" use:tooltip={maximized ? "Restore" : "Maximize"} tabindex="-1" on:click={windowMaximize}>
-    {#if maximized}
-      <svg width="10" height="10" viewBox="0 0 10 10">
-        <path d="M2.5 2V.5h7v7H8M.5 2.5h7v7h-7z" fill="none" stroke="currentColor" />
-      </svg>
-    {:else}
-      <svg width="10" height="10" viewBox="0 0 10 10"><rect x=".5" y=".5" width="9" height="9" fill="none" stroke="currentColor" /></svg>
-    {/if}
+    <Icon name={maximized ? "winRestore" : "winMax"} />
   </button>
   <button class="win-btn close" use:tooltip={"Close"} tabindex="-1" on:click={windowClose}>
-    <svg width="10" height="10" viewBox="0 0 10 10"><path d="M1 1l8 8M9 1L1 9" stroke="currentColor" /></svg>
+    <Icon name="winClose" />
   </button>
 </div>
 
@@ -55,7 +51,7 @@
     justify-content: center;
     background: transparent;
     border: none;
-    border-radius: var(--radius);
+    border-radius: var(--radius-ctl);
     color: var(--muted);
     cursor: pointer;
   }
