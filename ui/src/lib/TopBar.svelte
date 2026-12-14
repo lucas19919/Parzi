@@ -15,6 +15,11 @@
   export let panelable = false;
   export let panelOpen = false;
   export let panelCount = 0;
+  /** Px from the window's right edge to the side pane's left edge; the
+   *  pane's tabs (slot "pane") sit over that span. 0 = no pane tabs. */
+  export let paneSpan = 0;
+
+  let endWidth = 0;
 
   const dispatch = createEventDispatcher<{
     select: { id: string };
@@ -59,7 +64,13 @@
       />
   </div>
 
-  <div class="end">
+  {#if paneSpan > 0}
+    <div class="pane-strip" style:width="{Math.max(0, paneSpan - endWidth)}px">
+      <slot name="pane" />
+    </div>
+  {/if}
+
+  <div class="end" bind:clientWidth={endWidth}>
       {#if $updateState === "ready"}
         <button
           class="update"
@@ -131,6 +142,16 @@
     height: 100%;
     flex: 1;
     min-width: 0;
+  }
+  /* Starts at the pane's left edge, so its tabs read as the pane's own. */
+  .pane-strip {
+    flex: none;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    gap: var(--space);
+    padding: 0 var(--space);
+    transition: width 300ms var(--ease-out);
   }
   .end {
     display: flex;

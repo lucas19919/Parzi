@@ -3,7 +3,6 @@
   import Icon from "./Icon.svelte";
   import type { IconName } from "./icons";
   import PageView from "./PageView.svelte";
-  import PaneTabs from "./PaneTabs.svelte";
   import FileReader from "./FileReader.svelte";
   import ResizeGrip from "./ResizeGrip.svelte";
   import { api, type SessionMeta } from "./api";
@@ -28,6 +27,8 @@
   export let maxWidth = 960;
   export let open = true;
   export let maximized = false;
+  /** A tab on the pane's left edge that collapses it, and brings it back when shut. */
+  export let handle = false;
   /** Inside a shared session card: no outer frame or margins, just a quiet left hairline. */
   export let joined = false;
 
@@ -38,6 +39,7 @@
     launcher: void;
     maximize: void;
     dismiss: void;
+    reveal: void;
     resize: { width: number };
     openFile: { path: string };
     navigate: { id: string; url: string };
@@ -88,84 +90,22 @@
   $: planPct = steps.length ? Math.round((stepsDone / steps.length) * 100) : 0;
 </script>
 
-<aside class="pane" class:shut={!open} class:max={maximized} class:joined aria-label="Side pane" style={maximized ? "" : `width: ${open ? width : 0}px`} inert={!open}>
-  {#if !maximized}<ResizeGrip label="Resize side pane" min={minWidth} max={maxWidth} on:resize />{/if}
-  <div class="card">
-    <div class="pane-head">
-      {#if hasInfo}
-        <div class="tabs-wrap" role="tablist">
-          <button
-            class="info-tab"
-            class:active={showingInfo}
-            class:compact={items.length > 0}
-            role="tab"
-            aria-selected={showingInfo}
-            aria-label={showingInfo ? "Collapse side pane" : infoCount > 0 ? `Session info, ${infoCount} running` : "Session info"}
-            use:tooltip={showingInfo ? "Collapse side pane (Ctrl+J)" : "Session info (Ctrl+J)"}
-            on:click={() => (showingInfo ? dispatch("dismiss") : dispatch("pick", { id: INFO_TAB }))}
-          >
-            <span class="flip"><Icon name="panel" size={14} /></span>
-            {#if !items.length}<span>Session</span>{/if}
-            {#if infoCount > 0 && !showingInfo}<span class="live-dot" aria-hidden="true" />{/if}
-          </button>
-          {#if items.length}
-            <span class="head-sep" aria-hidden="true" />
-            <PaneTabs
-              {items}
-              active={pane.active}
-              {pages}
-              on:pick={(e) => dispatch("pick", e.detail)}
-              on:close={(e) => dispatch("close", e.detail)}
-              on:launcher={() => dispatch("launcher")}
-            />
-          {:else}
-            <button
-              class="pane-act"
-              class:active={!showingInfo && !current}
-              aria-label="New"
-              use:tooltip={"Open browser, files or plan (Ctrl+B)"}
-              on:click={() => dispatch("launcher")}
-            >
-              <Icon name="plus" size={14} />
-            </button>
-          {/if}
-        </div>
-      {:else if items.length}
-        <div class="tabs-wrap" role="tablist">
-          <PaneTabs
-            {items}
-            active={pane.active}
-            {pages}
-            on:pick={(e) => dispatch("pick", e.detail)}
-            on:close={(e) => dispatch("close", e.detail)}
-            on:launcher={() => dispatch("launcher")}
-          />
-        </div>
-      {:else}
-        <span class="pane-title">Workspace</span>
-      {/if}
-      <div class="pane-actions">
-        {#if !showingInfo}
-          <button
-            class="pane-act"
-            aria-label={maximized ? "Restore pane" : "Maximize pane"}
-            use:tooltip={maximized ? "Restore" : "Maximize"}
-            on:click={() => dispatch("maximize")}
-          >
-            <Icon name={maximized ? "minimize" : "maximize"} size={14} />
-          </button>
-        {/if}
-        <button
-          class="pane-act"
-          aria-label="Close side pane"
-          use:tooltip={"Close"}
-          on:click={() => dispatch("dismiss")}
-        >
-          <Icon name="close" size={14} />
-        </button>
-      </div>
-    </div>
-
+<aside class="pane" class:shut={!open} class:max={maximized} class:joined aria-label="Side pane" style={maximized ? "" : `width: ${open ? width : 0}px`}>
+  {#if !maximized && open}<ResizeGrip label="Resize side pane" min={minWidth} max={maxWidth} on:resize />{/if}
+  {#if handle && !maximized}
+    <button
+      class="edge"
+      class:shut={!open}
+      aria-label={open ? "Collapse side pane" : infoCount > 0 ? `Open side pane, ${infoCount} running` : "Open side pane"}
+      aria-expanded={open}
+      use:tooltip={open ? "Collapse" : "Side pane (Ctrl+B / Ctrl+J)"}
+      on:click={() => dispatch(open ? "dismiss" : "reveal")}
+    >
+      <Icon name="chevRight" size={12} />
+      {#if infoCount > 0 && !open}<span class="edge-dot" aria-hidden="true" />{/if}
+    </button>
+  {/if}
+  <div class="card" inert={!open}>
     {#if showingInfo}
       <div class="body">
         <slot name="info" />
@@ -326,111 +266,45 @@
     backdrop-filter: var(--blur);
     border-radius: var(--radius) var(--radius) 0 0;
   }
-  .pane-head {
-    flex: none;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space);
-    padding: var(--space);
-    border-bottom: 1px solid var(--line);
-    min-height: var(--h-row);
-  }
-  .tabs-wrap {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    align-items: center;
-    gap: var(--space);
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .pane-title {
-    padding: 0 calc(var(--space) * 2);
-    font-size: var(--fs-sm);
-    font-weight: 500;
-    color: var(--muted);
-    user-select: none;
-  }
-  .pane-actions {
-    flex: none;
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space);
-  }
-  .pane-act {
-    width: var(--h);
-    height: var(--h);
-    flex: none;
+  /* A small tab hung on the pane's left edge: > folds the pane away, < brings it back. */
+  .edge {
+    position: absolute;
+    top: 50%;
+    left: -14px;
+    z-index: 3;
+    width: 14px;
+    height: 44px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     padding: 0;
-    background: transparent;
-    border: none;
-    border-radius: var(--radius-in);
-    color: var(--muted);
+    transform: translateY(-50%);
+    background: var(--fill);
+    border: 1px solid var(--line);
+    border-right: none;
+    border-radius: var(--radius-in) 0 0 var(--radius-in);
+    color: var(--faint);
     cursor: pointer;
+    opacity: 0.7;
+    transition: opacity var(--dur) ease, color var(--dur) ease, background var(--dur) ease;
   }
-  .pane-act:hover,
-  .pane-act.active {
-    background: var(--hover);
+  .edge:hover,
+  .edge:focus-visible {
+    opacity: 1;
+    background: var(--fill-hover);
     color: var(--text);
   }
-  .pane-act.active {
-    background: var(--selected);
-  }
-  .info-tab {
-    position: relative;
-    flex: none;
-    height: var(--h);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: calc(var(--space) * 2);
-    padding: 0 calc(var(--space) * 2.5);
-    background: transparent;
-    border: 1px solid transparent;
-    border-radius: var(--radius-in);
-    color: var(--muted);
-    font: inherit;
-    font-size: var(--fs-sm);
-    font-weight: 500;
-    cursor: pointer;
-  }
-  .info-tab.compact {
-    width: var(--h);
-    padding: 0;
-  }
-  .info-tab:hover {
-    background: var(--hover);
-    color: var(--text);
-  }
-  .info-tab.active {
-    background: var(--selected);
-    color: var(--text);
-  }
-  .flip {
-    display: inline-flex;
-  }
-  .flip :global(svg) {
+  .edge.shut :global(svg) {
     transform: scaleX(-1);
   }
-  .live-dot {
+  .edge-dot {
     position: absolute;
-    top: 4px;
-    right: 4px;
+    top: 5px;
+    left: 4px;
     width: 5px;
     height: 5px;
     border-radius: 50%;
     background: var(--accent);
-  }
-  .head-sep {
-    flex: none;
-    width: 1px;
-    height: 14px;
-    margin: 0 calc(var(--space) * 0.5);
-    background: var(--line);
   }
   .body {
     flex: 1;

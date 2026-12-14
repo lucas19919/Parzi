@@ -23,6 +23,7 @@
   import PanelHeader from "./lib/PanelHeader.svelte";
   import SessionInfo from "./lib/SessionInfo.svelte";
   import SidePane from "./lib/SidePane.svelte";
+  import PaneStrip from "./lib/PaneStrip.svelte";
   import { EMPTY_PANE, INFO_TAB, loadPanes, savePanes, type PaneItem, type PaneState } from "./lib/sidePane";
   import FileReader, { fileDoc as diskDoc, imageDoc, isImagePath } from "./lib/FileReader.svelte";
   import FindBar from "./lib/FindBar.svelte";
@@ -454,6 +455,8 @@
   $: paneShown = sessionHasInfo && infoOpen && innerWidth >= 900;
   $: infoShown = paneShown && paneShowingInfo;
   $: activePaneWidth = paneShowingInfo ? infoWidth : paneWidth;
+  // The pane's left edge, from the window's right: its width, the card's border and margin.
+  $: paneSpan = activePaneWidth + 1 + 8;
   $: shift = Math.round(((pageInfoShown ? infoWidth + 8 : 0) + (paneShown ? activePaneWidth : 0)) / 2);
   $: if (!paneShown || paneShowingInfo) paneMax = false;
   $: savePanes(Object.fromEntries(Object.entries(panes).filter(([k, v]) => v.items.length && tabs.some((t) => t.id === k))));
@@ -2255,7 +2258,21 @@
       panelOpen={pageInfoShown}
       panelCount={familyActive}
       on:panel={togglePanel}
-    />
+      paneSpan={paneShown ? paneSpan : 0}
+    >
+      <PaneStrip
+        slot="pane"
+        {pane}
+        pages={panePages}
+        infoCount={familyActive}
+        maximized={paneMax}
+        on:pick={(e) => setPane(paneKey, { ...pane, active: e.detail.id })}
+        on:close={(e) => paneClose(e.detail.id)}
+        on:launcher={() => setPane(paneKey, { ...pane, active: "" })}
+        on:maximize={() => (paneMax = !paneMax)}
+        on:dismiss={() => setPanelOpen(false)}
+      />
+    </TopBar>
   {/if}
 
   <div class="content">
@@ -2330,7 +2347,7 @@
           <div class="stage-card">
             {#if !paneMax}
             <section class="session" out:fade|local={{ duration: motion.duration }}>
-              {#if coverOn || parent || (!paneShown && innerWidth >= 900)}
+              {#if coverOn || parent}
                 <div class="stage-corner">
                   {#if coverOn || parent}
                     <button
@@ -2341,17 +2358,6 @@
                       on:click={() => (coverOn ? clearCover() : parent && openSession(parent.id))}
                     >
                       <Icon name="arrowLeft" />
-                    </button>
-                  {/if}
-                  {#if !paneShown && innerWidth >= 900}
-                    <button
-                      class="icon-btn corner-btn flip"
-                      aria-label={familyActive > 0 ? `Open side pane, ${familyActive} agents running` : "Open side pane"}
-                      use:tooltip={"Side pane (Ctrl+B / Ctrl+J)"}
-                      on:click={() => setPanelOpen(true)}
-                    >
-                      <Icon name="panel" size={14} />
-                      {#if familyActive > 0}<span class="corner-dot" aria-hidden="true" />{/if}
                     </button>
                   {/if}
                 </div>
@@ -2436,6 +2442,8 @@
               open={paneShown}
               maximized={paneMax}
               joined={true}
+              handle={innerWidth >= 900}
+              on:reveal={() => setPanelOpen(true)}
               on:add={(e) => paneAdd(e.detail.kind, e.detail.url)}
               on:pick={(e) => setPane(paneKey, { ...pane, active: e.detail.id })}
               on:close={(e) => paneClose(e.detail.id)}
@@ -2790,18 +2798,6 @@
   }
   .corner-btn {
     border-radius: var(--radius-in);
-  }
-  .corner-btn.flip :global(svg) {
-    transform: scaleX(-1);
-  }
-  .corner-dot {
-    position: absolute;
-    top: 4px;
-    right: 4px;
-    width: 5px;
-    height: 5px;
-    border-radius: 50%;
-    background: var(--accent);
   }
   .cover :global(nav),
   .cover :global(header),
