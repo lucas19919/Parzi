@@ -38,12 +38,11 @@
     use:tooltip={showingInfo ? "Collapse side pane (Ctrl+J)" : "Session info (Ctrl+J)"}
     on:click={() => (showingInfo ? dispatch("dismiss") : dispatch("pick", { id: INFO_TAB }))}
   >
-    <span class="flip"><Icon name="panel" size={14} /></span>
+    <span class="flip"><Icon name="panel" /></span>
     {#if !items.length}<span>Session</span>{/if}
     {#if infoCount > 0 && !showingInfo}<span class="live-dot" aria-hidden="true" />{/if}
   </button>
   {#if items.length}
-    <span class="sep" aria-hidden="true" />
     <PaneTabs
       {items}
       active={pane.active}
@@ -60,7 +59,7 @@
       use:tooltip={"Open browser, files or plan (Ctrl+B)"}
       on:click={() => dispatch("launcher")}
     >
-      <Icon name="plus" size={14} />
+      <Icon name="plus" />
     </button>
   {/if}
 </div>
@@ -71,7 +70,7 @@
     use:tooltip={maximized ? "Restore" : "Maximize"}
     on:click={() => dispatch("maximize")}
   >
-    <Icon name={maximized ? "minimize" : "maximize"} size={14} />
+    <Icon name={maximized ? "minimize" : "maximize"} />
   </button>
 {/if}
 
@@ -99,12 +98,7 @@
     border-radius: var(--radius);
     color: var(--muted);
     cursor: pointer;
-    opacity: 0.62;
-    transition: opacity var(--dur) ease, background var(--dur) ease, color var(--dur) ease;
-  }
-  :global(.topbar:hover) .act,
-  .act.active {
-    opacity: 1;
+    transition: background var(--dur) ease, color var(--dur) ease;
   }
   .act:hover {
     background: var(--hover);
@@ -164,12 +158,5 @@
     height: 5px;
     border-radius: 50%;
     background: var(--accent);
-  }
-  .sep {
-    flex: none;
-    width: 1px;
-    height: 14px;
-    margin: 0 calc(var(--space) * 0.5);
-    background: var(--line);
   }
 </style>

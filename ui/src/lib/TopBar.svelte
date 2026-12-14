@@ -37,7 +37,7 @@
 <header class="topbar" on:mousedown={startWindowDrag}>
   <div class="left">
       <button
-        class="icon-btn quiet-ctl"
+        class="icon-btn"
         aria-label="Settings"
         use:tooltip={"Settings (Ctrl+,)"}
         on:click={() => dispatch("settings")}
@@ -45,12 +45,12 @@
         <Icon name="menu" />
       </button>
       <button
-        class="icon-btn quiet-ctl manager-btn"
+        class="icon-btn manager-btn"
         aria-label="Session manager"
         use:tooltip={"Sessions"}
         on:click={() => dispatch("manager")}
       >
-        <Icon name="chat" />
+        <Icon name="sessions" />
       </button>
       <TabBar
         {tabs}
@@ -83,7 +83,7 @@
       {/if}
       {#if panelable}
         <button
-          class="icon-btn quiet-ctl panel-btn flip"
+          class="icon-btn panel-btn flip"
           class:active={panelOpen}
           aria-pressed={panelOpen}
           aria-label={panelCount > 0 ? `Side pane, ${panelCount} agents running` : "Side pane"}
@@ -118,22 +118,6 @@
   }
   .panel-btn.flip :global(svg) {
     transform: scaleX(-1);
-  }
-  /* Quiet chrome at rest: utility buttons stay whisper-soft until you reach for the bar. */
-  .quiet-ctl,
-  .topbar :global(.new) {
-    opacity: 0.62;
-    transition:
-      opacity var(--dur) ease,
-      background var(--dur) ease,
-      border-color var(--dur) ease,
-      color var(--dur) ease;
-  }
-  .topbar:hover .quiet-ctl,
-  .topbar:hover :global(.new),
-  .quiet-ctl:focus-visible,
-  .quiet-ctl.active {
-    opacity: 1;
   }
   .left {
     display: flex;

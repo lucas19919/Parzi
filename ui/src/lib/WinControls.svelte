@@ -36,7 +36,7 @@
     {/if}
   </button>
   <button class="win-btn close" use:tooltip={"Close"} tabindex="-1" on:click={windowClose}>
-    <svg width="10" height="10" viewBox="0 0 10 10"><path d="M1 1l8 8M9 1L1 9" stroke="currentColor" stroke-width="1.1" /></svg>
+    <svg width="10" height="10" viewBox="0 0 10 10"><path d="M1 1l8 8M9 1L1 9" stroke="currentColor" /></svg>
   </button>
 </div>
 

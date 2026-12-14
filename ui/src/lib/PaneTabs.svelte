@@ -37,7 +37,7 @@
         {:else if t?.url && !broken.has(t.url)}
           <img src={t.favicon || faviconUrl(t.url)} alt="" on:error={() => t?.url && (broken = new Set(broken).add(t.url))} />
         {:else}
-          <Icon name={iconOf(item)} size={14} />
+          <Icon name={iconOf(item)} />
         {/if}
       </span>
       <span class="title">{titleOf(item)}</span>
@@ -48,7 +48,7 @@
   </div>
 {/each}
 <button class="add" aria-label="New" use:tooltip={"Open browser, files or plan"} on:click={() => dispatch("launcher")}>
-  <Icon name="plus" size={14} />
+  <Icon name="plus" />
 </button>
 
 <style>
@@ -97,6 +97,10 @@
   .kind {
     flex: none;
     display: inline-flex;
+    color: var(--muted);
+  }
+  .tab.active .kind {
+    color: var(--text);
   }
   .kind img {
     width: 14px;
@@ -139,11 +143,6 @@
     width: var(--h);
     height: var(--h);
     border-radius: var(--radius);
-    opacity: 0.62;
-    transition: opacity var(--dur) ease, background var(--dur) ease, color var(--dur) ease;
-  }
-  :global(.topbar:hover) .add {
-    opacity: 1;
   }
   .tab:hover .x,
   .tab.active .x {
