@@ -269,6 +269,8 @@ export const api = {
 
   pickFolder: (start?: string) => invoke<string | null>("pick_folder", { start: start || null }),
   listFiles: (root: string, query: string) => invoke<string[]>("list_files", { root, query }),
+  /** One folder of a project, folders first: `rel` is "" for the project itself. */
+  listDir: (root: string, rel: string) => invoke<DirEntry[]>("list_dir", { root, rel }),
   gitBranch: (cwd: string) => invoke<string>("git_branch", { cwd }),
   gitBranches: (cwd: string) => invoke<{ current: string; all: string[] }>("git_branches", { cwd }),
   gitWorktrees: (cwd: string) => invoke<{ path: string; branch: string; current: boolean }[]>("git_worktrees", { cwd }),
@@ -548,3 +550,9 @@ export function onOpenFiles(cb: () => void) {
   return listen("parzi://open-files", () => cb());
 }
 
+
+/** An entry of one folder, for the Files tree. */
+export interface DirEntry {
+  name: string;
+  dir: boolean;
+}

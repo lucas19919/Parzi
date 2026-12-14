@@ -621,6 +621,14 @@ const handlers: Record<string, (a: Record<string, unknown>) => unknown> = {
     return base ? `${base}/${target.replace(/^\.?\//, "")}` : target;
   },
   git_branch: () => "main",
+  list_dir: (a) => {
+    const all = ["README.md", "CHANGELOG.md", ".github/workflows/release.yml", "ui/src/App.svelte", "ui/src/lib/FilePanel.svelte", "ui/src/lib/Omnibar.svelte", "ui/src/lib/Thread.svelte", "ui/package.json", "src-tauri/src/files.rs", "src-tauri/Cargo.toml", "crates/parzi-core/src/theme.rs", "docs/releasing.md"];
+    const rel = String(a.rel ?? "");
+    const at = rel ? `${rel}/` : "";
+    const seen = new Map<string, boolean>();
+    for (const f of all) if (f.startsWith(at)) { const rest = f.slice(at.length); const i = rest.indexOf("/"); seen.set(i < 0 ? rest : rest.slice(0, i), i >= 0); }
+    return [...seen].map(([name, dir]) => ({ name, dir })).sort((x, y) => Number(y.dir) - Number(x.dir) || x.name.localeCompare(y.name));
+  },
   list_files: (a) => ["README.md", "CHANGELOG.md", "ui/src/App.svelte", "ui/src/lib/FilePanel.svelte", "ui/src/lib/Omnibar.svelte", "ui/src/lib/Thread.svelte", "src-tauri/src/files.rs", "crates/parzi-core/src/theme.rs", "docs/releasing.md"].filter((f) => f.toLowerCase().includes(String(a.query ?? "").toLowerCase())),
   search_suggest: (a) => [`${a.query} docs`, `${a.query} tutorial`],
   browser_prefs: () => browserPrefs,

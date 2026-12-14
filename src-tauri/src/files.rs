@@ -226,6 +226,65 @@ pub async fn list_files(root: String, query: String) -> Result<Vec<String>, Stri
     .await
 }
 
+/// One entry of a folder, for the Files pane's tree.
+#[derive(serde::Serialize)]
+pub struct DirEntry {
+    name: String,
+    dir: bool,
+}
+
+/// Folders that are only noise in a project tree: version control and
+/// build or package output nobody browses by hand.
+const TREE_SKIP: &[&str] = &[".git", "node_modules", "target", "__pycache__", ".venv"];
+
+/// The entries of one folder under `root` (`rel` empty for the root itself),
+/// folders first, each group by name. `rel` may not leave `root`.
+#[tauri::command]
+pub async fn list_dir(root: String, rel: String) -> Result<Vec<DirEntry>, String> {
+    if root.is_empty() {
+        return Ok(vec![]);
+    }
+    off_thread(move || {
+        let base = resolve_path(&root)?;
+        let rel = rel.trim_matches(['/', '\\']);
+        let dir = if rel.is_empty() {
+            base.clone()
+        } else {
+            base.join(rel)
+        };
+        if !rel.is_empty()
+            && Path::new(rel)
+                .components()
+                .any(|c| !matches!(c, std::path::Component::Normal(_)))
+        {
+            return Err("That folder is outside the project.".into());
+        }
+        let entries =
+            std::fs::read_dir(&dir).map_err(|e| format!("Could not read the folder: {e}"))?;
+        let mut out: Vec<DirEntry> = entries
+            .flatten()
+            .filter_map(|e| {
+                let name = e.file_name().to_string_lossy().to_string();
+                let kind = e.file_type().ok()?;
+                let dir = if kind.is_symlink() {
+                    e.path().is_dir()
+                } else {
+                    kind.is_dir()
+                };
+                (!(dir && TREE_SKIP.contains(&name.as_str()))).then_some(DirEntry { name, dir })
+            })
+            .take(5000)
+            .collect();
+        out.sort_by(|a, b| {
+            b.dir
+                .cmp(&a.dir)
+                .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+        });
+        Ok(out)
+    })
+    .await
+}
+
 const READ_IMAGE_MAX: u64 = 8 * 1024 * 1024;
 const READ_TEXT_MAX: u64 = 4_000_000;
 
@@ -915,6 +974,37 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn list_dir_reads_one_folder_folders_first_and_stays_inside() {
+        let dir = temp_dir("tree");
+        std::fs::create_dir_all(dir.join("src/lib")).unwrap();
+        std::fs::create_dir_all(dir.join("node_modules/x")).unwrap();
+        std::fs::create_dir_all(dir.join(".github")).unwrap();
+        std::fs::write(dir.join("README.md"), "").unwrap();
+        std::fs::write(dir.join("b.txt"), "").unwrap();
+        std::fs::write(dir.join("src/main.ts"), "").unwrap();
+        let root = dir.to_string_lossy().to_string();
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let names = |rel: &str| {
+            rt.block_on(list_dir(root.clone(), rel.into())).map(|v| {
+                v.into_iter()
+                    .map(|e| format!("{}{}", e.name, if e.dir { "/" } else { "" }))
+                    .collect::<Vec<_>>()
+            })
+        };
+        assert_eq!(
+            names("").unwrap(),
+            [".github/", "src/", "b.txt", "README.md"]
+        );
+        assert_eq!(names("src").unwrap(), ["lib/", "main.ts"]);
+        assert!(names("../").is_err() || names("..").is_err());
+        assert!(names("src/../..").is_err());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

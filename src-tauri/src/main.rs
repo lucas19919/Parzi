@@ -913,6 +913,7 @@ fn main() {
             sessions::answer_question,
             files::pick_folder,
             files::list_files,
+            files::list_dir,
             files::git_branch,
             files::read_image_data_url,
             files::read_text_file,
