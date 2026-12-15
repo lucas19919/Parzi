@@ -6,6 +6,8 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+- A file you open on its own opens as a session tab with the side pane filling the window: Esc or the pane's button folds it back beside a composer, so you can start a session on it. Files an agent shows go into its session's side pane.
+- The file open in the side pane goes with your message: it shows as a chip in the composer, and its x leaves it out.
 ## 2.0.3 (2026-12-15)
 
 Everything since 1.4.1, in one release.

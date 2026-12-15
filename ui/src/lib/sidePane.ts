@@ -16,6 +16,11 @@ export interface PaneState {
   items: PaneItem[];
   /** The item in front: INFO_TAB for session info, or an item id. */
   active: string;
+  /** The pane fills the window, per tab: a file opened on its own starts so. */
+  max?: boolean;
+  /** Left open by folding a full pane back: it stays beside the composer
+   *  on this tab, whatever Home's pane does. */
+  open?: boolean;
 }
 
 /** Reserved active id for the pinned Session overview tab inside the unified right pane. */

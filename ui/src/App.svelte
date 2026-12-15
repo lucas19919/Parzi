@@ -453,7 +453,6 @@
   let panes: Record<string, PaneState> = loadPanes();
   let paneDocs: Record<string, ArtifactDoc> = {};
   let paneLoading = new Set<string>();
-  let paneMax = false;
   let paneWidth = 520;
   try {
     const w = parseInt(localStorage.getItem("parzi.pane.width") ?? "", 10);
@@ -472,15 +471,21 @@
   $: panePages = tabs.filter((t) => t.pane && t.group === paneKey);
   $: paneActive = pane.active === INFO_TAB ? null : (pane.items.find((i) => i.id === pane.active) ?? null);
   $: paneShowingInfo = sessionHasInfo && pane.active === INFO_TAB;
-  $: paneShown = paneHere && (sessionHasInfo ? infoOpen : barePaneOpen) && innerWidth >= 900;
+  // A pane filling the window is open whatever the folded state says.
+  $: paneShown = paneHere && (!!pane.max || ((pane.open || (sessionHasInfo ? infoOpen : barePaneOpen)) && innerWidth >= 900));
+  $: paneMax = !!pane.max && paneShown && !paneShowingInfo;
   $: infoShown = paneShown && paneShowingInfo;
   $: activePaneWidth = paneShowingInfo ? infoWidth : paneWidth;
   // The pane's left edge, from the window's right: its width, the card's border and margin.
   $: paneSpan = activePaneWidth + 1 + 8;
   $: shift = Math.round(((pageInfoShown ? infoWidth + 8 : 0) + (paneShown ? activePaneWidth : 0)) / 2);
-  $: if (!paneShown || paneShowingInfo) paneMax = false;
   $: savePanes(Object.fromEntries(Object.entries(panes).filter(([k, v]) => v.items.length && tabs.some((t) => t.id === k))));
   $: if (paneActive?.kind === "file" && paneActive.path && !paneDocs[paneActive.id]) void loadPaneDoc(paneActive);
+  // The file in front of this tab's side pane goes with each message, as a
+  // chip in the composer; its x leaves it out until another file comes up.
+  let contextOff = "";
+  $: viewedFile = paneShown && paneActive?.kind === "file" && paneActive.path && !paneActive.note ? paneActive.path : "";
+  $: contextFile = viewedFile && viewedFile !== contextOff && !comp.attachments.includes(viewedFile) ? viewedFile : "";
   // The pane's page leaves the screen with its PageView; the native view must go too.
   $: paneShowsPage = paneShown && paneActive?.kind === "browser";
   let lastPaneShows = false;
@@ -490,6 +495,7 @@
   }
 
   function setPanelOpen(open: boolean) {
+    if (!open && (pane.max || pane.open)) setPane(paneKey, { ...pane, max: false, open: false });
     const bare = paneHere && !sessionHasInfo;
     if (bare) barePaneOpen = open;
     else infoOpen = open;
@@ -525,7 +531,13 @@
     }
   }
 
+  /** Folding a full pane back leaves it open beside the composer. */
+  function setPaneMax(on: boolean) {
+    if (paneKey) setPane(paneKey, { ...pane, max: on, open: on ? pane.open : true });
+  }
+
   function setPane(key: string, next: PaneState) {
+    if (!next.items.length && (next.max || next.open)) next = { ...next, max: false, open: false };
     if (key) panes = { ...panes, [key]: next };
   }
 
@@ -618,13 +630,38 @@
   function paneShowDoc(doc: ArtifactDoc, path: string, note = false): boolean {
     const key = paneKey;
     if (!key || !sessionHasInfo) return false;
+    paneFile(key, doc, path, note);
+    setPanelOpen(true);
+    return true;
+  }
+
+  /** A file or note in a tab's side pane, in front unless `front` is false
+   *  and something else is; `max` fills the window with it. */
+  function paneFile(key: string, doc: ArtifactDoc, path: string, note: boolean, opts: { front?: boolean; max?: boolean } = {}) {
     const id = `file:${path}`;
     const old = paneDocs[id];
     paneDocs = { ...paneDocs, [id]: old && old.content !== doc.content ? { ...doc, version: old.version + 1 } : (old ?? doc) };
-    const items = pane.items.some((i) => i.id === id) ? pane.items : [...pane.items, { id, kind: "file" as const, path, note }];
-    setPane(key, { items, active: id });
-    setPanelOpen(true);
-    return true;
+    const at = panes[key] ?? EMPTY_PANE;
+    const items = at.items.some((i) => i.id === id) ? at.items : [...at.items, { id, kind: "file" as const, path, note }];
+    const active = opts.front === false && at.items.length ? at.active : id;
+    setPane(key, { items, active, max: opts.max ?? at.max });
+  }
+
+  /** A file opened on its own: a session tab whose side pane fills the
+   *  window with it. Folding the pane back gives the composer beside it. */
+  function openFileSession(doc: ArtifactDoc, path: string, note = false) {
+    const id = `file:${path}`;
+    const host = tabs.find((t) => t.kind === "session" && !t.sessionId && t.filePath === path && panes[t.id]?.items.some((i) => i.id === id));
+    if (host) {
+      paneFile(host.id, doc, path, note, { max: true });
+      selectTab(host.id);
+      return;
+    }
+    const t: Tab = { ...sessionTab(null, doc.title), filePath: path, cwd: folder || recentFolder() };
+    t.composer = ensureComposer(t.composer);
+    tabs = placeTab(tabs, t, activeId, null);
+    paneFile(t.id, doc, path, note, { max: true });
+    selectTab(t.id);
   }
 
   async function loadPaneDoc(item: PaneItem) {
@@ -1134,14 +1171,14 @@
     if (content !== null) {
       // Markdown opens in the browser side bar on a session, beside the chat.
       if (!opts.standalone && IS_MD.test(path) && paneShowDoc(diskDoc(path, content), path)) return;
-      openDocTab(diskDoc(path, content), at, true, false, opts.hash);
+      openFileSession(diskDoc(path, content), path);
       return;
     }
     if (opts.fallbackNote) {
       const noteDoc = await readDoc(opts.fallbackNote, true);
       if (noteDoc) {
         if (!opts.standalone && paneShowDoc(noteDoc, opts.fallbackNote, true)) return;
-        openDocTab(noteDoc, at, true, false, opts.hash);
+        openFileSession(noteDoc, opts.fallbackNote, true);
         return;
       }
     }
@@ -1159,7 +1196,7 @@
     const doc = await readDoc(path, true);
     if (doc) {
       if (paneShowDoc(doc, path, true)) return;
-      openDocTab(doc, at, true, false, opts.hash);
+      openFileSession(doc, path, true);
       return;
     }
     if (opts.fallbackDisk) {
@@ -1184,8 +1221,14 @@
       const path = t.filePath!;
       const doc = await readDoc(path, !ABS_PATH.test(path));
       if (!tabs.some((x) => x.id === t.id)) continue;
-      if (doc) patchTab(t.id, { doc, title: doc.title });
-      else closeTab(t.id);
+      if (!doc) {
+        closeTab(t.id);
+        continue;
+      }
+      // A file tab from before files opened as sessions becomes one, in place.
+      const host: Tab = { ...sessionTab(null, doc.title), id: t.id, filePath: path, cwd: t.cwd ?? recentFolder(), composer: ensureComposer(t.composer) };
+      tabs = tabs.map((x) => (x.id === t.id ? host : x));
+      paneFile(t.id, doc, path, !ABS_PATH.test(path), { max: true });
     }
   }
 
@@ -1203,6 +1246,13 @@
     if (!doc) {
       if (note) throw new Error(`There is no note ${path} in the brain, and no file of that name in the session's folder.`);
       throw new Error(`${path} can't be read as text.`);
+    }
+    // Into the session's own side pane, beside its chat, without taking focus.
+    const host = tabs.find((t) => t.kind === "session" && !t.pane && t.sessionId === session);
+    if (host) {
+      paneFile(host.id, doc, path, note);
+      if (host.id === activeId) setPanelOpen(true);
+      return { text: `${path} is open in the session's side pane.` };
     }
     openDocTab(doc, at, true, true);
     return { text: `${path} is open in a tab under the session.` };
@@ -1390,6 +1440,7 @@
     const plans = target.sessionId && metaOf(target.sessionId)?.proposal?.items?.length ? target.sessionId : "";
     if (plans && !(await settleProposal(plans, false))) return;
     const files = given ? given.files : [...draft.attachments];
+    if (!given && contextFile && target.id === activeId) files.push(contextFile);
     const place = placeOf(target);
     const agentOf = (model: string) => model.split("/")[0];
     const sessionModel = threads.find((t) => t.id === target.sessionId)?.model ?? "";
@@ -1626,7 +1677,7 @@
       ({ text, files } = taken);
     } else {
       text = comp.input.trim();
-      files = [...comp.attachments];
+      files = contextFile ? [...comp.attachments, contextFile] : [...comp.attachments];
       if (!text) return;
       comp.input = "";
       comp.attachments = [];
@@ -2061,7 +2112,7 @@
     } else if (key === "escape" && !e.defaultPrevented && !$covered) {
       if (findOpen) findOpen = false;
       else if (immersive) void setImmersive(false);
-      else if (paneMax) paneMax = false;
+      else if (paneMax) setPaneMax(false);
       else if (coverOn) clearCover();
     }
   }
@@ -2385,7 +2436,7 @@
         on:pick={(e) => setPane(paneKey, { ...pane, active: e.detail.id })}
         on:close={(e) => paneClose(e.detail.id)}
         on:launcher={paneNewTab}
-        on:maximize={() => (paneMax = !paneMax)}
+        on:maximize={() => setPaneMax(!paneMax)}
       />
     </TopBar>
   {/if}
@@ -2572,7 +2623,7 @@
               on:pick={(e) => setPane(paneKey, { ...pane, active: e.detail.id })}
               on:close={(e) => paneClose(e.detail.id)}
               on:launcher={paneNewTab}
-              on:maximize={() => (paneMax = !paneMax)}
+              on:maximize={() => setPaneMax(!paneMax)}
               on:dismiss={() => setPanelOpen(false)}
               on:resize={resizePane}
               on:openFile={(e) => void paneOpenFile(e.detail.path)}
@@ -2631,6 +2682,8 @@
           bind:permission
           {policy}
           bind:attachments={comp.attachments}
+          context={contextFile}
+          on:dropContext={() => (contextOff = contextFile)}
           bind:worktree={comp.worktree}
           {folder}
           folderLocked={!!tab.sessionId}

@@ -26,6 +26,8 @@
   export let permission = "full";
   export let policy = "";
   export let attachments: string[] = [];
+  /** The file open beside the chat: sent with the message unless dropped. */
+  export let context = "";
   export let folder = "";
   export let folderLocked = false;
   export let started = false;
@@ -60,6 +62,7 @@
     project: { path?: string };
     remote: { on: boolean };
     remoteFolder: { path: string };
+    dropContext: void;
   }>();
 
   // The plan limits of the model in use: the ring shows the session window,
@@ -490,8 +493,17 @@
       </div>
     {/if}
 
-    {#if attachments?.length ?? 0}
+    {#if (attachments?.length ?? 0) || context}
       <div class="attachments" transition:slide={{ duration: SLIDE, easing: cubicOut }}>
+        {#if context}
+          <span class="chip context" transition:scale={{ duration: DUR, start: 0.9 }} use:tooltip={"Open beside the chat: it goes with your message"}>
+            <Icon name="file" size={12} />
+            <span class="chip-name" title={context}>{shortName(context)}</span>
+            <button use:tooltip={"Leave it out"} aria-label="Leave {shortName(context)} out" on:click={() => dispatch("dropContext")}>
+              <Icon name="close" size={12} />
+            </button>
+          </span>
+        {/if}
         {#each attachments ?? [] as a (a)}
           <span class="chip" transition:scale={{ duration: DUR, start: 0.9 }}>
             {#if thumbs[a]}

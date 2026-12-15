@@ -174,6 +174,8 @@
                 <span class="spinner" />
               {:else if tab.kind === "page" && tab.url && !broken.has(tab.url)}
                 <img src={tab.favicon || faviconUrl(tab.url)} alt="" on:error={() => tab.url && (broken = new Set(broken).add(tab.url))} />
+              {:else if tab.kind === "session" && !tab.sessionId && tab.filePath}
+                <Icon name="file" />
               {:else if provider && hasMark(provider)}
                 <ProviderLogo {provider} size={14} mono />
               {:else if tab.kind === "session" && !tab.sessionId}
