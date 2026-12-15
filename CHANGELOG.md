@@ -6,34 +6,28 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+## 2.0.3 (2026-12-15)
+
+Everything since 1.4.1, in one release.
+
 - The side pane's handle is the composer's glass, at rest and under the pointer.
-
-## 2.0.2 (2026-12-15)
-
 - The composer and Home's open tab share one fill that stands off the ground by the same amount on every theme: stronger on the pure black Dark theme, and a warm paper tone on Light instead of near-white.
 - Opening the browser on Home brings in the session card with the pane beside the composer, over the dimmed picture, like a session.
 - Reloading keeps your theme and wallpaper from the first frame instead of flashing the default colours.
 - One look for every small thing: hovers, filled buttons, fields, picked items and focus each use one fill everywhere, and a focused field deepens its fill instead of drawing a ring.
 - Every divider, such as the line between a session and its side pane, is the same colour as the card outlines.
 - Pages an agent opens go into its session's side pane instead of a tab stacked onto the session's tab, and pages you open land in the side pane of the tab you're on. The title bar no longer groups tabs or shows a page count.
-- The composer stands out from what's behind it in both themes: a lighter glass on dark, near white on light, with the card's edge.
-
-## 2.0.1 (2026-12-15)
-
 - Home and open files have the side pane too, folded until you open it with the handle on the right edge: an open Markdown file reads like a session without the composer, with Browser and Files beside it.
 - The composer only talks to agents: the browser button, its web search mode and opening a typed address are gone. Pages open from the side pane's Browser.
 - The open tab is the glass of what's under it: the session card's colour and outline in a session or file, the composer's glass on Home, and a lighter version of it under the pointer.
 - The dots on the thread's left edge are smaller.
-
-## 2.0.0 (2026-12-14)
-
 - Settings cards are calmer: no lines between rows, and a card with one setting says what it is in one line instead of a title over another title.
-- The open tab looks the same on Home as in a session, and the window buttons light up as squares centred on their icons.
+- The window buttons light up as squares centred on their icons.
 - Updating on Windows happens in a small glass window with the version it's going to and a quiet progress line, instead of the old installer box; Parzi reopens on its own when it's done. Parzi Setup has the same look and the current logo.
 - The Files tab is a real folder tree: click a folder to open it, click a file to read it, and the folders you opened stay open when you come back. Typing in the box still searches the whole project.
 - A column of dots on the thread's left edge, one per message you sent: hover for its first line, click to jump there. Amber marks a message the agent is waiting on you about, red one whose turn failed.
 - Cleaner replies: hyphens no longer render spaced out, source numbers are small raised figures that stay with their sentence, two messages in a row no longer run together, and table rows are tighter.
-- No outlines on buttons, tabs, fields or cards inside the window, and one corner size per kind of thing, so controls, cards and panels each look alike everywhere.
+- No outlines on buttons or fields inside the window, and one corner size per kind of thing, so controls, cards and panels each look alike everywhere.
 - The pane's Session tab is a plain tab, and + opens a New tab you fill in place.
 - Every icon is redrawn on one pixel grid, at 16px and a proper 12px: lines are crisp instead of soft grey, all icons share one centre so none sits higher than its neighbours, and the window buttons and fullscreen come from the same set.
 - One look throughout: text greys, font weights (no more extra-bold), animation lengths and shadows each come from a short shared list, menus and pickers all float with the same shadow, and the top bar's two ends sit the same distance from the window edge.
