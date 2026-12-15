@@ -391,16 +391,16 @@
     transition: background var(--dur) ease, color var(--dur) ease;
   }
   .tab:hover {
-    background: var(--hover);
+    background: var(--surface-hover);
     color: var(--text);
   }
 
-  /* The open tab is glass like the cards: the same surface and edge. */
+  /* The open tab is the glass of what it opens onto: the session card's
+     (no blur, like the card), and on Home the composer's (App.svelte adds
+     the blur there). */
   .tab.active {
-    background: var(--selected);
-    border-color: transparent;
-    -webkit-backdrop-filter: var(--blur);
-    backdrop-filter: var(--blur);
+    background: var(--surface);
+    border-color: var(--edge);
     color: var(--text);
   }
   .pick {

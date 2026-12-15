@@ -6,6 +6,11 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+- Home and open files have the side pane too, folded until you open it with the handle on the right edge: an open Markdown file reads like a session without the composer, with Browser and Files beside it.
+- The composer only talks to agents: the browser button, its web search mode and opening a typed address are gone. Pages open from the side pane's Browser.
+- The open tab is the glass of what's under it: the session card's colour and outline in a session or file, the composer's glass on Home, and a lighter version of it under the pointer.
+- The dots on the thread's left edge are smaller.
+
 ## 2.0.0 (2026-12-14)
 
 - Settings cards are calmer: no lines between rows, and a card with one setting says what it is in one line instead of a title over another title.

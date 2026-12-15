@@ -69,15 +69,13 @@
     transition: background var(--dur) ease, color var(--dur) ease;
   }
   .tab:hover {
-    background: var(--hover);
+    background: var(--surface-hover);
     color: var(--text);
   }
   /* The open tab is glass like the cards, as in the session tabs. */
   .tab.active {
-    background: var(--selected);
-    border-color: transparent;
-    -webkit-backdrop-filter: var(--blur);
-    backdrop-filter: var(--blur);
+    background: var(--surface);
+    border-color: var(--edge);
     color: var(--text);
   }
   .pick {

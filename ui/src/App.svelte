@@ -7,7 +7,7 @@
   import { getCurrentWebview } from "@tauri-apps/api/webview";
   import {
     api, brain, deskSync, onBrowser, onBrowserKey, onBrowserOpen, onDesk, onOpenFiles, onResync, onRunEvent,
-    type AgentRequest, type ChatEvent, type ComposerMode, type PageEvent, type Question, type SessionMeta, type UiEvent,
+    type AgentRequest, type ChatEvent, type PageEvent, type Question, type SessionMeta, type UiEvent,
   } from "./lib/api";
   import type { OpenFileDetail, OpenNoteDetail } from "./lib/links";
   import { flushReaderScroll, scrollKey } from "./lib/readerScroll";
@@ -45,7 +45,7 @@
   import { applyThemeCss, refreshBackground } from "./lib/theme";
   import { coalesce } from "./lib/threadList";
   import { checkForUpdatesSoon } from "./lib/updateStore";
-  import { artifactTab, displayTitle, ensureComposer, hostOf, isExplicitUrl, pageTab, placeTab, rememberModel, sessionTab, toAddress, type ArtifactDoc, type Tab, type TabComposerState } from "./lib/tabs";
+  import { artifactTab, displayTitle, ensureComposer, hostOf, pageTab, placeTab, rememberModel, sessionTab, toAddress, type ArtifactDoc, type Tab, type TabComposerState } from "./lib/tabs";
 
   import { sessionMarks, watchActivity, type SessionMark } from "./lib/activity";
   import { splitQuotes } from "./lib/oldQuotes";
@@ -122,7 +122,6 @@
   let warmed = "";
   let permission = permissionFor("");
   let policy = "";
-  let mode: ComposerMode = "build";
   // Sending, queueing and stopping, per session (lib/sendState.ts). `act` is
   // the only writer; in functions read `sends` itself, since the values
   // derived here only catch up after the update.
@@ -239,8 +238,11 @@
   })();
 
   let infoOpen = true;
+  // Home and file tabs keep their own: folded until you open it there.
+  let barePaneOpen = false;
   try {
     infoOpen = localStorage.getItem("parzi.info.open") !== "0";
+    barePaneOpen = localStorage.getItem("parzi.pane.bare.open") === "1";
   } catch {}
   let infoWidth = 284;
   try {
@@ -292,7 +294,6 @@
 
   $: tab = tabs.find((t) => t.id === activeId) ?? tabs[0];
   $: syncComposer(tab);
-  $: mode = comp.mode;
   $: model = comp.model;
   $: streaming = !!shown && (working.has(shown) || closing === shown);
   $: hasSession = tab.kind === "session" && (!!shown || sending || events.length > 0);
@@ -435,9 +436,9 @@
   $: sideId = pageOwner ?? shown ?? "";
   $: sideMeta = pageOwnerMeta ?? meta;
 
-  // One unified right-hand panel per session: holds the pinned Session info
-  // overview alongside browser pages, project files, opened files, and plan.
-  // Bare Home stays completely pure with no sidebar.
+  // One right-hand panel per tab: browser pages, project files, opened
+  // files and the plan. Sessions, Home and an open file each have one; only
+  // a session has the pinned Session info overview.
   let panes: Record<string, PaneState> = loadPanes();
   let paneDocs: Record<string, ArtifactDoc> = {};
   let paneLoading = new Set<string>();
@@ -448,13 +449,17 @@
     if (w >= 300 && w <= 960) paneWidth = w;
   } catch {}
   $: stripTabs = tabs.filter((t) => !t.pane);
-  $: paneKey = tab.kind === "session" ? tab.id : "";
+  // An open file reads like a session with the composer away: the same card, the same pane.
+  $: fileTab = tab.kind === "artifact" && !!tab.file && !!tab.doc;
+  $: fileFolder = fileTab ? (threads.find((t) => t.id === tab.group)?.cwd ?? tab.cwd ?? (tab.filePath ?? "").replace(/[\\/][^\\/]*$/, "")) : "";
+  $: paneHere = tab.kind === "session" || fileTab;
+  $: paneKey = paneHere ? tab.id : "";
   $: sessionHasInfo = tab.kind === "session" && (hasSession || coverOn);
   $: pane = panes[paneKey] ?? EMPTY_PANE;
   $: panePages = tabs.filter((t) => t.pane && t.group === paneKey);
   $: paneActive = pane.active === INFO_TAB ? null : (pane.items.find((i) => i.id === pane.active) ?? null);
   $: paneShowingInfo = sessionHasInfo && pane.active === INFO_TAB;
-  $: paneShown = sessionHasInfo && infoOpen && innerWidth >= 900;
+  $: paneShown = paneHere && (sessionHasInfo ? infoOpen : barePaneOpen) && innerWidth >= 900;
   $: infoShown = paneShown && paneShowingInfo;
   $: activePaneWidth = paneShowingInfo ? infoWidth : paneWidth;
   // The pane's left edge, from the window's right: its width, the card's border and margin.
@@ -472,9 +477,11 @@
   }
 
   function setPanelOpen(open: boolean) {
-    infoOpen = open;
+    const bare = paneHere && !sessionHasInfo;
+    if (bare) barePaneOpen = open;
+    else infoOpen = open;
     try {
-      localStorage.setItem("parzi.info.open", open ? "1" : "0");
+      localStorage.setItem(bare ? "parzi.pane.bare.open" : "parzi.info.open", open ? "1" : "0");
     } catch {}
     if (open && innerWidth < 900) toast("Widen the window to see the side pane");
   }
@@ -485,16 +492,10 @@
 
   /** Ctrl+B: open or jump to the workspace (its first tab, or a New tab); close if already there. */
   function togglePane(open?: boolean) {
-    if (!sessionHasInfo) {
-      if (tab.kind === "session" && open !== false) {
-        comp.mode = "search";
-        omnibar?.focus();
-      }
-      return;
-    }
+    if (!paneHere) return;
     if (open === true) {
       setPanelOpen(true);
-      if (paneShowingInfo) paneFront();
+      if (paneShowingInfo || !pane.items.length) paneFront();
       return;
     }
     if (open === false) {
@@ -585,7 +586,7 @@
    *  when there is no session pane to show it in. */
   function paneShowDoc(doc: ArtifactDoc, path: string, note = false): boolean {
     const key = paneKey;
-    if (!key) return false;
+    if (!key || !sessionHasInfo) return false;
     const id = `file:${path}`;
     const old = paneDocs[id];
     paneDocs = { ...paneDocs, [id]: old && old.content !== doc.content ? { ...doc, version: old.version + 1 } : (old ?? doc) };
@@ -644,6 +645,10 @@
   function toggleInfo(open?: boolean) {
     if (tab.kind === "page") {
       setPanelOpen(open ?? !pageInfoShown);
+      return;
+    }
+    if (!sessionHasInfo) {
+      togglePane(open);
       return;
     }
     if (open === true) {
@@ -1227,10 +1232,6 @@
     if (e.fullscreen !== undefined && e.tab === activeId) void setImmersive(e.fullscreen);
   }
 
-  function browse(url: string) {
-    openPage(url);
-  }
-
   function openSession(id: string) {
     const existing = tabs.find((t) => t.sessionId === id);
     if (existing) {
@@ -1326,14 +1327,9 @@
       draft.attachments = [];
       comp = comp;
     };
-    if (!draft.model && draft.mode !== "search") {
+    if (!draft.model) {
       toast("Pick a model first");
       omnibar?.openModels();
-      return;
-    }
-    if (isExplicitUrl(prompt)) {
-      clearDraft();
-      browse(toAddress(prompt));
       return;
     }
     // Words sent while a plan waits answer it: the card goes, the words go
@@ -1974,9 +1970,9 @@
       if (tab.kind === "page") {
         void setImmersive(false);
         void page?.focusAddress();
-      } else if (tab.kind === "session") {
-        comp.mode = "search";
-        omnibar?.focus();
+      } else if (paneHere) {
+        setPanelOpen(true);
+        paneNewTab();
       }
     } else if (name === "ctrl+tab" || name === "ctrl+shift+tab") {
       const strip = stripTabs;
@@ -2138,7 +2134,6 @@
       { id: "composer.model", title: "Pick the model for the next message", args: [{ name: "model", type: "string", required: true, choices: () => $board.flatMap((b) => b.models.map((m) => `${b.provider}/${m.id}`)) }], run: (a) => { comp.model = String(a.model); comp = comp; return `The next message goes to ${a.model}.`; } },
       { id: "composer.effort", title: "Set the reasoning effort", args: [{ name: "effort", type: "string", required: true, choices: () => effortsFor(comp.model, $board) }], run: (a) => { comp.effort = String(a.effort); comp = comp; return `Effort is ${a.effort}.`; } },
       { id: "composer.permission", title: "Set what agents may do without asking", args: [{ name: "mode", type: "string", required: true, choices: ["supervised", "auto", "full"] }], run: (a) => { permission = String(a.mode); return `Permission is ${a.mode}.`; } },
-      { id: "composer.mode", title: "Switch the composer between the agent and web search", args: [{ name: "mode", type: "string", required: true, choices: ["agent", "web"] }], run: (a) => { comp.mode = a.mode === "web" ? "search" : "build"; comp = comp; return `The composer is in ${a.mode} mode.`; } },
       { id: "composer.draft", title: "Write text into the composer for the person to send", args: [{ name: "text", type: "string", required: true }], run: (a) => { comp.input = String(a.text); comp = comp; return "The text is in the composer; the person sends it."; } },
       { id: "appearance.theme", title: "Apply a theme pack", args: [{ name: "pack", type: "string", required: true }], run: async (a) => { const packs = await api.listPackInfos(); const p = packs.find((x) => x.name.toLowerCase() === String(a.pack).toLowerCase()); if (!p) throw new Error(`No theme "${a.pack}"; the themes are ${packs.map((x) => x.name).join(", ")}.`); applyThemeCss(await api.applyPack(p.name)); await refreshBackground(); document.dispatchEvent(new CustomEvent("parzi:theme")); return `Applied the ${p.name} theme.`; } },
       { id: "appearance.wallpaper", title: "Show the Home wallpaper as a band or the full window", args: [{ name: "show", type: "string", required: true, choices: ["band", "full"] }], run: async (a) => { await theme((t) => (t.background.fill = a.show === "full" ? "full" : "band")); return `The wallpaper shows as ${a.show === "full" ? "the full window" : "a band"}.`; } },
@@ -2332,6 +2327,7 @@
         slot="pane"
         {pane}
         pages={panePages}
+        hasInfo={sessionHasInfo}
         infoCount={familyActive}
         maximized={paneMax}
         on:pick={(e) => setPane(paneKey, { ...pane, active: e.detail.id })}
@@ -2345,23 +2341,9 @@
   <div class="content">
     <main>
     <FindBar bind:this={findBar} open={findOpen} target={findTarget} rev={findRev} on:close={() => (findOpen = false)} />
-    {#if tab.kind === "artifact" && tab.doc && tab.file}
-      <div class="fill col" in:fade={{ duration: 150 }}>
-        {#key `${tab.id}:${tab.doc.version}`}
-          <FileReader
-            bind:this={readerRef}
-            doc={tab.doc}
-            folder={threads.find((t) => t.id === tab.group)?.cwd ?? folder}
-            anchor={tab.anchor ?? null}
-            full
-            on:update={(e) => updateDocContent(tab.id, e.detail.id, e.detail.content)}
-            on:close={() => closeTab(activeId)}
-          />
-        {/key}
-      </div>
-    {:else if tab.kind === "artifact" && tab.file && !tab.doc}
+    {#if tab.kind === "artifact" && tab.file && !tab.doc}
       <div class="fill col"></div>
-    {:else if tab.kind === "artifact" && tab.doc}
+    {:else if tab.kind === "artifact" && tab.doc && !tab.file}
       <div class="fill col ghost" in:fade={{ duration: 150 }}>
         <PanelHeader title={tab.title} on:close={() => closeTab(activeId)} />
         {#key `${tab.id}:${tab.doc.version}`}
@@ -2409,12 +2391,12 @@
         />
       </div>
     {:else}
-      {#if sessionHasInfo}
+      {#if paneHere}
         <div class="stagerow" out:fade|local={{ duration: motion.duration }}>
-          <div class="stage-card">
+          <div class="stage-card" class:bare={!sessionHasInfo && !fileTab}>
             {#if !paneMax}
             <section class="session" out:fade|local={{ duration: motion.duration }}>
-              {#if coverOn || parent}
+              {#if !fileTab && (coverOn || parent)}
                 <div class="stage-corner">
                   {#if coverOn || parent}
                     <button
@@ -2449,6 +2431,18 @@
                   }}
                 />
               </div>
+            {:else if fileTab && tab.doc}
+              {#key `${tab.id}:${tab.doc.version}`}
+                <FileReader
+                  bind:this={readerRef}
+                  doc={tab.doc}
+                  folder={fileFolder}
+                  anchor={tab.anchor ?? null}
+                  full
+                  on:update={(e) => updateDocContent(tab.id, e.detail.id, e.detail.content)}
+                  on:close={() => closeTab(activeId)}
+                />
+              {/key}
             {:else if hasSession}
             <div class="workarea">
               {#if threadMarks.length >= 2}
@@ -2510,8 +2504,8 @@
               {pane}
               pages={panePages}
               docs={paneDocs}
-              {folder}
-              plan={meta?.plan ?? null}
+              folder={fileTab ? fileFolder : folder}
+              plan={sessionHasInfo ? (meta?.plan ?? null) : null}
               hasInfo={sessionHasInfo}
               infoCount={familyActive}
               width={activePaneWidth}
@@ -2519,9 +2513,9 @@
               maxWidth={paneShowingInfo ? 520 : 960}
               open={paneShown}
               maximized={paneMax}
-              joined={true}
+              joined={sessionHasInfo || fileTab}
               handle={innerWidth >= 900}
-              on:reveal={() => setPanelOpen(true)}
+              on:reveal={() => togglePane(true)}
               on:add={(e) => paneAdd(e.detail.kind, e.detail.url, e.detail.from)}
               on:pick={(e) => setPane(paneKey, { ...pane, active: e.detail.id })}
               on:close={(e) => paneClose(e.detail.id)}
@@ -2570,7 +2564,7 @@
         </div>
       {/if}
 
-      {#if !coverOn && !paneMax}
+      {#if !coverOn && !paneMax && !fileTab}
       <div
         class="composer"
         class:docked={hasSession || coverOn}
@@ -2584,7 +2578,6 @@
           bind:effort={comp.effort}
           bind:permission
           {policy}
-          bind:mode={comp.mode}
           bind:attachments={comp.attachments}
           bind:worktree={comp.worktree}
           {folder}
@@ -2616,7 +2609,6 @@
           on:sideHeld={(e) => void sideTask(true, e.detail.id)}
           on:sendHeldNow={(e) => void sendHeldNow(e.detail.id)}
           canSide={tab.kind === "session" && !!tab.sessionId}
-          on:browse={(e) => browse(e.detail.url)}
           on:stop={stop}
           on:command={(e) => onCommand(e.detail.name)}
           on:unavailable={() => openSettings(remoteOn ? "remote" : "providers")}
@@ -2700,15 +2692,14 @@
       -webkit-backdrop-filter var(--dur-slow) var(--ease-even),
       transform var(--dur) ease;
   }
-  /* The title bar's picked tab and hover fills are see-through, so over the
-     picture they took its colour and the open tab looked different on Home
-     than in a session. Over the picture they are solid, mixed from the same
-     two colours, so they land on exactly the colour they have over the plain
-     window. Set on each element, so a tab with swapped colours (below) mixes
-     its own. */
-  .over-art :global(.topbar *) {
-    --selected: color-mix(in srgb, var(--text) 10%, var(--bg));
-    --hover: color-mix(in srgb, var(--text) 6%, var(--bg));
+  /* On Home the open tab is the composer's glass, blur included and no
+     outline; elsewhere it is the session card's: its edge, no blur. */
+  .on-home :global(.topbar :is(.tabs .tab.active, .tabs .tab:hover)) {
+    -webkit-backdrop-filter: var(--blur);
+    backdrop-filter: var(--blur);
+  }
+  .on-home :global(.topbar .tabs .tab.active) {
+    border-color: transparent;
   }
   /* Light theme, picture filling the window: Home is a dark scene (the
      theme marks data-scene). Over the picture the theme's colours swap,
@@ -2740,6 +2731,7 @@
     --selected: color-mix(in srgb, var(--text) 10%, transparent);
     --fill-hover: color-mix(in srgb, var(--text) 14%, transparent);
     --surface: color-mix(in srgb, var(--panel) 52%, transparent);
+    --surface-hover: color-mix(in srgb, var(--panel) 30%, transparent);
     --surface-raised: color-mix(in srgb, var(--panel) 72%, transparent);
     --edge: color-mix(in srgb, var(--text) 9%, transparent);
     --link: color-mix(in srgb, var(--accent) 70%, var(--text));
@@ -2756,6 +2748,7 @@
      strength it turns grey over a dimmed picture. */
   :global(html[data-scene="dark"]) .over-art :global(:is(.info .card, .pane .card, .reader .card, .ob .box, .tabs .tab.active, .tabs .tab:hover, .panel-btn.active, .panel-btn:hover)) {
     --surface: color-mix(in srgb, var(--panel) 80%, transparent);
+    --surface-hover: color-mix(in srgb, var(--panel) 50%, transparent);
   }
   /* Light theme, text straight on the picture: the full text colour instead
      of grey, with a hairline edge in the page colour, not a glow. */
@@ -2820,6 +2813,14 @@
     border-bottom: none;
     border-radius: var(--radius) var(--radius) 0 0;
     animation: enter var(--dur-slow) var(--ease-out);
+  }
+  /* Home: no card behind the composer, only the pane's own glass on the right. */
+  .stage-card.bare {
+    background: none;
+    border-color: transparent;
+    margin-left: 0;
+    margin-right: 0;
+    animation: none;
   }
   .session {
     position: relative;

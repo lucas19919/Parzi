@@ -93,11 +93,18 @@
     height: var(--bg-height, 34%);
     overflow: hidden;
 
-    -webkit-mask-image: linear-gradient(to bottom, transparent 0, black 28%, black 55%, transparent 100%);
-    mask-image: linear-gradient(to bottom, transparent 0, black 28%, black 55%, transparent 100%);
+    /* The band fades in under the tabs on Home. Dimmed, it starts at full
+       strength, so the title bar sits on the same glass as the card below. */
+    -webkit-mask-image: linear-gradient(to bottom, rgb(0 0 0 / var(--art-top)) 0, black 28%, black 55%, transparent 100%);
+    mask-image: linear-gradient(to bottom, rgb(0 0 0 / var(--art-top)) 0, black 28%, black 55%, transparent 100%);
     /* An even curve: the app's sharp ease-out would clear the picture in
        the first few frames, which reads as a cut. */
-    transition: opacity var(--dur-slow) var(--ease-even);
+    transition:
+      opacity var(--dur-slow) var(--ease-even),
+      --art-top var(--dur-slow) var(--ease-even);
+  }
+  .art.dim {
+    --art-top: 1;
   }
   .art.leaving {
     opacity: 0;
@@ -138,12 +145,24 @@
       transition-duration: 1ms;
     }
   }
+  /* An even shade, and over it a darker top so the tabs read on Home. The
+     top goes when the picture is dimmed: behind a session or file the
+     title bar and the card then sit on the same glass, so the open tab is
+     the card's colour. */
   .shade {
     position: absolute;
     inset: 0;
-    background:
-      linear-gradient(to bottom, color-mix(in srgb, var(--bg) 72%, transparent), transparent 55%),
-      color-mix(in srgb, var(--bg) 30%, transparent);
+    background: color-mix(in srgb, var(--bg) 30%, transparent);
+  }
+  .shade::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to bottom, color-mix(in srgb, var(--bg) 72%, transparent), transparent 55%);
+    transition: opacity var(--dur-slow) var(--ease-even);
+  }
+  .dim .shade::before {
+    opacity: 0;
   }
   /* Full window: the picture fills Home, with an even shade so the tabs,
      the composer and the cards stay readable over it. */
@@ -157,7 +176,8 @@
   /* A light theme gets no veil: a wash of white only fogs the picture.
      Text over it reads by its own colour instead (App.svelte), and the
      dither blends into the picture's tones rather than greying it. */
-  :global(html[data-tone="light"]) .shade {
+  :global(html[data-tone="light"]) .shade,
+  :global(html[data-tone="light"]) .shade::before {
     background: none;
   }
   :global(html[data-tone="light"]) .grain {
@@ -165,9 +185,10 @@
     opacity: min(1, calc(var(--dither, 0.055) * 3));
   }
   :global(html:not([data-tone="light"])[data-art-fill="full"]) .shade {
-    background:
-      linear-gradient(to bottom, color-mix(in srgb, var(--bg) 55%, transparent), transparent 22%),
-      color-mix(in srgb, var(--bg) 38%, transparent);
+    background: color-mix(in srgb, var(--bg) 38%, transparent);
+  }
+  :global(html:not([data-tone="light"])[data-art-fill="full"]) .shade::before {
+    background: linear-gradient(to bottom, color-mix(in srgb, var(--bg) 55%, transparent), transparent 22%);
   }
   /* Dither, sized and strengthened in Appearance (--dither-size, --dither). */
   .grain {

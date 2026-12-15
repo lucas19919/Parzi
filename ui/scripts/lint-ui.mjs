@@ -11,8 +11,7 @@ const STATES = {
   home: [
     click("project menu", ".ob .where-name", ".menu-pop"),
     { name: "project menu closed", action: "press", selector: ".ob textarea", key: "Escape", ready: { selector: ".menu-pop", state: "hidden" } },
-    click("web", '.ob .icon[aria-label="Browser"]', '.ob .icon[aria-label="Browser"].on'),
-    { name: "web suggestions", action: "fill", selector: ".ob textarea", value: "parzi docs", ready: { selector: ".web-suggest" } },
+    click("side pane", ".pane .edge", ".pane:not(.shut) .launch"),
   ],
   session: [
     { name: "viz readout", action: "hover", selector: '.viz[data-viz="line"] svg.plot', ready: { selector: ".viz-tip:not([hidden])" } },

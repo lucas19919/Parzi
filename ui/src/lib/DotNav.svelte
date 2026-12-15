@@ -70,8 +70,8 @@
     cursor: pointer;
   }
   .dot {
-    width: 7px;
-    height: 7px;
+    width: 5px;
+    height: 5px;
     border-radius: 50%;
     background: color-mix(in srgb, var(--text) 24%, transparent);
     transition:
@@ -81,8 +81,8 @@
     will-change: transform;
   }
   .dot-btn.sub .dot {
-    width: 5px;
-    height: 5px;
+    width: 4px;
+    height: 4px;
   }
   .dot-btn:hover .dot {
     background: color-mix(in srgb, var(--text) 56%, transparent);

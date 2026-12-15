@@ -54,8 +54,10 @@ A box that wants softer or sharper corners is a bug, not a variant.
 Outlines are for surfaces that float or sit straight on the wallpaper: the
 stage and page cards, the side pane card, popovers, menus, tooltips, toasts,
 the find bar and dialogs. Everything inside them, controls and inline cards
-alike, shows its shape by fill alone (`--fill`, `--hover`, `--selected`); an
-active tab is `--selected`, and a focused field fills rather than rings.
+alike, shows its shape by fill alone (`--fill`, `--hover`, `--selected`), and
+a focused field fills rather than rings. The open tab in the title bar sits on
+the wallpaper too: it is the card's glass (`--surface`) with the card's edge,
+and on Home the composer's glass, which has none (2026-12-15).
 `lint-radii.mjs` rejects an outlined control.
 
 Text has four roles, global classes in `theme.css`. Use the class and set no

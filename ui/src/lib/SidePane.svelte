@@ -202,7 +202,7 @@
               />
             </form>
             <div class="launch-list">
-              {#each LAUNCH as l (l.kind)}
+              {#each LAUNCH.filter((l) => hasInfo || l.kind !== "plan") as l (l.kind)}
                 {@const off = l.kind === "plan" && !steps.length}
                 <button class="go" disabled={off} use:tooltip={off ? "This session has no plan yet" : ""} on:click={() => dispatch("add", { kind: l.kind, from: fills })}>
                   <Icon name={l.icon} />

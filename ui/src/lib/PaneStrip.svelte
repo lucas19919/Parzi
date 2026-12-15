@@ -12,6 +12,8 @@
    *  handle and Ctrl+J fold the pane away. */
   export let pane: PaneState;
   export let pages: Tab[] = [];
+  /** A session's pane has the pinned Session tab; Home's and a file's don't. */
+  export let hasInfo = true;
   export let infoCount = 0;
   export let maximized = false;
 
@@ -24,10 +26,11 @@
 
   $: pageOf = (id: string) => pages.find((t) => t.id === id);
   $: items = pane.items.filter((i) => i.kind !== "browser" || pageOf(i.id));
-  $: showingInfo = pane.active === INFO_TAB;
+  $: showingInfo = hasInfo && pane.active === INFO_TAB;
 </script>
 
 <div class="strip" role="tablist" aria-label="Side pane">
+  {#if hasInfo}
   <button
     class="info-tab"
     class:active={showingInfo}
@@ -41,6 +44,7 @@
     <span>Session</span>
     {#if infoCount > 0 && !showingInfo}<span class="live-dot" aria-hidden="true" />{/if}
   </button>
+  {/if}
   <PaneTabs
     {items}
     active={pane.active}
@@ -110,14 +114,12 @@
     cursor: pointer;
   }
   .info-tab:hover {
-    background: var(--hover);
+    background: var(--surface-hover);
     color: var(--text);
   }
   .info-tab.active {
-    background: var(--selected);
-    border-color: transparent;
-    -webkit-backdrop-filter: var(--blur);
-    backdrop-filter: var(--blur);
+    background: var(--surface);
+    border-color: var(--edge);
     color: var(--text);
   }
   .flip {

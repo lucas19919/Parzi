@@ -7,18 +7,13 @@
   import Icon from "./Icon.svelte";
   import ModelPicker from "./ModelPicker.svelte";
   import ProjectMenu from "./ProjectMenu.svelte";
-  import { api, type ComposerMode, type ProviderStatus } from "./api";
+  import { api, type ProviderStatus } from "./api";
   import { effortLabel, effortsFor, familyOf, fitEffort, seesImages, shownOf } from "./providerRows";
   import { permissionBlocked } from "./permission";
-  import { folderName, toAddress } from "./tabs";
+  import { folderName } from "./tabs";
   import { relativeTo, shortAttachment as shortName } from "./paths";
   import { popover, placeAbove } from "./popover";
-  import { bookmarks, history, pins } from "./browserData";
-  import { addressSuggest } from "./addressSuggest";
-  import { get } from "svelte/store";
-  import SuggestList from "./SuggestList.svelte";
   import { tooltip } from "./tooltip";
-  import type { Suggestion } from "./suggest";
   import type { IconName } from "./icons";
   import { viewImage } from "./imageViewer";
   import { resetsIn } from "./format";
@@ -30,12 +25,10 @@
   export let effort = "medium";
   export let permission = "full";
   export let policy = "";
-  export let mode: ComposerMode = "build";
   export let attachments: string[] = [];
   export let folder = "";
   export let folderLocked = false;
   export let started = false;
-  $: if (started && mode === "search") mode = "build";
   export let branch = "";
   export let streaming = false;
   export let queue: { id: string; text: string; detail?: string }[] = [];
@@ -60,7 +53,6 @@
     dropHeld: { id: string };
     moveHeld: { id: string; to: number };
     resumeQueue: void;
-    browse: { url: string };
     stop: void;
     command: { name: string };
     unavailable: { provider: string };
@@ -84,8 +76,6 @@
   ];
 
   const SLASH = [
-    { name: "agent", hint: "Ask the agent" },
-    { name: "web", hint: "Search the web" },
     { name: "new", hint: "New session" },
     { name: "fork", hint: "Branch this session" },
     { name: "compact", hint: "Summarize to free context" },
@@ -149,12 +139,6 @@
     clearTimeout(attachErrorTimer);
     attachErrorTimer = window.setTimeout(() => (attachError = ""), 6000);
   }
-  // Web mode is the same address box as a page's: one helper for both.
-  const webSuggest = addressSuggest({
-    sources: () => ({ visits: get(history), marks: [...get(bookmarks), ...get(pins)] }),
-    phrases: (q) => api.searchSuggest(q),
-    live: () => mode === "search" && !!input.trim(),
-  });
   let atSeq = 0;
   let atTimer = 0;
   let thumbsKey = "";
@@ -176,7 +160,7 @@
   $: perm = PERMS.find((p) => p.id === permission) ?? PERMS[0];
   $: slashQuery = /^\/\w*$/.test(input.trim()) ? input.trim().slice(1).toLowerCase() : null;
   $: slashItems =
-    slashQuery === null ? [] : SLASH.filter((c) => c.name.startsWith(slashQuery) && !(started && (c.name === "web" || c.name === "agent")));
+    slashQuery === null ? [] : SLASH.filter((c) => c.name.startsWith(slashQuery));
   $: if (slashIndex >= slashItems.length) slashIndex = 0;
   $: {
     const files = Array.isArray(attachments) ? attachments : [];
@@ -197,51 +181,26 @@
     picker?.show();
   }
 
-  $: web = mode === "search";
   $: placeholder = hint
     ? hint
     : streaming
     ? "Queue a message for when it's done"
-    : web
-      ? "Search the web or type an address"
-      : folder || remoteCwd
+    : folder || remoteCwd
         ? "Describe a task or ask a question"
         : "Ask anything";
-  $: blind = !web && !!model && (attachments ?? []).some((a) => IMAGE.test(a)) && !seesImages(model, board);
+  $: blind = !!model && (attachments ?? []).some((a) => IMAGE.test(a)) && !seesImages(model, board);
   $: canSubmit = !!input.trim();
-
-  function setWeb(on: boolean) {
-    mode = on ? "search" : "build";
-    if (on) {
-      projOpen = false;
-      permOpen = false;
-      effortOpen = false;
-    }
-    textarea?.focus();
-  }
 
   function submit() {
     const text = input.trim();
     if (!canSubmit) return;
-    if (mode === "search") {
-      const row = webSuggest.chosen();
-      if (row) {
-        pickWeb(row);
-        return;
-      }
-      clearWeb();
-      dispatch("browse", { url: toAddress(text) });
-      input = "";
-    } else {
-      dispatch("send");
-    }
+    dispatch("send");
   }
 
   function runSlash(name: string) {
     input = "";
     if (name === "model") picker?.show();
     else if (name === "effort") cycleEffort();
-    else if (name === "web" || name === "agent") setWeb(name === "web");
     else dispatch("command", { name });
   }
 
@@ -255,26 +214,13 @@
   }
 
   function onKeydown(e: KeyboardEvent) {
-    if (webOpen && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
-      e.preventDefault();
-      input = webSuggest.move(e.key === "ArrowDown" ? 1 : -1) ?? input;
-      return;
-    }
-    if (webOpen && e.key === "Escape") {
-      e.stopPropagation();
-      input = webSuggest.escape() ?? input;
-      return;
-    }
     if (slashItems.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
       e.preventDefault();
       slashIndex = move(slashItems, slashIndex, e.key === "ArrowDown" ? 1 : -1);
     } else if (atItems.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
       e.preventDefault();
       atIndex = move(atItems, atIndex, e.key === "ArrowDown" ? 1 : -1);
-    } else if (e.key === "Tab" && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && !started && !slashItems.length && !atItems.length) {
-      e.preventDefault();
-      setWeb(!web);
-    } else if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && canSide && !web) {
+    } else if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && canSide) {
       e.preventDefault();
       if (input.trim()) dispatch("side");
     } else if (e.key === "Enter" && !e.shiftKey) {
@@ -282,9 +228,6 @@
       if (slashItems.length) runSlash(slashItems[slashIndex].name);
       else if (atItems.length) pickMention(atItems[atIndex]);
       else submit();
-    } else if (!started && /^[12]$/.test(e.key) && (e.ctrlKey || e.metaKey) && !slashItems.length && !atItems.length) {
-      e.preventDefault();
-      setWeb(e.key === "2");
     } else if (e.key === "Escape" && (slashItems.length || atItems.length)) {
       e.stopPropagation();
       atItems = [];
@@ -305,35 +248,13 @@
   }
 
   $: if (textarea) void autosize(input);
-  $: if (mode !== "search" || !input.trim()) clearWeb();
-  $: webOpen = focused && mode === "search" && $webSuggest.rows.length > 0;
   // The lists open above the box; over a page they would sit under its
   // native view, so the page steps aside (lib/overlay.ts) while one is open.
-  $: setOverlay("composer-lists", webOpen || slashItems.length > 0 || atItems.length > 0);
+  $: setOverlay("composer-lists", slashItems.length > 0 || atItems.length > 0);
   onDestroy(() => setOverlay("composer-lists", false));
 
-  function clearWeb() {
-    webSuggest.reset();
-  }
-
-  function pickWeb(row: Suggestion) {
-    clearWeb();
-    input = "";
-    dispatch("browse", { url: row.url });
-  }
-
-  async function onInput(e: Event) {
-    if (mode === "search" && textarea) {
-      const inserting = !!(e as InputEvent).inputType?.startsWith("insert") && textarea.selectionStart === textarea.value.length;
-      const shown = webSuggest.type(textarea.value, inserting);
-      if (shown.select) {
-        input = shown.text;
-        await tick();
-        textarea?.setSelectionRange(...shown.select);
-      }
-      return;
-    }
-    const at = !web ? /@([\w./-]*)$/.exec(input) : null;
+  async function onInput() {
+    const at = /@([\w./-]*)$/.exec(input);
     if (!at || !folder) {
       atItems = [];
       clearTimeout(atTimer);
@@ -505,7 +426,7 @@
     </div>
   {/if}
 
-  {#if !web && !started}
+  {#if !started}
       {#if remote}
       <div class="where" transition:slide={{ duration: SLIDE, easing: cubicOut }}>
         <span>Let's build {remoteProject ? "in" : "on"}</span>
@@ -548,11 +469,6 @@
   {/if}
 
   <div class="box" role="group" aria-label="Composer" on:dragover|preventDefault on:drop|preventDefault={onDrop}>
-    {#if webOpen}
-      <div class="web-suggest" class:below={hero}>
-        <SuggestList rows={$webSuggest.rows} active={$webSuggest.active} typed={$webSuggest.typed} on:pick={(e) => pickWeb(e.detail.row)} on:hover={(e) => webSuggest.hover(e.detail.index)} />
-      </div>
-    {/if}
     {#if slashItems.length || atItems.length}
       <div class="suggest" data-ui-list transition:fade={{ duration: DUR }}>
         {#each slashItems as cmd, i (cmd.name)}
@@ -596,7 +512,7 @@
       bind:this={textarea}
       bind:value={input}
       rows="1"
-      aria-label={web ? "Search or address" : "Message"}
+      aria-label="Message"
       {placeholder}
       on:keydown={onKeydown}
       on:input={onInput}
@@ -606,41 +522,39 @@
     />
 
     <div class="tools">
-      {#if !web}
-        <ModelPicker bind:this={picker} bind:value={model} {board} on:unavailable />
-        {#if efforts.length > 1}
-          <button
-            bind:this={effortBtn}
-            class="text"
-            class:open={effortOpen}
-            use:tooltip={"Effort"}
-            aria-haspopup="menu"
-            aria-expanded={effortOpen}
-            on:click|stopPropagation={toggleEffort}
-          >{effortLabel(effort)}</button>
-        {/if}
+      <ModelPicker bind:this={picker} bind:value={model} {board} on:unavailable />
+      {#if efforts.length > 1}
         <button
-          bind:this={permBtn}
-          class="text perm-btn"
-          class:open={permOpen}
+          bind:this={effortBtn}
+          class="text"
+          class:open={effortOpen}
+          use:tooltip={"Effort"}
           aria-haspopup="menu"
-          aria-expanded={permOpen}
-          on:click|stopPropagation={togglePerm}
-        >{perm.label}</button>
-        {#if remoteHost}
-          <button
-            class="text"
-            disabled={remoteLocked}
-            aria-pressed={remote}
-            use:tooltip={remoteLocked ? "A session stays where it started" : remote ? "Run on this computer instead" : `Run on ${remoteHost} instead`}
-            on:click|stopPropagation={() => dispatch("remote", { on: !remote })}
-          >
-            <span class="truncate">{remote ? remoteHost : "This computer"}</span>
-          </button>
-        {/if}
+          aria-expanded={effortOpen}
+          on:click|stopPropagation={toggleEffort}
+        >{effortLabel(effort)}</button>
+      {/if}
+      <button
+        bind:this={permBtn}
+        class="text perm-btn"
+        class:open={permOpen}
+        aria-haspopup="menu"
+        aria-expanded={permOpen}
+        on:click|stopPropagation={togglePerm}
+      >{perm.label}</button>
+      {#if remoteHost}
+        <button
+          class="text"
+          disabled={remoteLocked}
+          aria-pressed={remote}
+          use:tooltip={remoteLocked ? "A session stays where it started" : remote ? "Run on this computer instead" : `Run on ${remoteHost} instead`}
+          on:click|stopPropagation={() => dispatch("remote", { on: !remote })}
+        >
+          <span class="truncate">{remote ? remoteHost : "This computer"}</span>
+        </button>
       {/if}
       <div class="acts">
-        {#if !web && ring}
+        {#if ring}
           <span
             class="icon usage"
             class:hot={ring.used_percent >= 80}
@@ -654,24 +568,12 @@
             </svg>
           </span>
         {/if}
-        {#if !web}
-          <button class="icon" aria-label="Attach files" use:tooltip={"Attach files"} on:click={pickFiles}><Icon name="paperclip" /></button>
-        {/if}
-        {#if !started}
-          <button
-            class="icon"
-            class:on={web}
-            aria-pressed={web}
-            aria-label="Browser"
-            use:tooltip={web ? "Back to the agent" : "Browse the web"}
-            on:click={() => setWeb(!web)}
-          ><Icon name="globe" /></button>
-        {/if}
+        <button class="icon" aria-label="Attach files" use:tooltip={"Attach files"} on:click={pickFiles}><Icon name="paperclip" /></button>
 
         {#if streaming && !canSubmit}
           <button class="go stop" use:tooltip={"Stop"} on:click={() => dispatch("stop")}><span class="square" /></button>
         {:else}
-          <button class="go" class:ready={canSubmit} use:tooltip={web ? "Open (Enter)" : "Send (Enter)"} disabled={!canSubmit} on:click={submit}>
+          <button class="go" class:ready={canSubmit} use:tooltip={"Send (Enter)"} disabled={!canSubmit} on:click={submit}>
             <Icon name="arrowUp" />
           </button>
         {/if}
@@ -933,8 +835,7 @@
     color: var(--muted);
     cursor: pointer;
   }
-  .icon:hover,
-  .icon.on {
+  .icon:hover {
     color: var(--text);
   }
   .usage {
@@ -1204,17 +1105,6 @@
     padding: var(--space) calc(var(--space) * 3) 0;
     font-size: var(--fs-xs);
     color: var(--bad-text);
-  }
-  .web-suggest {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: calc(100% + 6px);
-    z-index: 6;
-  }
-  .web-suggest.below {
-    top: calc(100% + 6px);
-    bottom: auto;
   }
   .suggest {
     position: absolute;

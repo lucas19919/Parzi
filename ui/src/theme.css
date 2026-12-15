@@ -9,6 +9,14 @@
 @font-face { font-family: "JetBrains Mono"; font-style: normal; font-display: swap; font-weight: 500; src: url(../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-500-normal.woff2) format("woff2"); }
 @font-face { font-family: "JetBrains Mono"; font-style: normal; font-display: swap; font-weight: 500; src: url(../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-ext-500-normal.woff2) format("woff2"); }
 
+/* How much of the picture shows at the window's top edge (DefaultArt):
+   none on Home, all of it behind a session, eased between. */
+@property --art-top {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
 @property --dock {
   syntax: "<length>";
   inherits: false;
@@ -38,6 +46,9 @@
   --surface: color-mix(in srgb, var(--panel) 52%, transparent);
   /* Denser glass for what sits on surfaces: popups, the composer over a thread. */
   --surface-raised: color-mix(in srgb, var(--panel) 72%, transparent);
+  /* The same glass, thinner: a tab under the pointer, on its way to being
+     the open tab, which is --surface like the card or composer below it. */
+  --surface-hover: color-mix(in srgb, var(--panel) 30%, transparent);
   /* The hairline that outlines every card, so its edge reads over a dark picture. */
   --edge: color-mix(in srgb, var(--text) 9%, transparent);
   --blur: blur(18px) saturate(1.2);

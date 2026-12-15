@@ -24,7 +24,7 @@ const VIEWS = {
 // Popovers close with Escape before the next one opens; tabs stay.
 const POPOVERS = new Set(["home", "session"]);
 const CLICKS = {
-  home: [".ob .where-name", '.ob .icon[aria-label="Browser"]'],
+  home: [".ob .where-name", ".pane .edge"],
   session: [".ob .model", ".ob .perm-btn"],
   settings: [2, 3, 4].map((i) => `.sections > :nth-child(${i})`),
   setup: [2, 3].map((i) => `header .page-tabs > :nth-child(${i})`),
@@ -75,7 +75,8 @@ function check() {
     if (control && r.width >= 16 && r.height >= 16 && r.height <= tall && rounded.some((c) => c !== ctl)) {
       found.push(`${name(el)} ${Math.round(r.width)}x${Math.round(r.height)}: a control has a ${rounded.find((c) => c !== ctl)}px corner, use --radius-ctl`);
     }
-    if (control && r.height <= tall) {
+    // The open tab in the title bar sits on the wallpaper like the card under it, with the card's edge.
+    if (control && r.height <= tall && !el.matches(".topbar :is(.tab, .info-tab).active")) {
       const seen = (c) => c && c !== "transparent" && !/,\s*0\)$/.test(c) && !/\/\s*0\)$/.test(c);
       const all = ["Top", "Right", "Bottom", "Left"].every((s) => parseFloat(cs[`border${s}Width`]) > 0 && cs[`border${s}Style`] !== "none" && seen(cs[`border${s}Color`]));
       const ring = /(^|,\s*)(inset )?[^,]*0px 0px 0px 1px/.test(cs.boxShadow) && cs.boxShadow !== "none";
