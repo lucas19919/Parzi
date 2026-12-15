@@ -6,6 +6,8 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+## 2.0.2 (2026-12-15)
+
 - The composer and Home's open tab share one fill that stands off the ground by the same amount on every theme: stronger on the pure black Dark theme, and a warm paper tone on Light instead of near-white.
 - Opening the browser on Home brings in the session card with the pane beside the composer, over the dimmed picture, like a session.
 - Reloading keeps your theme and wallpaper from the first frame instead of flashing the default colours.
