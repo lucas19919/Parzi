@@ -480,8 +480,7 @@
     width: 100%;
   }
   .pack.on .pack-btn {
-    background: var(--line);
-    border-color: var(--accent);
+    background: var(--selected);
     color: var(--text);
   }
   .pp {
@@ -567,7 +566,7 @@
     min-width: 20px;
     height: 20px;
     padding: 0 var(--space);
-    background: var(--panel);
+    background: var(--fill);
     border: none;
     border-radius: var(--radius-ctl);
     color: var(--muted);

@@ -125,7 +125,7 @@
   .parts.rail {
     margin-left: calc(var(--space) * 2);
     padding-left: calc(var(--space) * 4);
-    border-left-color: var(--line);
+    border-left-color: var(--edge);
   }
   .echo {
     min-height: var(--h);

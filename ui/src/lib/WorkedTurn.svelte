@@ -102,7 +102,7 @@
     gap: calc(var(--space) * 3);
     margin-left: calc(var(--space) * 2);
     padding: calc(var(--space) * 2) 0 calc(var(--space) * 2) calc(var(--space) * 4);
-    border-left: 1px solid var(--line);
+    border-left: 1px solid var(--edge);
   }
   .part,
   .said {

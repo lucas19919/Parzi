@@ -500,7 +500,7 @@
     cursor: pointer;
   }
   .nav:hover:not(:disabled) {
-    background: var(--line);
+    background: var(--hover);
     color: var(--text);
   }
   .nav:disabled {
@@ -519,17 +519,16 @@
     align-items: center;
     gap: calc(var(--space) * 2);
     padding: 0 calc(var(--space) * 3);
-    background: var(--panel);
+    background: var(--fill);
     border: 1px solid transparent;
     border-radius: var(--radius-ctl);
     overflow: hidden;
   }
   .address:hover {
-    background: var(--line);
+    background: var(--fill-hover);
   }
   .address.editing {
-    background: var(--bg);
-    border-color: var(--accent);
+    background: var(--selected);
   }
   .scheme {
     display: inline-flex;
@@ -570,7 +569,7 @@
     gap: calc(var(--space) * 2);
     min-height: 44px;
     padding: calc(var(--space) * 2) calc(var(--space) * 2) calc(var(--space) * 2) calc(var(--space) * 4);
-    border-bottom: 1px solid var(--line);
+    border-bottom: 1px solid var(--edge);
     color: var(--muted);
     font-size: var(--fs-md);
   }
@@ -645,7 +644,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    border: 1px solid var(--line);
+    border: 1px solid var(--edge);
     border-radius: var(--radius-ctl);
     overflow: hidden;
     background: var(--bg);

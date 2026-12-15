@@ -92,7 +92,17 @@
   );
   let activeId = restored?.active && tabs.some((t) => t.id === restored.active) ? restored.active : tabs[0].id;
   let threads: SessionMeta[] = [];
-  let bg = "";
+  // The last wallpaper, shown at once on a reload; the backend's answer replaces it.
+  let bg = (() => {
+    try {
+      return localStorage.getItem("parzi.bg.last") ?? "";
+    } catch {
+      return "";
+    }
+  })();
+  $: try {
+    localStorage.setItem("parzi.bg.last", bg);
+  } catch {}
 
   let shown: string | null = null;
   let meta: SessionMeta | null = null;
@@ -365,7 +375,8 @@
   let cover: "settings" | "sessions" | null = null;
   let coverFor = "";
   $: coverOn = cover !== null && tab.kind === "session" && activeId === coverFor;
-  $: showWallpaper = tab.kind === "session" && !hasSession && !coverOn;
+  // Home with its side pane open is a card like a session: the picture dims behind it.
+  $: showWallpaper = tab.kind === "session" && !hasSession && !coverOn && !paneShown;
   $: overArt = showWallpaper && !!bg;
   $: onHome = showWallpaper;
 
@@ -453,6 +464,8 @@
   $: fileTab = tab.kind === "artifact" && !!tab.file && !!tab.doc;
   $: fileFolder = fileTab ? (threads.find((t) => t.id === tab.group)?.cwd ?? tab.cwd ?? (tab.filePath ?? "").replace(/[\\/][^\\/]*$/, "")) : "";
   $: paneHere = tab.kind === "session" || fileTab;
+  // Home with the pane folded: no card, only the composer on the picture.
+  $: bareStage = tab.kind === "session" && !sessionHasInfo && !paneShown;
   $: paneKey = paneHere ? tab.id : "";
   $: sessionHasInfo = tab.kind === "session" && (hasSession || coverOn);
   $: pane = panes[paneKey] ?? EMPTY_PANE;
@@ -554,6 +567,24 @@
     t.composer = ensureComposer(t.composer);
     tabs = [...tabs, t];
     setPane(key, { items: place({ id: t.id, kind: "browser" }), active: t.id });
+  }
+
+  /** A page in the side pane of tab `key`, made its front tab; one already
+   *  there with the same id (or address) is reused. */
+  function panePage(key: string, url: string, id?: string, owner: string | null = null): string {
+    const at = panes[key] ?? EMPTY_PANE;
+    const existing = tabs.find((t) => t.pane && t.group === key && (id ? t.id === id : t.url === url));
+    if (existing && url && existing.url !== url) patchTab(existing.id, { url, title: hostOf(url) });
+    let pid = existing?.id ?? "";
+    if (!existing) {
+      const t: Tab = { ...pageTab(url, id, owner, key), pane: true };
+      t.composer = ensureComposer(t.composer);
+      tabs = [...tabs, t];
+      pid = t.id;
+    }
+    const items = at.items.some((i) => i.id === pid) ? at.items : [...at.items, { id: pid, kind: "browser" as const }];
+    setPane(key, { items, active: pid });
+    return pid;
   }
 
   function paneClose(id: string) {
@@ -940,6 +971,13 @@
     const idx = tabs.findIndex((t) => t.id === id);
     if (idx < 0) return;
     const closed = tabs[idx];
+    // A page in a side pane leaves its pane too (an agent closing its page).
+    if (closed.pane && closed.group && panes[closed.group]) {
+      const at = panes[closed.group];
+      const items = at.items.filter((i) => i.id !== id);
+      const active = at.active === id ? (items[items.length - 1]?.id ?? INFO_TAB) : at.active;
+      setPane(closed.group, { items, active });
+    }
     const under = closed.kind === "page" ? (closed.owner ?? closed.group ?? null) : null;
     const doomed = new Set([id]);
     const closingSession = closed.kind === "session" ? closed.sessionId : null;
@@ -1010,10 +1048,18 @@
   /** The session the current tab belongs to: its own, or the one it is stacked under. */
   $: group = tab.kind === "session" ? (tab.sessionId ?? null) : (tab.owner ?? tab.group ?? null);
 
-  /** A page in a tab. One the person opens stacks under the session it came
-   *  from; an agent's own page (owner) stacks under that agent's session. */
+  /** A page opens in a side pane: an agent's own (owner) in its session
+   *  tab's, one the person opens in the pane of the tab they're on. Only
+   *  with no such tab (a page tab is open) does it get a tab of its own. */
   function openPage(url: string, id?: string, owner?: string | null, background = false) {
     if (!url) return;
+    const host = owner ? tabs.find((t) => t.kind === "session" && t.sessionId === owner && !t.pane) : paneHere ? tab : undefined;
+    if (host) {
+      panePage(host.id, url, id, owner ?? null);
+      if (!background && host.id !== activeId) selectTab(host.id);
+      if (!background || host.id === activeId) void tick().then(() => setPanelOpen(true));
+      return;
+    }
     if (!background && coverOn) clearCover();
     const at = owner ?? group;
     const existing = tabs.find((t) => (id ? t.id === id : t.kind === "page" && t.url === url && (t.owner ?? t.group ?? null) === at));
@@ -1169,6 +1215,12 @@
   function openFromPage(opener: string, url: string) {
     const from = pageById(opener);
     const owner = from?.owner ?? null;
+    // A page in a side pane opens its new windows beside it, in the same pane.
+    if (from?.pane && from.group) {
+      const pid = panePage(from.group, url, undefined, owner);
+      api.browserPrepare(pid, url, owner).catch(() => {});
+      return;
+    }
     const t = pageTab(url, undefined, owner);
     tabs = placeTab(tabs, t, opener);
     if (!owner) selectTab(t.id);
@@ -2393,7 +2445,7 @@
     {:else}
       {#if paneHere}
         <div class="stagerow" out:fade|local={{ duration: motion.duration }}>
-          <div class="stage-card" class:bare={!sessionHasInfo && !fileTab}>
+          <div class="stage-card" class:bare={bareStage}>
             {#if !paneMax}
             <section class="session" out:fade|local={{ duration: motion.duration }}>
               {#if !fileTab && (coverOn || parent)}
@@ -2513,7 +2565,7 @@
               maxWidth={paneShowingInfo ? 520 : 960}
               open={paneShown}
               maximized={paneMax}
-              joined={sessionHasInfo || fileTab}
+              joined={!bareStage}
               handle={innerWidth >= 900}
               on:reveal={() => togglePane(true)}
               on:add={(e) => paneAdd(e.detail.kind, e.detail.url, e.detail.from)}
@@ -2692,14 +2744,14 @@
       -webkit-backdrop-filter var(--dur-slow) var(--ease-even),
       transform var(--dur) ease;
   }
-  /* On Home the open tab is the composer's glass, blur included and no
-     outline; elsewhere it is the session card's: its edge, no blur. */
+  /* On Home the open tab is the composer's glass, blur included;
+     elsewhere it is the session card's, which has none. Both have the edge. */
   .on-home :global(.topbar :is(.tabs .tab.active, .tabs .tab:hover)) {
     -webkit-backdrop-filter: var(--blur);
     backdrop-filter: var(--blur);
   }
   .on-home :global(.topbar .tabs .tab.active) {
-    border-color: transparent;
+    background: var(--surface-float);
   }
   /* Light theme, picture filling the window: Home is a dark scene (the
      theme marks data-scene). Over the picture the theme's colours swap,
@@ -2733,6 +2785,7 @@
     --surface: color-mix(in srgb, var(--panel) 52%, transparent);
     --surface-hover: color-mix(in srgb, var(--panel) 30%, transparent);
     --surface-raised: color-mix(in srgb, var(--panel) 72%, transparent);
+    --surface-float: color-mix(in srgb, var(--panel) 60%, transparent);
     --edge: color-mix(in srgb, var(--text) 9%, transparent);
     --link: color-mix(in srgb, var(--accent) 70%, var(--text));
     --ok-text: color-mix(in srgb, var(--ok) 40%, var(--text));
@@ -2920,14 +2973,16 @@
     --blur: none;
   }
 
+  /* On Home the composer box sits on the window's middle line, the same
+     line as the side pane's handle; the line above it hangs over it. */
   .composer {
     position: absolute;
     left: 50%;
-    bottom: 46%;
+    bottom: 50%;
     z-index: 20;
 
     width: min(var(--read), calc(100% - 64px - 2 * var(--shift, 0px)));
-    transform: translate(calc(-50% - var(--shift, 0px)), 0);
+    transform: translate(calc(-50% - var(--shift, 0px)), 50%);
     transition: width var(--dur-move) var(--ease-out), bottom var(--dur-move) var(--ease-out), transform var(--dur-move) var(--ease-out);
   }
 

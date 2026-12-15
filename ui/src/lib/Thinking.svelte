@@ -75,7 +75,7 @@
     overflow-y: auto;
     margin-left: calc(var(--space) * 2);
     padding: var(--space) 0 var(--space) calc(var(--space) * 4);
-    border-left: 1px solid var(--line);
+    border-left: 1px solid var(--edge);
     color: var(--muted);
     font-size: var(--fs-md);
     line-height: 1.6;

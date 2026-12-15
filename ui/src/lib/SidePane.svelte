@@ -253,7 +253,7 @@
   .pane.joined .card {
     background: none;
     border: none;
-    border-left: 1px solid var(--line);
+    border-left: 1px solid var(--edge);
     border-radius: 0;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;

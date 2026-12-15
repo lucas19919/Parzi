@@ -49,6 +49,12 @@
   /* The same glass, thinner: a tab under the pointer, on its way to being
      the open tab, which is --surface like the card or composer below it. */
   --surface-hover: color-mix(in srgb, var(--panel) 30%, transparent);
+  /* The composer and Home's open tab: glass like the cards (60% and blurred,
+     so what is behind shows through), tinted with the theme's own text so it
+     stands off the ground: lighter on a dark theme, a deeper paper tone on a
+     light one. --float-mix is worked out per theme (theme.ts) so every theme
+     gets the same contrast, pure black included. */
+  --surface-float: color-mix(in srgb, color-mix(in srgb, var(--text) var(--float-mix, 16%), var(--bg)) 60%, transparent);
   /* The hairline that outlines every card, so its edge reads over a dark picture. */
   --edge: color-mix(in srgb, var(--text) 9%, transparent);
   --blur: blur(18px) saturate(1.2);
@@ -166,13 +172,13 @@ button {
     transform var(--dur) ease,
     box-shadow var(--dur) ease;
 }
+/* A text field shows focus by its caret and a deeper fill (each field's own
+   :focus-within), never a ring; everything else you tab to gets the ring. */
 input:focus, textarea:focus, select:focus-visible {
   outline: none;
-  border-color: var(--accent) !important;
-  box-shadow: 0 0 0 2px var(--line);
 }
-button:focus-visible, [role="button"]:focus-visible, [role="tab"]:focus-visible, input:focus-visible,
-select:focus-visible, textarea:focus-visible, summary:focus-visible {
+button:focus-visible, [role="button"]:focus-visible, [role="tab"]:focus-visible,
+input:is([type="checkbox"], [type="radio"], [type="range"], [type="color"]):focus-visible, summary:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
   outline-offset: 2px;
 }
@@ -285,7 +291,7 @@ input[type="color"] { background: transparent; border: 1px solid transparent; bo
   padding: var(--space) calc(var(--space) * 2); outline: none; min-width: 0;
 }
 .tin::placeholder { color: var(--muted); }
-.tin:focus { border-color: var(--accent); box-shadow: none; }
+.tin:focus { background: var(--selected); box-shadow: none; }
 .tin.mono { font-family: var(--mono), ui-monospace, monospace; font-size: var(--fs-sm); }
 .tin.fixed { width: var(--w-ctl); flex: none; }
 
@@ -533,12 +539,12 @@ a:hover { color: var(--link); }
 .code-lang { font-family: var(--mono); font-size: var(--fs-xs); color: var(--muted); opacity: 0; transition: opacity var(--dur) ease; }
 .codeblock:hover .code-lang, .code-tools:focus-within .code-lang { opacity: 1; }
 .code-tools button {
-  padding: var(--space) calc(var(--space) * 2); background: var(--line); border: 1px solid transparent; border-radius: var(--radius-ctl);
+  padding: var(--space) calc(var(--space) * 2); background: var(--fill); border: 1px solid transparent; border-radius: var(--radius-ctl);
   color: var(--muted); font-size: var(--fs-xs); cursor: pointer;
   opacity: 0; transition: opacity var(--dur) ease;
 }
 .codeblock:hover .code-tools button, .code-tools:focus-within button { opacity: 1; }
-.code-tools button:hover { background: var(--line); color: var(--text); }
+.code-tools button:hover { background: var(--fill-hover); color: var(--text); }
 .codeblock pre {
   margin: 0; padding: calc(var(--space) * 3) calc(var(--space) * 4); overflow-x: auto; overflow-y: hidden;
   font-family: var(--mono); font-size: var(--mono-size); line-height: 1.55; tab-size: 4;
@@ -560,9 +566,9 @@ a:hover { color: var(--link); }
 }
 .code-expand {
   display: block; width: 100%; padding: calc(var(--space) * 2); background: transparent; border: none;
-  border-top: 1px solid var(--line); color: var(--muted); font-size: var(--fs-sm); cursor: pointer;
+  border-top: 1px solid var(--edge); color: var(--muted); font-size: var(--fs-sm); cursor: pointer;
 }
-.code-expand:hover { color: var(--text); background: var(--panel); }
+.code-expand:hover { color: var(--text); background: var(--hover); }
 
 .msg .md-table {
   width: 100%;
@@ -604,7 +610,7 @@ a:hover { color: var(--link); }
 .msg th:last-child, .msg td:last-child { padding-right: 0; }
 
 .msg td:not(.num) { white-space: normal; min-width: 8ch; overflow-wrap: break-word; vertical-align: top; }
-.msg td { border-top: 1px solid var(--line); }
+.msg td { border-top: 1px solid var(--edge); }
 .msg th { vertical-align: bottom; font-weight: 600; color: var(--muted); white-space: normal; }
 .msg th .th-sub { display: inline; margin-left: var(--space); font-size: var(--fs-xs); font-weight: 400; color: var(--muted); }
 .msg th.num, .msg td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -625,6 +631,6 @@ a:hover { color: var(--link); }
 .msg ul, .msg ol { margin: 0.75em 0; padding-left: calc(var(--space) * 6); }
 .msg li { margin: 0.4em 0; }
 .msg li::marker { color: var(--muted); }
-.msg hr { border: none; border-top: 1px solid var(--line); margin: 1em 0; }
+.msg hr { border: none; border-top: 1px solid var(--edge); margin: 1em 0; }
 .msg img { max-width: 100%; border-radius: var(--radius); cursor: zoom-in; }
 .msg a img { cursor: pointer; }

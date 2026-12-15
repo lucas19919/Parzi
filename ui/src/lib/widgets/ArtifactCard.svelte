@@ -386,7 +386,7 @@
     padding: 0 calc(var(--space) * 2) 0 calc(var(--space) * 4);
   }
   .art:not(.reader) .head {
-    border-bottom: 1px solid var(--line);
+    border-bottom: 1px solid var(--edge);
   }
   .name {
     flex: 1;
@@ -547,7 +547,7 @@
     padding: calc(var(--space) * 2);
     background: none;
     border: none;
-    border-top: 1px solid var(--line);
+    border-top: 1px solid var(--edge);
     color: var(--muted);
     font: inherit;
     font-size: var(--fs-sm);

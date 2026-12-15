@@ -378,7 +378,7 @@
     display: flex;
     flex-direction: column;
     background: var(--panel);
-    border: 1px solid var(--line);
+    border: 1px solid var(--edge);
     border-radius: var(--radius);
     overflow: hidden;
     outline: none;
@@ -430,7 +430,7 @@
     cursor: pointer;
   }
   .item:hover {
-    background: var(--line);
+    background: var(--hover);
   }
   .item.compact {
     padding: var(--space) calc(var(--space) * 3);
@@ -442,7 +442,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    background: var(--bg);
+    background: var(--fill);
     border: 1px solid transparent;
     border-radius: var(--radius);
     font-size: var(--fs-sm);
@@ -500,7 +500,7 @@
   }
   .more:hover,
   .disclose:hover:not(:disabled) {
-    background: var(--line);
+    background: var(--hover);
     color: var(--text);
   }
   .disclose {
@@ -534,7 +534,7 @@
   }
   .remote-form input {
     padding: calc(var(--space) * 2) calc(var(--space) * 3);
-    background: var(--bg);
+    background: var(--fill);
     border: 1px solid transparent;
     border-radius: var(--radius-ctl);
     color: var(--text);
@@ -543,7 +543,7 @@
     outline: none;
   }
   .remote-form input:focus {
-    border-color: var(--accent);
+    background: var(--selected);
   }
   .result.bad {
     color: var(--bad-text);
@@ -642,7 +642,7 @@
   code {
     font-size: var(--fs-sm);
     padding: var(--space) var(--space);
-    background: var(--bg);
+    background: var(--fill);
     border-radius: var(--radius-sm);
   }
   .link {

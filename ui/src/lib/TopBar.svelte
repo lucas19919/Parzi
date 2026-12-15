@@ -148,7 +148,7 @@
     width: 1px;
     height: var(--h);
     transform: translateY(-50%);
-    background: var(--line);
+    background: var(--edge);
   }
   .end {
     display: flex;

@@ -747,7 +747,7 @@
     opacity: 1;
   }
   .copy:hover {
-    background: var(--line);
+    background: var(--hover);
     color: var(--text);
   }
   /* A failed turn is one line: what went wrong, why in short, and the
@@ -877,7 +877,7 @@
     outline: none;
   }
   .ask-free input:focus {
-    border-color: var(--accent);
+    background: var(--selected);
   }
   .ask-free .btn {
     flex: none;
@@ -888,7 +888,7 @@
     color: var(--muted);
   }
   .btn.quiet:hover:not(:disabled) {
-    background: var(--line);
+    background: var(--hover);
     border-color: transparent;
     color: var(--text);
   }

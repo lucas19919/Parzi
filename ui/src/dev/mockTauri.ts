@@ -362,7 +362,15 @@ const config = {
 const theme = {
   font: { family: "Inter", size: 14, mono: "JetBrains Mono", mono_size: 13 },
   // ?light=1: a light theme, for checking the wallpaper and text on white.
-  colors: params.get("light")
+  // ?pack=dark|graphite|light|tokyo: a built-in pack's colours.
+  colors: params.get("pack")
+    ? ({
+        dark: { sidebar: "#000000", stage: "#000000", accent: "#E8E8E8", text: "#F2F2F2", text_dim: "#9b9b9b", bar: "#0a0a0a", border: "#222222", panel: "" },
+        graphite: { sidebar: "#0F0F0F", stage: "#161616", accent: "#E8E8E8", text: "#ECECEC", text_dim: "#9b9b9b", bar: "#1c1c1c", border: "#2a2a2a", panel: "" },
+        light: { sidebar: "#F6F0E6", stage: "#F6F0E6", accent: "#4A4238", text: "#4A4238", text_dim: "#70685E", bar: "#FBF7F1", border: "#E6DCCE", panel: "#FBF7F1" },
+        tokyo: { sidebar: "#16161E", stage: "#1A1B26", accent: "#7AA2F7", text: "#C0CAF5", text_dim: "#565f89", bar: "#1f2030", border: "#292e42", panel: "" },
+      } as Record<string, Record<string, string>>)[params.get("pack")!]
+    : params.get("light")
     ? { sidebar: "#f2f1ee", stage: "#f7f6f3", accent: "#1f1f1f", text: "#1c1c1c", text_dim: "#6b6b6b", bar: "#efeeea", border: "#dcdad5", panel: "" }
     : { sidebar: "#0f0f0f", stage: "#161616", accent: "#e8e8e8", text: "#ececec", text_dim: "#9b9b9b", bar: "#1c1c1c", border: "#2a2a2a", panel: "" },
   background: {
@@ -572,7 +580,7 @@ const handlers: Record<string, (a: Record<string, unknown>) => unknown> = {
     ],
   }),
   get_theme: () => theme,
-  get_theme_css: () => `:root{--accent:${theme.colors.accent};--bg:${theme.colors.stage};--text:${theme.colors.text};--art-fill:${theme.background.fill};--dither:${(theme.background.dither * 0.22).toFixed(3)};--dither-size:${theme.background.dither_size}px;}`,
+  get_theme_css: () => `:root{--accent:${theme.colors.accent};--bg:${theme.colors.stage};--text:${theme.colors.text};${theme.colors.panel ? `--panel:${theme.colors.panel};` : ""}--art-fill:${theme.background.fill};--dither:${(theme.background.dither * 0.22).toFixed(3)};--dither-size:${theme.background.dither_size}px;}`,
   // Keeps the window's answers to desk calls, for checks to read.
   desk_answer: (a) => {
     const w = window as unknown as { __deskAnswers?: Record<string, unknown> };

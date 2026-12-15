@@ -192,7 +192,7 @@
   .sep {
     height: 1px;
     margin: var(--space) calc(var(--space) * 2);
-    background: var(--line);
+    background: var(--edge);
   }
   .count {
     flex: none;

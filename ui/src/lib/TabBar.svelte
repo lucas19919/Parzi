@@ -3,7 +3,7 @@
   import Icon from "./Icon.svelte";
   import ProviderLogo from "./ProviderLogo.svelte";
   import { hasMark } from "./providerMarks";
-  import { displayTitle, hostOf, type Tab } from "./tabs";
+  import { displayTitle, type Tab } from "./tabs";
   import { faviconUrl } from "./browserData";
   import { pressDrag, tabDragStarted, tabRelease, type PressDrag } from "./gestures";
   import { sessionMarks } from "./activity";
@@ -53,45 +53,6 @@
   };
 
   $: if (strip && activeTabId) void tick().then(() => strip?.querySelector('[aria-selected="true"]')?.closest(".tab")?.scrollIntoView({ block: "nearest", inline: "nearest" }));
-
-  let collapsed = new Set<string>();
-  let touched = new Set<string>();
-
-  $: {
-    let changed = false;
-    for (const [sid, kids] of groups.kids) {
-      if (kids.length && !touched.has(sid) && !collapsed.has(sid)) {
-        collapsed.add(sid);
-        changed = true;
-      }
-    }
-    if (changed) collapsed = new Set(collapsed);
-  }
-
-  $: groups = (() => {
-    const bySession = new Map<string, Tab>();
-    for (const t of shown) if (t.kind === "session" && t.sessionId) bySession.set(t.sessionId, t);
-    const kids = new Map<string, Tab[]>();
-    const lone: Tab[] = [];
-    for (const t of shown) {
-      const parent = t.kind === "page" ? t.owner || t.group : t.kind === "session" || t.kind === "artifact" ? t.group : null;
-      if (parent && bySession.has(parent)) {
-        const arr = kids.get(parent) ?? [];
-        arr.push(t);
-        kids.set(parent, arr);
-      } else {
-        lone.push(t);
-      }
-    }
-    return { bySession, kids, lone };
-  })();
-
-  function toggleGroup(sessionId: string) {
-    touched = new Set(touched).add(sessionId);
-    collapsed = new Set(collapsed);
-    if (collapsed.has(sessionId)) collapsed.delete(sessionId);
-    else collapsed.add(sessionId);
-  }
 
   async function onKey(e: KeyboardEvent, id: string) {
     if (e.key === "Enter" || e.key === " ") {
@@ -188,105 +149,8 @@
 </script>
 
 <div class="tabs" class:none={!shown.length} role="tablist" bind:this={strip}>
-  {#each groups.lone as tab (tab.id)}
-    {@const attached = tab.kind === "session" && tab.sessionId ? (groups.kids.get(tab.sessionId) ?? []) : []}
-    {@const shut = tab.sessionId ? collapsed.has(tab.sessionId) && !attached.some((a) => a.id === activeTabId) : false}
-    {@const linked = `${attached.length} page${attached.length === 1 ? "" : "s"} from this session`}
+  {#each shown as tab (tab.id)}
     {@const provider = markById.get(tab.id) ?? ""}
-    {#if attached.length && !shut}
-      <div class="group">
-        <div
-          bind:this={els[tab.id]}
-          class="tab"
-          class:active={tab.id === activeTabId}
-          class:dragging={tab.id === dragId}
-          style={tab.id === dragId ? `transform: translateX(${dragX}px)` : ""}
-          use:pressDrag={drag(tab.id)}
-          on:auxclick={(e) => onAux(e, tab.id)}
-        >
-          <div
-            class="pick"
-            role="tab"
-            tabindex="0"
-            aria-selected={tab.id === activeTabId}
-            title={markTitle(displayTitle(tab.title), tab.sessionId)}
-            on:click={() => onPick(tab.id)}
-            on:keydown={(e) => onKey(e, tab.id)}
-          >
-            <span class="kind">
-              {#if tab.loading || markOf(tab.sessionId) === "running"}
-                <span class="spinner" />
-              {:else if hasMark(provider)}
-                <ProviderLogo {provider} size={14} mono />
-              {:else}
-                <Icon name="bot" />
-              {/if}
-            </span>
-            <span class="title">{displayTitle(tab.title)}</span>
-            {#if dotOf(tab.sessionId)}<span class="dot {dotOf(tab.sessionId)}" />{/if}
-          </div>
-          <button
-            class="close count on"
-            tabindex="-1"
-            aria-hidden="true"
-            use:tooltip={`Hide ${linked}`}
-            on:click|stopPropagation={() => tab.sessionId && toggleGroup(tab.sessionId)}
-          >
-            {attached.length}
-          </button>
-          <button
-            class="close"
-            tabindex="-1"
-            aria-hidden="true"
-            use:tooltip={"Close tab"}
-            on:click|stopPropagation={() => dispatch("close", { id: tab.id })}
-          >
-            <Icon name="close" size={12} />
-          </button>
-        </div>
-        {#each attached as sub (sub.id)}
-          {@const subProvider = markById.get(sub.id) ?? ""}
-          <div class="tab sub" class:active={sub.id === activeTabId} on:auxclick={(e) => onAux(e, sub.id)}>
-            <div
-              class="pick"
-              role="tab"
-              tabindex="0"
-              aria-selected={sub.id === activeTabId}
-              title={`${tab.title || "Session"} › ${sub.title || sub.url || "New page"}`}
-              on:click={() => onPick(sub.id)}
-              on:keydown={(e) => onKey(e, sub.id)}
-            >
-            <span class="kind">
-              {#if sub.loading || markOf(sub.sessionId) === "running"}
-                <span class="spinner" />
-              {:else if hasMark(subProvider)}
-                <ProviderLogo provider={subProvider} size={14} mono />
-              {:else if sub.kind === "session"}
-                <Icon name="bot" />
-              {:else if sub.kind === "artifact"}
-                  <Icon name="file" />
-                {:else if sub.url && !broken.has(sub.url)}
-                  <img src={sub.favicon || faviconUrl(sub.url)} alt="" on:error={() => sub.url && (broken = new Set(broken).add(sub.url))} />
-                {:else}
-                  <Icon name="globe" />
-                {/if}
-              </span>
-              <span class="title">{displayTitle(sub.title, sub.kind === "session" ? "Side session" : "New page")}</span>
-              {#if dotOf(sub.sessionId)}<span class="dot {dotOf(sub.sessionId)}" />{/if}
-            </div>
-            <button
-              class="close"
-              tabindex="-1"
-              aria-hidden="true"
-              use:tooltip={"Close tab"}
-              on:click|stopPropagation={() => dispatch("close", { id: sub.id })}
-            >
-              <Icon name="close" size={12} />
-            </button>
-          </div>
-        {/each}
-      </div>
-    {:else}
     <div
       bind:this={els[tab.id]}
       class="tab"
@@ -321,17 +185,6 @@
         <span class="title">{tab.title || (tab.kind === "page" ? "New page" : "New session")}</span>
         {#if dotOf(tab.sessionId)}<span class="dot {dotOf(tab.sessionId)}" />{/if}
       </div>
-      {#if attached.length}
-        <button
-          class="close count"
-          tabindex="-1"
-          aria-hidden="true"
-          use:tooltip={`Show ${linked}: ${attached.map((a) => a.title || hostOf(a.url ?? "") || "page").join(", ")}`}
-          on:click|stopPropagation={() => tab.sessionId && toggleGroup(tab.sessionId)}
-        >
-          {attached.length}
-        </button>
-      {/if}
       <button
         class="close"
         tabindex="-1"
@@ -342,7 +195,6 @@
         <Icon name="close" size={12} />
       </button>
     </div>
-    {/if}
   {/each}
 </div>
 <button class="new" use:tooltip={"New session (Ctrl+T)"} on:click={() => dispatch("newTab")}>
@@ -383,7 +235,7 @@
     position: relative;
     z-index: 2;
     background: var(--surface);
-    border-color: transparent;
+    border-color: var(--edge);
     -webkit-backdrop-filter: var(--blur);
     backdrop-filter: var(--blur);
     box-shadow: var(--shadow-float);
@@ -453,60 +305,6 @@
     color: var(--text);
   }
 
-  .tab.sub {
-    max-width: 168px;
-    min-width: 80px;
-  }
-  /* Connected tabs sit in one shell, so they read as one thing.
-     The shell has no inset, so its tabs sit flush with its outer curve
-     and land at tab height like every lone tab. */
-  .group {
-    flex: 0 1 auto;
-    min-width: 0;
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space);
-    padding: 0;
-    background: var(--surface);
-    border: none;
-    /* The card edge, drawn inside so the shell stays at tab height. */
-    box-shadow: none;
-    -webkit-backdrop-filter: var(--blur);
-    backdrop-filter: var(--blur);
-    border-radius: var(--radius-ctl);
-  }
-  .group .tab {
-    height: var(--h);
-    border-radius: var(--radius-ctl);
-  }
-  .group .tab.active {
-    background: var(--selected);
-    border-color: transparent;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-  .group .tab:hover:not(.active) {
-    background: var(--hover);
-  }
-  .close.count {
-    opacity: 1;
-    width: auto;
-    min-width: 18px;
-    height: 18px;
-    padding: 0 var(--space);
-    border: 1px solid transparent;
-    border-radius: var(--radius-ctl);
-    background: var(--surface);
-    -webkit-backdrop-filter: var(--blur);
-    backdrop-filter: var(--blur);
-    background-clip: border-box;
-    font-size: var(--fs-xs);
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-  }
-  .close.count.on {
-    color: var(--text);
-  }
   .title {
     flex: 1;
     min-width: 0;
@@ -527,9 +325,6 @@
     color: var(--muted);
     cursor: pointer;
     opacity: 0;
-  }
-  .close + .close {
-    margin-left: var(--space);
   }
   .tab:hover .close,
   .tab.active .close {

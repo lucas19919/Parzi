@@ -668,6 +668,13 @@
     margin: 0 auto;
   }
 
+  /* On Home the line hangs above the box, so the box alone is what centres. */
+  .ob.hero .where {
+    position: absolute;
+    bottom: 100%;
+    left: 0;
+    right: 0;
+  }
   .where {
     display: flex;
     align-items: baseline;
@@ -711,8 +718,8 @@
     flex-direction: column;
     gap: calc(var(--space) * 3);
     padding: calc(var(--space) * 3);
-    background: var(--surface);
-    border: 1px solid transparent;
+    background: var(--surface-float);
+    border: 1px solid var(--edge);
     -webkit-backdrop-filter: var(--blur);
     backdrop-filter: var(--blur);
     border-radius: var(--radius);
@@ -1177,7 +1184,7 @@
   .sep {
     height: 1px;
     margin: var(--space) calc(var(--space) * 2);
-    background: var(--line);
+    background: var(--edge);
   }
   .count {
     flex: none;

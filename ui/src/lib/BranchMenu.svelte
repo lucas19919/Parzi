@@ -207,7 +207,7 @@
     padding: calc(var(--space) * 2);
     overflow-y: auto;
     background: var(--surface-raised);
-    border: 1px solid var(--line);
+    border: 1px solid var(--edge);
     border-radius: var(--radius);
     box-shadow: var(--shadow-float);
     -webkit-backdrop-filter: var(--blur);

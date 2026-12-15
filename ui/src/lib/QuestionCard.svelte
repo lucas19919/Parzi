@@ -401,7 +401,6 @@
   }
   .tile.on {
     background: var(--selected);
-    border-color: var(--accent);
   }
   .indicator {
     flex: none;

@@ -57,8 +57,30 @@ the find bar and dialogs. Everything inside them, controls and inline cards
 alike, shows its shape by fill alone (`--fill`, `--hover`, `--selected`), and
 a focused field fills rather than rings. The open tab in the title bar sits on
 the wallpaper too: it is the card's glass (`--surface`) with the card's edge,
-and on Home the composer's glass, which has none (2026-12-15).
+and on Home the composer's glass, which has none (2026-12-15). Every divider (the
+side pane's edge, row rules, menu separators, the title bar's rule) is the
+outline colour, `--edge`; `--line` is for tracks and fills, never a line.
 `lint-radii.mjs` rejects an outlined control.
+
+### Fills and lines, by role (2026-12-15)
+
+One token per role, everywhere. Pick the row, not a colour.
+
+| Role | Token |
+| --- | --- |
+| Card or pane on the wallpaper (session card, side pane, file) | `--surface`, edge `--edge`, no blur |
+| Composer, and Home's open tab (always the same fill) | `--surface-float`, edge `--edge`, blur; its tint (`--float-mix`) is worked out per theme in theme.ts so it stands off the ground 1.3× on dark themes and 1.16× on light ones |
+| Menu, popover, tooltip, toast, find bar | `--surface-raised`, edge `--edge`, blur, `--shadow-float` |
+| Dialog on the scrim (setup, image viewer) | `--panel`, edge `--edge` |
+| Open tab in the title bar | what it opens onto: `--surface` + `--edge` (on Home `--surface-float`, blur) |
+| Tab under the pointer | `--surface-hover` |
+| Quiet control or row under the pointer, keyboard cursor in a list | `--hover` |
+| Filled control (button, chip, code tools) | `--fill`, under the pointer `--fill-hover` |
+| Text field, search box, segmented track | `--fill`, focused `--selected`; never a ring |
+| Something picked (segment, menu item, tile, filter) | `--selected`; an accent edge only on a picture or a mark |
+| Every divider and outline | `--edge` |
+| Progress and usage tracks | `--line` (the only use of `--line`) |
+
 
 Text has four roles, global classes in `theme.css`. Use the class and set no
 font size, weight or colour next to it:

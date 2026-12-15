@@ -69,22 +69,57 @@ function syncArt() {
   root.style.setProperty("--scene-text", ground);
   root.style.setProperty("--theme-accent", accent.trim());
   root.style.setProperty("--scene-accent", luminance(accent) < 0.18 ? ground : accent.trim());
+  root.style.setProperty("--float-mix", `${floatMix(ground, css.getPropertyValue("--text"), light)}%`);
 }
 
-/** Relative luminance of any CSS colour (0 dark, 1 light); the canvas turns
- *  it into RGB. */
-function luminance(colour: string): number {
+/** How the composer and Home's open tab stand off the ground, as a contrast
+ *  ratio: the same on every theme. Dark needs more, the eye reads small steps
+ *  near black poorly. */
+const FLOAT_CONTRAST = { dark: 1.3, light: 1.16 };
+const FLOAT_ALPHA = 0.6;
+
+/** The share of the text colour that, mixed into the ground and laid on it
+ *  at the glass's 60%, reaches FLOAT_CONTRAST. A pure black ground needs far
+ *  more than graphite does for the same step. */
+function floatMix(ground: string, text: string, light: boolean): number {
+  const g = rgbOf(ground);
+  const t = rgbOf(text);
+  if (!g || !t) return 16;
+  const target = light ? FLOAT_CONTRAST.light : FLOAT_CONTRAST.dark;
+  const lum = (c: number[]) => luminanceOf(c[0], c[1], c[2]);
+  const lg = lum(g);
+  for (let p = 4; p <= 60; p++) {
+    const k = (p / 100) * FLOAT_ALPHA;
+    const l = lum(g.map((v, i) => v + (t[i] - v) * k));
+    const ratio = (Math.max(l, lg) + 0.05) / (Math.min(l, lg) + 0.05);
+    if (ratio >= target) return p;
+  }
+  return 60;
+}
+
+function rgbOf(colour: string): number[] | null {
   const c = document.createElement("canvas").getContext("2d");
-  if (!c || !colour.trim()) return 0;
+  if (!c || !colour.trim()) return null;
   c.fillStyle = "#000";
   c.fillStyle = colour.trim();
   c.fillRect(0, 0, 1, 1);
   const [r, g, b] = c.getImageData(0, 0, 1, 1).data;
+  return [r, g, b];
+}
+
+function luminanceOf(r: number, g: number, b: number): number {
   const lin = (v: number) => {
     const x = v / 255;
     return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
   };
   return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+
+/** Relative luminance of any CSS colour (0 dark, 1 light); the canvas turns
+ *  it into RGB. */
+function luminance(colour: string): number {
+  const c = rgbOf(colour);
+  return c ? luminanceOf(c[0], c[1], c[2]) : 0;
 }
 
 export function previewTheme(t: Theme) {
@@ -100,7 +135,23 @@ function clearPreview() {
   for (const n of THEME_VARS) s.removeProperty(n);
 }
 
-export function applyThemeCss(css: string) {
+const THEME_CACHE = "parzi.theme.css";
+
+/** The theme the window last showed, put back before the first paint, so a
+ *  reload doesn't flash the built-in colours until the backend answers. */
+export function applyCachedTheme() {
+  try {
+    const css = localStorage.getItem(THEME_CACHE);
+    if (css) applyThemeCss(css, false);
+  } catch {}
+}
+
+export function applyThemeCss(css: string, remember = true) {
+  if (remember) {
+    try {
+      localStorage.setItem(THEME_CACHE, css);
+    } catch {}
+  }
   document.querySelectorAll("style[data-parzi]").forEach((s) => s.remove());
   const style = document.createElement("style");
   style.setAttribute("data-parzi", "1");

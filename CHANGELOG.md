@@ -6,6 +6,14 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+- The composer and Home's open tab share one fill that stands off the ground by the same amount on every theme: stronger on the pure black Dark theme, and a warm paper tone on Light instead of near-white.
+- Opening the browser on Home brings in the session card with the pane beside the composer, over the dimmed picture, like a session.
+- Reloading keeps your theme and wallpaper from the first frame instead of flashing the default colours.
+- One look for every small thing: hovers, filled buttons, fields, picked items and focus each use one fill everywhere, and a focused field deepens its fill instead of drawing a ring.
+- Every divider, such as the line between a session and its side pane, is the same colour as the card outlines.
+- Pages an agent opens go into its session's side pane instead of a tab stacked onto the session's tab, and pages you open land in the side pane of the tab you're on. The title bar no longer groups tabs or shows a page count.
+- The composer stands out from what's behind it in both themes: a lighter glass on dark, near white on light, with the card's edge.
+
 ## 2.0.1 (2026-12-15)
 
 - Home and open files have the side pane too, folded until you open it with the handle on the right edge: an open Markdown file reads like a session without the composer, with Browser and Files beside it.

@@ -302,7 +302,7 @@
   .info.embedded :global(.card) {
     background: none;
     border: none;
-    border-bottom: 1px solid var(--line);
+    border-bottom: 1px solid var(--edge);
     border-radius: 0;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;

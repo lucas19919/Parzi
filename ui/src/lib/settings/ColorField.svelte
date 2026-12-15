@@ -79,7 +79,7 @@
     width: var(--w-ctl);
     height: var(--h-field);
     padding: 0 calc(var(--space) * 2);
-    background: var(--bg);
+    background: var(--fill);
     border: 1px solid transparent;
     border-radius: var(--radius-ctl);
     outline: none;
@@ -89,7 +89,7 @@
     text-transform: uppercase;
   }
   .hex:focus {
-    border-color: var(--accent);
+    background: var(--selected);
     box-shadow: none;
     color: var(--text);
   }

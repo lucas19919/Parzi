@@ -213,7 +213,7 @@
     flex-direction: column;
     margin-left: calc(var(--space) * 2);
     padding-left: calc(var(--space) * 4);
-    border-left: 1px solid var(--line);
+    border-left: 1px solid var(--edge);
   }
   .branch {
     position: relative;
@@ -227,7 +227,7 @@
     top: calc(var(--h) / 2);
     left: calc(var(--space) * -4);
     width: calc(var(--space) * 3);
-    border-top: 1px solid var(--line);
+    border-top: 1px solid var(--edge);
   }
   .output {
     font-size: var(--fs-sm);
