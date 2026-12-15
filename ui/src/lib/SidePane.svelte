@@ -276,7 +276,8 @@
     backdrop-filter: var(--blur);
     border-radius: var(--radius) var(--radius) 0 0;
   }
-  /* A small tab hung on the pane's left edge: > folds the pane away, < brings it back. */
+  /* A small tab hung on the pane's left edge: > folds the pane away, < brings
+     it back. Always the composer's glass, at rest and under the pointer. */
   .edge {
     position: absolute;
     top: 50%;
@@ -289,19 +290,18 @@
     justify-content: center;
     padding: 0;
     transform: translateY(-50%);
-    background: var(--fill);
-    border: 1px solid transparent;
+    background: var(--surface-float);
+    border: 1px solid var(--edge);
     border-right: none;
     border-radius: var(--radius-ctl) 0 0 var(--radius-ctl);
-    color: var(--faint);
+    -webkit-backdrop-filter: var(--blur);
+    backdrop-filter: var(--blur);
+    color: var(--muted);
     cursor: pointer;
-    opacity: 0.7;
-    transition: opacity var(--dur) ease, color var(--dur) ease, background var(--dur) ease;
+    transition: color var(--dur) ease;
   }
   .edge:hover,
   .edge:focus-visible {
-    opacity: 1;
-    background: var(--fill-hover);
     color: var(--text);
   }
   .edge.shut :global(svg) {

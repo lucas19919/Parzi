@@ -6,6 +6,8 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+- The side pane's handle is the composer's glass, at rest and under the pointer.
+
 ## 2.0.2 (2026-12-15)
 
 - The composer and Home's open tab share one fill that stands off the ground by the same amount on every theme: stronger on the pure black Dark theme, and a warm paper tone on Light instead of near-white.
