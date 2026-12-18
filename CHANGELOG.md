@@ -6,6 +6,8 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+## 2.0.5 (2026-12-18)
+
 - The side pane can split into two columns, so Session info or the plan stays in view beside a page or your files. Drag a tab onto the conversation, or use the split button in the pane's tabs; drag it back, or use the split's own button, to make it one column again.
 - Each tab remembers its own side pane: open, beside the conversation, or filling the window. Closing the last tab on Home or a file folds the pane away instead of leaving it empty.
 - Ctrl+B, Ctrl+J and Ctrl+L move you into the pane they open, and you're back in the composer when it folds away.
