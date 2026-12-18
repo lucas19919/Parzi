@@ -6,6 +6,8 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+## 2.0.6 (2026-12-18)
+
 - Ask Parzi from anywhere: Win+Alt+Space opens a composer over your desktop. Send, and the session runs in the background; Parzi rings when it's done. Change the shortcut in Settings, Ask Parzi.
 - Side chat: a second conversation in the side pane, with its own composer, about the session beside it.
 - Settings, Projects: rename projects, give them an icon and colour, and attach several folders to one. Projects start folded; open one to see its folders.
