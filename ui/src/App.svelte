@@ -26,7 +26,7 @@
   import { EMPTY_PANE, INFO_TAB, keepsPane, paneMode, savePanes, type PaneItem } from "./lib/sidePane";
   import {
     bindComposerFocus, infoDefault, infoWidth, narrow, notePaneView, openPane, paneAdd, paneClose,
-    paneContext, paneDoc, paneDocs, paneFile, paneMeetsInfo, paneNewTab, paneOpenFile, panePage, panes,
+    paneChatStarted, paneContext, paneDoc, paneDocs, paneFile, paneMeetsInfo, paneNewTab, paneOpenFile, panePage, panes,
     paneWidth, pickPane, resizePane, setPaneMode, toggleInfo, togglePane, DRAWER_ROOM, INFO_MAX, INFO_MIN, PANE_MAX, PANE_MIN,
   } from "./lib/paneStore";
   import FileReader, { fileDoc as diskDoc, imageDoc, isImagePath } from "./lib/FileReader.svelte";
@@ -65,7 +65,7 @@
   import { reveal } from "./lib/liveEvents";
   import { deskRows, type DeskCmd } from "./lib/desk";
   import { appActions, onKey, shortcut, type CommandHost } from "./lib/commands";
-  import { act, answerProposal, bindSessionHost, clearFinishedSessions, compact, dropApproval, dropCachedThread, dropQueued, fillDraft, fork, keepDraft, moveQueued, noteBranch, noteThreads, onEvent, permissionMode, persistDrafts, pinSession, refreshThreads, relocated, reload, remove, resumeQueue, retryLast, rewindTo, send, sendHeldNow, sendReply, session, settle, showDraft, showSession, sideTask, startDraft, stop, threadList, unhold } from "./lib/sessionController";
+  import { act, answerProposal, bellWhenDone, bindSessionHost, clearFinishedSessions, compact, dropApproval, dropCachedThread, dropQueued, fillDraft, fork, keepDraft, moveQueued, noteBranch, noteThreads, onEvent, permissionMode, persistDrafts, pinSession, refreshThreads, relocated, reload, remove, resumeQueue, retryLast, rewindTo, send, sendHeldNow, sendReply, session, settle, showDraft, showSession, sideTask, startDraft, stop, threadList, unhold } from "./lib/sessionController";
 
   const reduced = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   const motion = reduced ? { duration: 0 } : { duration: 200, easing: cubicOut };
@@ -81,6 +81,8 @@
   $: try {
     localStorage.setItem("parzi.bg.last", bg);
   } catch {}
+  // Surfaces are glass over a picture and matte without one (theme.css).
+  $: document.documentElement.toggleAttribute("data-wallpaper", !!bg);
 
   $: sessionMarks.set(
     Object.fromEntries<SessionMark>([
@@ -360,9 +362,12 @@
   $: paneHere = tab.kind === "session" || fileTab;
   $: pageStage = tab.kind === "page";
   $: sessionHasInfo = tab.kind === "session" && (hasSession || coverOn);
-  $: paneHasInfo = sessionHasInfo || pageStage;
+  // Home has the info too (where a new session would run), but its pane
+  // stays folded until opened, and opens on that info.
+  $: homeInfo = tab.kind === "session" && !sessionHasInfo && !tab.filePath;
+  $: paneHasInfo = sessionHasInfo || pageStage || homeInfo;
   $: paneKey = paneHere || pageStage ? tab.id : "";
-  $: paneContext.set({ key: paneKey, here: paneHere, hasInfo: paneHasInfo });
+  $: paneContext.set({ key: paneKey, here: paneHere, hasInfo: paneHasInfo, quiet: homeInfo });
   // A session or page shown takes the info default as its own choice; Home
   // turning into a session drops a fold made on Home.
   let infoMet = "";
@@ -375,7 +380,7 @@
     if (has) paneMeetsInfo(key, became);
   }
   $: pane = $panes[paneKey] ?? EMPTY_PANE;
-  $: mode = paneKey ? paneMode(pane, paneHasInfo, $infoDefault) : "closed";
+  $: mode = paneKey ? paneMode(pane, paneHasInfo, $infoDefault && !homeInfo) : "closed";
   $: panePages = $tabs.filter((t) => t.pane && t.group === paneKey);
   $: paneActive = pane.active === INFO_TAB ? null : (pane.items.find((i) => i.id === pane.active) ?? null);
   $: paneShowingInfo = paneHasInfo && pane.active === INFO_TAB;
@@ -1032,6 +1037,7 @@
   function showFromDesk(cmd: DeskCmd) {
     if (cmd.what === "session" && cmd.id) {
       const id = cmd.id;
+      if (cmd.quick) bellWhenDone(id);
       if (cmd.focus !== false) openSession(id);
       else if (!$tabs.some((t) => t.sessionId === id)) {
         const t = sessionTab(id, displayTitle(cmd.title, "Session"));
@@ -1398,6 +1404,9 @@
               on:recover={(e) => recoverPage(e.detail.id)}
               on:resume={(e) => patchTab(e.detail.id, { crashed: undefined })}
               on:attach={(e) => void attachShot(e.detail.id)}
+              chat={sessionHasInfo && shown ? { parent: shown, title: meta?.title || tab.title, model: comp.model, effort: comp.effort } : null}
+              on:chatStarted={(e) => paneChatStarted(e.detail.id, e.detail.session)}
+              on:openSession={(e) => openSession(e.detail.id)}
             >
               <svelte:fragment slot="info">
                 <SessionInfo
@@ -1553,55 +1562,13 @@
   .on-home :global(.topbar .tabs .tab.active) {
     background: var(--surface-float);
   }
-  /* Light theme, picture filling the window: Home is a dark scene (the
-     theme marks data-scene). Over the picture the theme's colours swap,
-     its text colour the ground and its ground the text, so the title bar
-     and the line above the composer read as on a dark theme. Cards and the
-     composer keep the light theme's own colours: light frosted glass with
-     dark text, like light widgets on a dark wallpaper. The open tab and
-     toggles that are on are the same light glass. */
-  :global(html[data-scene="dark"]) .over-art {
-    --bg: var(--scene-bg);
-    --text: var(--scene-text);
-    --accent: var(--scene-accent);
-  }
-  :global(html[data-scene="dark"]) .over-art :global(:is(.info .card, .pane .card, .reader .card, .ob .box, .tabs .tab.active, .tabs .tab:hover, .panel-btn.active, .panel-btn:hover)) {
-    --bg: var(--scene-text);
-    --text: var(--scene-bg);
-    --accent: var(--theme-accent);
-    color-scheme: light;
-  }
-  /* The colours made from the pair, made again wherever it changes. */
-  :global(html[data-scene="dark"]) .over-art,
-  :global(html[data-scene="dark"]) .over-art :global(:is(.info .card, .pane .card, .reader .card, .ob .box, .tabs .tab.active, .tabs .tab:hover, .panel-btn.active, .panel-btn:hover)) {
-    --panel: color-mix(in srgb, var(--text) 6%, var(--bg));
-    --muted: color-mix(in srgb, var(--text) 78%, var(--bg));
-    --line: color-mix(in srgb, var(--text) 12%, var(--bg));
-    --faint: color-mix(in srgb, var(--muted) 62%, var(--bg));
-    --hover: color-mix(in srgb, var(--text) 6%, transparent);
-    --fill: color-mix(in srgb, var(--text) 8%, transparent);
-    --selected: color-mix(in srgb, var(--text) 10%, transparent);
-    --fill-hover: color-mix(in srgb, var(--text) 14%, transparent);
-    --surface: color-mix(in srgb, var(--panel) 52%, transparent);
-    --surface-hover: color-mix(in srgb, var(--panel) 30%, transparent);
-    --surface-raised: color-mix(in srgb, var(--panel) 72%, transparent);
-    --surface-float: color-mix(in srgb, var(--panel) 60%, transparent);
-    --edge: color-mix(in srgb, var(--text) 9%, transparent);
-    --link: color-mix(in srgb, var(--accent) 70%, var(--text));
-    --ok-text: color-mix(in srgb, var(--ok) 40%, var(--text));
-    --warn-text: color-mix(in srgb, var(--warn) 35%, var(--text));
-    --bad-text: color-mix(in srgb, var(--bad) 62%, var(--text));
-    --accent-hover: color-mix(in srgb, var(--accent) 86%, var(--text));
-    color: var(--text);
-  }
-  :global(html[data-scene="dark"]) .over-art {
-    color-scheme: dark;
-  }
-  /* Light glass holds more of its own colour than dark glass: at half
-     strength it turns grey over a dimmed picture. */
-  :global(html[data-scene="dark"]) .over-art :global(:is(.info .card, .pane .card, .reader .card, .ob .box, .tabs .tab.active, .tabs .tab:hover, .panel-btn.active, .panel-btn:hover)) {
-    --surface: color-mix(in srgb, var(--panel) 80%, transparent);
-    --surface-hover: color-mix(in srgb, var(--panel) 50%, transparent);
+  /* Light theme over the picture: the title bar is a strip of the same
+     glass as the cards, so dark tab titles read on any picture without a
+     white fade over it. */
+  :global(html[data-tone="light"]) .over-art :global(.topbar) {
+    background: color-mix(in srgb, var(--card) 60%, transparent);
+    -webkit-backdrop-filter: var(--blur);
+    backdrop-filter: var(--blur);
   }
   /* Light theme, text straight on the picture: the full text colour instead
      of grey, with a hairline edge in the page colour, not a glow. */
@@ -1715,17 +1682,21 @@
     }
   }
 
+  /* The other corner of the page bar: a pill's height, 12px from the top
+     and the side like the first tab, so both corners read the same. */
   .stage-corner {
     position: absolute;
-    top: var(--space);
-    right: var(--space);
+    top: calc(var(--space) * 3);
+    right: calc(var(--space) * 3);
     z-index: 6;
     display: flex;
     align-items: center;
     gap: var(--space);
   }
   .corner-btn {
-    border-radius: var(--radius-ctl);
+    width: var(--h);
+    height: var(--h);
+    border-radius: 50%;
   }
   .cover :global(nav),
   .cover :global(header),

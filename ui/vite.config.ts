@@ -24,6 +24,8 @@ export default defineConfig({
   build: {
     target: "es2021",
     rollupOptions: {
+      // The app, and Ask Parzi's floating composer (src-tauri/src/quick.rs).
+      input: { main: "index.html", quick: "quick.html" },
       output: {
         // Stable vendor/md chunks keep app-code hashes churn-free
         // across releases; heavy renderers split off by dynamic import.

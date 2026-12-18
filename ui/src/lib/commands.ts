@@ -163,7 +163,7 @@ export function appActions(h: CommandHost): AppAction[] {
     {
       id: "settings.open",
       title: "Open Settings at a page",
-      args: [{ name: "section", type: "string", choices: ["general", "providers", "connections", "appearance"] }],
+      args: [{ name: "section", type: "string", choices: ["general", "projects", "providers", "connections", "appearance"] }],
       run: (a) => {
         h.openSettings(String(a.section ?? "general"));
         return `Opened Settings, ${a.section ?? "general"}. Use app_screen to see its controls.`;

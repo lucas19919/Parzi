@@ -29,6 +29,15 @@ pub struct NoteMeta {
     pub folder: Option<String>,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub folders: std::collections::BTreeMap<String, String>,
+    /// A project's folders on this device after `folder` (`folders@<device>`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub more_folders: Vec<String>,
+    /// A project's colour, a palette name (`blue`), for its icon.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    /// A project's icon: a letter or two, or an emoji, instead of its initial.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
     pub source: Option<String>,
     pub pinned: bool,
     #[serde(default)]
@@ -54,7 +63,16 @@ impl NoteMeta {
 pub struct Project {
     pub slug: String,
     pub title: String,
+    /// The first of `folders`: where a new session in the project starts.
     pub folder: String,
+    /// Every folder of the project on this device; a session in any of them is in it.
+    #[serde(default)]
+    pub folders: Vec<String>,
+    /// Its icon's colour (a palette name) and characters, when chosen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
     pub note: String,
     pub notes: Vec<String>,
 }
@@ -162,6 +180,14 @@ pub fn archive_project(slug: &str, on: bool) -> Result<Project> {
 
 pub fn delete_project(slug: &str) -> Result<String> {
     Vault::open()?.project_delete(slug)
+}
+
+pub fn set_project_folders(slug: &str, folders: &[String]) -> Result<Project> {
+    Vault::open()?.project_set_folders(slug, folders)
+}
+
+pub fn set_project_look(slug: &str, color: Option<&str>, icon: Option<&str>) -> Result<Project> {
+    Vault::open()?.project_look(slug, color, icon)
 }
 
 #[must_use]
@@ -454,9 +480,78 @@ impl Vault {
             slug: slug.to_string(),
             title: meta.title.clone(),
             folder: meta.folder.clone().unwrap_or_default(),
+            folders: folders_of(&meta),
+            color: meta.color.clone(),
+            icon: meta.icon.clone(),
             note: meta.path.clone(),
             notes: vec![],
         })
+    }
+
+    /// Sets a project's folders on this device: the first is `folder@`, the
+    /// rest `folders@`. A project keeps at least one.
+    fn project_set_folders(&self, slug: &str, folders: &[String]) -> Result<Project> {
+        let mut list: Vec<String> = vec![];
+        for f in folders.iter().map(|f| f.trim()).filter(|f| !f.is_empty()) {
+            if !list.iter().any(|o| o.eq_ignore_ascii_case(f)) {
+                list.push(f.to_string());
+            }
+        }
+        let Some(first) = list.first().cloned() else {
+            return Err(ParziError::Validation("a project needs a folder".into()));
+        };
+        let (rel, full) = self.project_note(slug)?;
+        let raw = read_whole(&full, &rel)?;
+        let device = self.device();
+        let one = format!("folder@{device}");
+        let more = format!("folders@{device}");
+        let text = rewrite_raw(
+            &raw,
+            &[
+                ("folder", None),
+                (one.as_str(), Some(format!("{one}: {}", yaml_quote(&first)))),
+                (more.as_str(), list_line(&more, &list[1..], true)),
+            ],
+        )?;
+        atomic_write(&full, &text)?;
+        self.projects()
+            .into_iter()
+            .find(|p| p.note.eq_ignore_ascii_case(&rel))
+            .ok_or_else(|| ParziError::Store(format!("project note `{rel}` did not read back")))
+    }
+
+    /// A project's icon: its colour (a palette name) and its characters (a
+    /// letter or two, or an emoji); None puts back the default.
+    fn project_look(&self, slug: &str, color: Option<&str>, icon: Option<&str>) -> Result<Project> {
+        let clean = |v: Option<&str>, most: usize| {
+            v.map(str::trim)
+                .filter(|v| !v.is_empty())
+                .map(|v| v.chars().take(most).collect::<String>())
+        };
+        let color = clean(color, 24);
+        if color
+            .as_deref()
+            .is_some_and(|c| !c.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '-'))
+        {
+            return Err(ParziError::Validation(
+                "a project colour is a palette name".into(),
+            ));
+        }
+        let icon = clean(icon, 2);
+        let (rel, full) = self.project_note(slug)?;
+        let raw = read_whole(&full, &rel)?;
+        let text = rewrite_raw(
+            &raw,
+            &[
+                ("color", color.map(|c| format!("color: {}", yaml_quote(&c)))),
+                ("icon", icon.map(|i| format!("icon: {}", yaml_quote(&i)))),
+            ],
+        )?;
+        atomic_write(&full, &text)?;
+        self.projects()
+            .into_iter()
+            .find(|p| p.note.eq_ignore_ascii_case(&rel))
+            .ok_or_else(|| ParziError::Store(format!("project note `{rel}` did not read back")))
     }
 
     fn project_delete(&self, slug: &str) -> Result<String> {
@@ -504,8 +599,10 @@ impl Vault {
                 let Some(f) = front_fields(&e.path(), &device).filter(|f| !f.archived) else {
                     continue;
                 };
-                if let Some(folder) = f.folder.filter(|d| !d.trim().is_empty()) {
-                    out.push((slug.to_string(), folder.trim().to_string()));
+                for folder in f.folder.iter().chain(&f.more_here) {
+                    if !folder.trim().is_empty() {
+                        out.push((slug.to_string(), folder.trim().to_string()));
+                    }
                 }
             }
         }
@@ -522,10 +619,20 @@ impl Vault {
         let at = named
             .and_then(|slug| all.iter().position(|p| p.slug == slug))
             .or_else(|| {
-                deepest(
+                let each: Vec<(usize, &str, &str)> = all
+                    .iter()
+                    .enumerate()
+                    .flat_map(|(i, p)| {
+                        p.folders
+                            .iter()
+                            .map(move |f| (i, p.slug.as_str(), f.as_str()))
+                    })
+                    .collect();
+                let hit = deepest(
                     &cwd.to_string_lossy(),
-                    all.iter().map(|p| (p.slug.as_str(), p.folder.as_str())),
-                )
+                    each.iter().map(|(_, s, f)| (*s, *f)),
+                )?;
+                Some(each[hit].0)
             });
         let project = at.and_then(|at| all.into_iter().nth(at));
         assemble(&notes, project)
@@ -782,6 +889,12 @@ struct Fields {
     tags: Vec<String>,
     folder: Option<String>,
     folders: std::collections::BTreeMap<String, String>,
+    /// `folders@<device>`: a project's folders after its first, per device.
+    more: std::collections::BTreeMap<String, Vec<String>>,
+    /// `more` for this device.
+    more_here: Vec<String>,
+    color: Option<String>,
+    icon: Option<String>,
     source: Option<String>,
     description: Option<String>,
     pinned: bool,
@@ -932,6 +1045,9 @@ fn parse(
             tags: f.tags,
             folder: f.folder,
             folders: f.folders,
+            more_folders: f.more_here,
+            color: f.color,
+            icon: f.icon,
             source: f.source,
             pinned: f.pinned,
             archived: f.archived,
@@ -1110,6 +1226,7 @@ fn fields_for(blocks: &[Block], device: &str) -> Fields {
         .get(device)
         .cloned()
         .or_else(|| f.folders.get("").cloned().filter(|_| f.folders.len() == 1));
+    f.more_here = f.more.get(device).cloned().unwrap_or_default();
     f
 }
 
@@ -1123,6 +1240,12 @@ fn fields_raw(blocks: &[Block]) -> Fields {
                     f.folders.insert(String::new(), path);
                 }
             }
+            Some(k) if k.starts_with("folders@") => {
+                let dev = &k["folders@".len()..];
+                if crate::device::valid_id(dev) {
+                    f.more.insert(dev.to_string(), b.list());
+                }
+            }
             Some(k) if k.starts_with("folder@") => {
                 let dev = &k["folder@".len()..];
                 if let Some(path) = b.scalar().filter(|p| !p.trim().is_empty()) {
@@ -1131,6 +1254,8 @@ fn fields_raw(blocks: &[Block]) -> Fields {
                     }
                 }
             }
+            Some("color") => f.color = b.scalar().filter(|c| !c.trim().is_empty()),
+            Some("icon") => f.icon = b.scalar().filter(|c| !c.trim().is_empty()),
             Some("source") => f.source = b.scalar(),
             Some("description") => f.description = b.text(),
             Some("projects") => f.projects = b.list(),
@@ -1373,11 +1498,26 @@ fn projects_of(notes: &[Note]) -> Vec<Project> {
                 slug: slug.to_string(),
                 title: home.meta.title.clone(),
                 folder: folder.to_string(),
+                folders: folders_of(&home.meta),
+                color: home.meta.color.clone(),
+                icon: home.meta.icon.clone(),
                 note: home.meta.path.clone(),
                 notes,
             })
         })
         .collect()
+}
+
+/// A project note's folders on this device: its first, then the rest, each once.
+fn folders_of(meta: &NoteMeta) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    for f in meta.folder.iter().chain(&meta.more_folders) {
+        let f = f.trim();
+        if !f.is_empty() && !out.iter().any(|o| o.eq_ignore_ascii_case(f)) {
+            out.push(f.to_string());
+        }
+    }
+    out
 }
 
 fn note_in_project_folder(path: &str, prefix: &str) -> bool {
@@ -1713,6 +1853,56 @@ mod tests {
             "{raw}"
         );
         assert!(!raw.contains("\nfolder:"), "{raw}");
+    }
+
+    #[test]
+    fn a_project_holds_several_folders_and_each_routes_to_it() {
+        let d = tempfile::tempdir().unwrap();
+        let pc = Vault::at_device(d.path(), "pc-windows");
+        let laptop = Vault::at_device(d.path(), "laptop-macos");
+        pc.project_upsert(Some("app"), "App", "/src/app").unwrap();
+        let p = pc
+            .project_set_folders(
+                "app",
+                &[
+                    "/src/app".into(),
+                    "/src/api".into(),
+                    " ".into(),
+                    "/SRC/API".into(),
+                ],
+            )
+            .unwrap();
+        assert_eq!(p.folder, "/src/app", "the first is where it starts");
+        assert_eq!(
+            p.folders,
+            ["/src/app", "/src/api"],
+            "blank and repeated folders go"
+        );
+        assert_eq!(pc.project_at("/src/api/server").as_deref(), Some("app"));
+        let ctx = pc.context(Path::new("/src/api"), None).unwrap();
+        assert_eq!(ctx.project.map(|p| p.slug).as_deref(), Some("app"));
+        assert!(
+            laptop.projects()[0].folders.is_empty(),
+            "another device has none of them"
+        );
+        // Back to one folder: the list goes, the first stays.
+        let p = pc.project_set_folders("app", &["/src/api".into()]).unwrap();
+        assert_eq!(p.folders, ["/src/api"]);
+        assert!(!pc.read("projects/app.md").unwrap().contains("folders@"));
+        assert!(
+            pc.project_set_folders("app", &[]).is_err(),
+            "a project keeps a folder"
+        );
+        // Its look: a colour and up to two characters, read back and cleared.
+        let p = pc.project_look("app", Some("teal"), Some(" APX ")).unwrap();
+        assert_eq!(
+            (p.color.as_deref(), p.icon.as_deref()),
+            (Some("teal"), Some("AP"))
+        );
+        assert!(pc.project_look("app", Some("red; x: y"), None).is_err());
+        let p = pc.project_look("app", None, None).unwrap();
+        assert_eq!((p.color, p.icon), (None, None));
+        assert_eq!(p.folders, ["/src/api"], "the folders stay");
     }
 
     #[test]

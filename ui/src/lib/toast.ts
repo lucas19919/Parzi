@@ -73,7 +73,10 @@ export function chime(ok: boolean) {
   try {
     ctx ??= new AudioContext();
     if (ctx.state === "suspended") {
-      void ctx.resume().catch(() => {});
+      // Woken, it plays: a run ending while Parzi is in the background is
+      // exactly when the sound matters.
+      const c = ctx;
+      void c.resume().then(() => c.state === "running" && chime(ok)).catch(() => {});
       return;
     }
     const t = ctx.currentTime;

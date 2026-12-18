@@ -27,6 +27,7 @@ mod files;
 mod job;
 mod onboard;
 mod pagectl;
+mod quick;
 mod remote;
 mod search;
 mod sessions;
@@ -648,6 +649,50 @@ fn mark_closed() {
     }
 }
 
+/// How the main window came forward.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Shown {
+    /// It was there (maybe minimized or hidden).
+    Existing,
+    /// It had been closed and was made again: its page is still loading.
+    Remade,
+    Failed,
+}
+
+/// Brings the main window forward, making it again from its config when it
+/// was closed (Parzi can outlive it: a second launch, the quick composer).
+pub(crate) fn show_main(app: &AppHandle) -> Shown {
+    if let Some(w) = app.get_window("main") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+        return Shown::Existing;
+    }
+    let Some(cfg) = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|w| w.label == "main")
+        .cloned()
+    else {
+        return Shown::Failed;
+    };
+    match tauri::WebviewWindowBuilder::from_config(app, &cfg).and_then(|b| b.build()) {
+        Ok(w) => {
+            #[cfg(target_os = "windows")]
+            dwm::round_window_corners(&w);
+            let _ = w.show();
+            let _ = w.set_focus();
+            Shown::Remade
+        }
+        Err(e) => {
+            tracing::error!("could not reopen the window: {e}");
+            Shown::Failed
+        }
+    }
+}
+
 fn main() {
     // `parzi connector ...` from a session's shell, through the shim in
     // ~/.parzi/bin when no CLI is installed: answer it and exit, no window.
@@ -714,36 +759,11 @@ fn main() {
                 (!cwd.is_empty()).then(|| std::path::Path::new(&cwd)),
             );
             queue_open_files(app, paths);
-            if let Some(w) = app.get_window("main") {
-                let _ = w.unminimize();
-                let _ = w.show();
-                let _ = w.set_focus();
-                return;
-            }
-            let Some(cfg) = app
-                .config()
-                .app
-                .windows
-                .iter()
-                .find(|w| w.label == "main")
-                .cloned()
-            else {
+            if show_main(app) == Shown::Failed {
                 app.exit(0);
-                return;
-            };
-            match tauri::WebviewWindowBuilder::from_config(app, &cfg).and_then(|b| b.build()) {
-                Ok(w) => {
-                    #[cfg(target_os = "windows")]
-                    dwm::round_window_corners(&w);
-                    let _ = w.show();
-                    let _ = w.set_focus();
-                }
-                Err(e) => {
-                    tracing::error!("could not reopen the window: {e}");
-                    app.exit(0);
-                }
             }
         }))
+        .plugin(quick::plugin())
         .setup(move |app| {
             mark_running();
             orch.recover().ok();
@@ -811,6 +831,7 @@ fn main() {
                     tracing::warn!("window crash recovery not attached: {e}");
                 }
             }
+            quick::register(app.handle());
             watchdog::start(app.handle());
             std::thread::spawn(connector_shim::install);
             browser::warm_up();
@@ -851,6 +872,11 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             artifact_frame::artifact_frame,
+            quick::quick_close,
+            quick::quick_started,
+            quick::quick_shortcut,
+            quick::quick_shortcut_set,
+            quick::quick_shortcut_pause,
             app_version,
             restart_app,
             updates::update_check,
@@ -899,6 +925,9 @@ fn main() {
             brain::brain_delete,
             brain::brain_projects,
             brain::brain_project_upsert,
+            brain::brain_project_folders,
+            brain::brain_project_delete,
+            brain::brain_project_look,
             brain::brain_context,
             brain::brain_open,
             sessions::list_threads,

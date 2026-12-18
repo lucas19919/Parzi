@@ -26,6 +26,8 @@ export interface DeskCmd {
   key?: string;
   allow?: boolean;
   label?: string;
+  /** A session started from Ask Parzi: opened in the background, and its end rings. */
+  quick?: boolean;
 }
 
 export function deskRows(tabs: Tab[]): DeskTab[] {

@@ -180,6 +180,22 @@
   :global(html[data-tone="light"]) .shade::before {
     background: none;
   }
+  /* No white fade on a light theme: fading the picture into a near-white
+     ground reads as a vignette. The band runs at full strength under the
+     tabs and ends on a short fade; behind a session its veil is light, so
+     the blurred picture still shows through the glass. */
+  :global(html[data-tone="light"]) .art {
+    --art-top: 1;
+    -webkit-mask-image: linear-gradient(to bottom, black 0, black 84%, transparent 100%);
+    mask-image: linear-gradient(to bottom, black 0, black 84%, transparent 100%);
+  }
+  :global(html[data-tone="light"][data-art-fill="full"]) .art {
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  :global(html[data-tone="light"]) .veil {
+    background: color-mix(in srgb, var(--bg) 30%, transparent);
+  }
   :global(html[data-tone="light"]) .grain {
     mix-blend-mode: soft-light;
     opacity: min(1, calc(var(--dither, 0.055) * 3));

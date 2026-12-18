@@ -5,6 +5,7 @@
   import PageView from "./PageView.svelte";
   import FileReader from "./FileReader.svelte";
   import FileTree from "./FileTree.svelte";
+  import SideChat from "./SideChat.svelte";
   import ResizeGrip from "./ResizeGrip.svelte";
   import { api, type SessionMeta } from "./api";
   import { INFO_TAB, leafName, underFolder, type PaneState } from "./sidePane";
@@ -22,6 +23,8 @@
   export let folder = "";
   /** The session's plan, shown in a Plan tab. */
   export let plan: SessionMeta["plan"] = null;
+  /** What a side chat sits beside: the session on screen and the composer's model. Null where there is no session. */
+  export let chat: { parent: string; title: string; model: string; effort: string } | null = null;
   /** Whether the pinned Session info tab is available (active session, not bare Home). */
   export let hasInfo = false;
   /** Number of running helper agents, shown as a subtle dot on the pinned icon. */
@@ -41,7 +44,9 @@
 
   const dispatch = createEventDispatcher<{
     /** from: the New tab the pick fills, if any. */
-    add: { kind: "browser" | "files" | "plan"; url?: string; from?: string };
+    add: { kind: "browser" | "files" | "plan" | "chat"; url?: string; from?: string };
+    chatStarted: { id: string; session: string };
+    openSession: { id: string };
     pick: { id: string };
     close: { id: string };
     launcher: void;
@@ -90,10 +95,11 @@
     }, 120);
   }
 
-  const LAUNCH: { kind: "browser" | "files" | "plan"; icon: IconName; label: string; hint: string }[] = [
+  const LAUNCH: { kind: "browser" | "files" | "plan" | "chat"; icon: IconName; label: string; hint: string }[] = [
     { kind: "browser", icon: "globe", label: "Browser", hint: "Open a web page" },
     { kind: "files", icon: "folder", label: "Files", hint: "Browse project files" },
     { kind: "plan", icon: "plan", label: "Plan", hint: "View session checklist" },
+    { kind: "chat", icon: "chat", label: "Side chat", hint: "Ask without leaving the session" },
   ];
   $: steps = plan?.items ?? [];
   $: stepsDone = steps.filter((i) => i.state === "done").length;
@@ -176,6 +182,20 @@
           {#key `${current.id}:${docs[current.id].version}`}
             <FileReader doc={docs[current.id]} {folder} full />
           {/key}
+        {:else if current?.kind === "chat"}
+          {@const item = current}
+          {#key item.id}
+            <SideChat
+              session={item.session ?? ""}
+              parent={chat?.parent ?? ""}
+              parentTitle={chat?.title ?? ""}
+              model={chat?.model ?? ""}
+              effort={chat?.effort ?? ""}
+              {folder}
+              on:started={(e) => dispatch("chatStarted", { id: item.id, session: e.detail.session })}
+              on:open={(e) => dispatch("openSession", { id: e.detail.session })}
+            />
+          {/key}
         {:else if current?.kind === "plan"}
           <div class="plan">
             <div class="plan-head">
@@ -219,7 +239,7 @@
               />
             </form>
             <div class="launch-list">
-              {#each LAUNCH.filter((l) => hasInfo || l.kind !== "plan") as l (l.kind)}
+              {#each LAUNCH.filter((l) => (l.kind === "chat" || l.kind === "plan" ? !!chat : true)) as l (l.kind)}
                 {@const off = l.kind === "plan" && !steps.length}
                 <button class="go" disabled={off} use:tooltip={off ? "This session has no plan yet" : ""} on:click={() => dispatch("add", { kind: l.kind, from: fills })}>
                   <Icon name={l.icon} />

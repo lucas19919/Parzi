@@ -9,6 +9,7 @@
   import { folderName } from "./tabs";
   import { sameDir } from "./paths";
   import { popover, placeAbove } from "./popover";
+  import ProjectIcon from "./ProjectIcon.svelte";
   import { tooltip } from "./tooltip";
 
   /** The project picker: the composer's "Let's build in" menu, and the
@@ -133,7 +134,7 @@
   {#each projects as p (p.slug)}
     <div class="opt-row" class:on={remote ? !!p.folder && p.folder === remoteCwd : project?.slug === p.slug}>
       <button class="opt grow" on:click={() => chooseProject(p)}>
-        <Icon name="project" />
+        <ProjectIcon title={p.title} color={p.color} icon={p.icon} size="sm" />
         <span class="name truncate">{p.title}</span>
         {#if !p.folder}<span class="count">No folder yet</span>{:else if !remote && sameDir(p.folder, folder) && branch}<span class="count">{branch}</span>{/if}
       </button>

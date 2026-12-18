@@ -169,7 +169,7 @@ export interface ParziConfig {
 
 export interface Theme {
   font: { family: string; size: number; mono: string; mono_size: number };
-  colors: { sidebar: string; stage: string; accent: string; text: string; text_dim: string; bar: string; border: string; panel?: string };
+  colors: { sidebar: string; stage: string; accent: string; text: string; text_dim: string; bar: string; border: string; card?: string; raised?: string; outline?: string };
   background: {
     image: string;
     height: number;
@@ -390,7 +390,13 @@ export interface NoteMeta {
 export interface Project {
   slug: string;
   title: string;
+  /** The first of `folders`: where a new session in the project starts. */
   folder: string;
+  /** Every folder of the project on this computer. */
+  folders: string[];
+  /** Its icon: a palette colour name and up to two characters, when chosen. */
+  color?: string;
+  icon?: string;
   note: string;
   notes: string[];
 }
@@ -447,6 +453,12 @@ export const brain = {
   projects: () => invoke<Project[]>("brain_projects"),
   upsertProject: (title: string, folder: string, slug?: string) =>
     invoke<Project>("brain_project_upsert", { title, folder, slug: slug ?? null }),
+  /** A project's folders on this computer, the first being where it starts. */
+  setProjectFolders: (slug: string, folders: string[]) => invoke<Project>("brain_project_folders", { slug, folders }),
+  /** A project's icon colour (palette name) and characters; null puts back the default. */
+  setProjectLook: (slug: string, color: string | null, icon: string | null) => invoke<Project>("brain_project_look", { slug, color, icon }),
+  /** Removes a project: its note goes, its folders and files stay. */
+  deleteProject: (slug: string) => invoke<string>("brain_project_delete", { slug }),
   context: (cwd: string) => invoke<BrainContext | null>("brain_context", { cwd }),
   open: (path: string, target: "file" | "folder" | "obsidian") => invoke<void>("brain_open", { path, target }),
 };
@@ -486,6 +498,21 @@ export interface BrowserPrefs {
   agentSignIns: boolean;
   windows: boolean;
 }
+
+/** Ask Parzi's global shortcut (src-tauri/src/quick.rs), written as the hotkey library reads it: "Super+Alt+Space". */
+export interface QuickShortcut {
+  shortcut: string;
+  active: boolean;
+  problem: string | null;
+}
+
+export const quickShortcut = {
+  get: () => invoke<QuickShortcut>("quick_shortcut"),
+  /** "" turns it off. Refused when another program holds the keys. */
+  set: (shortcut: string) => invoke<QuickShortcut>("quick_shortcut_set", { shortcut }),
+  /** Lets the keys go while new ones are recorded; false takes them back. */
+  pause: (on: boolean) => invoke<void>("quick_shortcut_pause", { on }),
+};
 
 export const browserPrefs = {
   get: () => invoke<BrowserPrefs>("browser_prefs"),

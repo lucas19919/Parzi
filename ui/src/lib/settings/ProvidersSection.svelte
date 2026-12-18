@@ -221,7 +221,7 @@
   {#if places.length}
     <div class="pref-section">
       <div class="rows">
-        <div class="row ctl-row">
+        <div class="row">
           <span class="row-label">Agents on</span>
           <span class="row-ctl auto">
             {#if where === "remote"}

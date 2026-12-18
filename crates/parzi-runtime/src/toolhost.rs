@@ -1530,7 +1530,11 @@ impl ToolHost {
                     "accent",
                     "background",
                     "text",
+                    "card",
+                    // What older agents call the card.
                     "panel",
+                    "raised",
+                    "outline",
                     "wallpaper",
                     "cards",
                     "dither",

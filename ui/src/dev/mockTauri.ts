@@ -3,6 +3,8 @@ import { mockConvertFileSrc, mockIPC, mockWindows } from "@tauri-apps/api/mocks"
 const params = new URLSearchParams(location.search);
 const mockKeys = new Set<string>();
 const view = params.get("view") ?? "session";
+let mockShortcut = "Super+Alt+Space";
+const mockFolders: Record<string, string[]> = { "memory-ai": ["D:\\Repos\\memory-ai", "D:\\Repos\\memory-ai-web"] };
 const turns = Math.max(1, Number(params.get("turns")) || 40);
 
 const now = Date.now();
@@ -365,14 +367,15 @@ const theme = {
   // ?pack=dark|graphite|light|tokyo: a built-in pack's colours.
   colors: params.get("pack")
     ? ({
-        dark: { sidebar: "#000000", stage: "#000000", accent: "#E8E8E8", text: "#F2F2F2", text_dim: "#9b9b9b", bar: "#0a0a0a", border: "#222222", panel: "" },
-        graphite: { sidebar: "#0F0F0F", stage: "#161616", accent: "#E8E8E8", text: "#ECECEC", text_dim: "#9b9b9b", bar: "#1c1c1c", border: "#2a2a2a", panel: "" },
-        light: { sidebar: "#F6F0E6", stage: "#F6F0E6", accent: "#4A4238", text: "#4A4238", text_dim: "#70685E", bar: "#FBF7F1", border: "#E6DCCE", panel: "#FBF7F1" },
-        tokyo: { sidebar: "#16161E", stage: "#1A1B26", accent: "#7AA2F7", text: "#C0CAF5", text_dim: "#565f89", bar: "#1f2030", border: "#292e42", panel: "" },
+        // As the built-in packs are (parzi-core paths.rs BUILTIN_PACKS).
+        dark: { sidebar: "#000000", stage: "#000000", card: "#0E0E0E", raised: "#161616", outline: "#262626", accent: "#E8E8E8", text: "#F2F2F2", text_dim: "#8A8A8A", bar: "#0A0A0A", border: "#1F1F1F" },
+        graphite: { sidebar: "#0F0F0F", stage: "#161616", card: "#1E1E1E", raised: "#252525", outline: "#333333", accent: "#E8E8E8", text: "#ECECEC", text_dim: "#9B9B9B", bar: "#1C1C1C", border: "#2A2A2A" },
+        light: { sidebar: "#F3EEE6", stage: "#F3EEE6", card: "#FBF8F3", raised: "#FFFFFF", outline: "#DDD3C5", accent: "#4A4238", text: "#3A342C", text_dim: "#70685E", bar: "#FBF8F3", border: "#DDD3C5" },
+        tokyo: { sidebar: "#16161E", stage: "#1A1B26", card: "#1F2335", raised: "#24283B", outline: "#3B4261", accent: "#7AA2F7", text: "#C0CAF5", text_dim: "#9AA5CE", bar: "#16161E", border: "#3B4261" },
       } as Record<string, Record<string, string>>)[params.get("pack")!]
     : params.get("light")
-    ? { sidebar: "#f2f1ee", stage: "#f7f6f3", accent: "#1f1f1f", text: "#1c1c1c", text_dim: "#6b6b6b", bar: "#efeeea", border: "#dcdad5", panel: "" }
-    : { sidebar: "#0f0f0f", stage: "#161616", accent: "#e8e8e8", text: "#ececec", text_dim: "#9b9b9b", bar: "#1c1c1c", border: "#2a2a2a", panel: "" },
+    ? { sidebar: "#f2f1ee", stage: "#f7f6f3", card: "", raised: "", outline: "", accent: "#1f1f1f", text: "#1c1c1c", text_dim: "#6b6b6b", bar: "#efeeea", border: "#dcdad5" }
+    : { sidebar: "#0f0f0f", stage: "#161616", card: "", raised: "", outline: "", accent: "#e8e8e8", text: "#ececec", text_dim: "#9b9b9b", bar: "#1c1c1c", border: "#2a2a2a" },
   background: {
     image: params.get("bg") ? "backgrounds/mock.png" : "",
     height: 0.34,
@@ -580,7 +583,7 @@ const handlers: Record<string, (a: Record<string, unknown>) => unknown> = {
     ],
   }),
   get_theme: () => theme,
-  get_theme_css: () => `:root{--accent:${theme.colors.accent};--bg:${theme.colors.stage};--text:${theme.colors.text};${theme.colors.panel ? `--panel:${theme.colors.panel};` : ""}--art-fill:${theme.background.fill};--dither:${(theme.background.dither * 0.22).toFixed(3)};--dither-size:${theme.background.dither_size}px;}`,
+  get_theme_css: () => `:root{--accent:${theme.colors.accent};--bg:${theme.colors.stage};--text:${theme.colors.text};${["card", "raised", "outline"].map((k) => (theme.colors[k as "card"] ? `--${k}:${theme.colors[k as "card"]};` : "")).join("")}--art-fill:${theme.background.fill};--dither:${(theme.background.dither * 0.22).toFixed(3)};--dither-size:${theme.background.dither_size}px;}`,
   // Keeps the window's answers to desk calls, for checks to read.
   desk_answer: (a) => {
     const w = window as unknown as { __deskAnswers?: Record<string, unknown> };
@@ -611,11 +614,30 @@ const handlers: Record<string, (a: Record<string, unknown>) => unknown> = {
       : [],
   remote_projects: () => [],
   brain_context: () => ({ project, text: "", attached: [], listed: [], overflow: [], chars: 0, tokens: 1840 }),
+  // Ask Parzi's shortcut (src-tauri/src/quick.rs); "Control+Alt+Space" stands for keys another program holds.
+  brain_project_folders: (a) => {
+    const { slug, folders } = a as { slug: string; folders: string[] };
+    mockFolders[slug] = folders;
+    return { slug, title: slug, folder: folders[0], folders, note: `projects/${slug}.md`, notes: [] };
+  },
+  brain_project_look: (a) => {
+    const { slug, color, icon } = a as { slug: string; color: string | null; icon: string | null };
+    return { slug, title: slug, folder: "", folders: [], color: color ?? undefined, icon: icon ?? undefined, note: `projects/${slug}.md`, notes: [] };
+  },
+  brain_project_delete: (a) => `projects/${(a as { slug: string }).slug}.md`,
+  quick_shortcut: () => ({ shortcut: mockShortcut, active: !!mockShortcut, problem: null }),
+  quick_shortcut_set: (a) => {
+    const next = String((a as { shortcut?: string }).shortcut ?? "");
+    if (next === "Control+Alt+Space") throw new Error("Another program already uses these keys. Pick other ones.");
+    mockShortcut = next;
+    return { shortcut: mockShortcut, active: !!mockShortcut, problem: null };
+  },
+  quick_shortcut_pause: () => undefined,
   brain_projects: () => [
     project,
     { slug: "memory-ai", title: "memory-ai", folder: "D:\\Repos\\memory-ai", note: "projects/memory-ai.md", notes: [] },
     { slug: "thesis", title: "Thesis", folder: "D:\\Uni\\thesis", note: "projects/thesis.md", notes: ["notes/style.md"] },
-  ],
+  ].map((p) => ({ ...p, folders: mockFolders[p.slug] ?? [p.folder] })),
   brain_read: (a) => widgetNotes[String(a.path)] ?? `# ${String(a.path)}\n\nA note for the mock backend.\n`,
   brain_dir: () => "C:\\Users\\dev\\.parzi\\brain",
   read_text_file: (a) => `# ${String(a.path).split(/[\\/]/).pop()}\n\nA file for the mock backend. See [the sibling](./sibling.md), main.rs and github.com/parzi.\n`,

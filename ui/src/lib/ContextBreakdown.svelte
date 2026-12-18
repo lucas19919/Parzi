@@ -170,13 +170,16 @@
   .of {
     font-size: var(--fs-xs);
   }
+  /* Steps of the text colour, apart by a hair, on a track that shows on any
+     surface: the accent and --line could both sit too close to the card. */
   .bar {
     display: flex;
     align-items: stretch;
+    gap: calc(var(--space) / 2);
     height: 6px;
     overflow: hidden;
     border-radius: var(--radius-sm);
-    background: var(--line);
+    background: color-mix(in srgb, var(--text) 12%, transparent);
     line-height: 0;
   }
   .bar i {
@@ -187,19 +190,22 @@
     min-height: 0;
   }
   .s-conv {
-    background: var(--accent);
+    background: color-mix(in srgb, var(--text) 85%, transparent);
   }
   .s-inst {
-    background: color-mix(in srgb, var(--accent) 68%, var(--bg));
+    background: color-mix(in srgb, var(--text) 58%, transparent);
   }
   .s-tools {
-    background: color-mix(in srgb, var(--accent) 46%, var(--bg));
+    background: color-mix(in srgb, var(--text) 40%, transparent);
   }
   .s-notes {
-    background: color-mix(in srgb, var(--accent) 30%, var(--bg));
+    background: color-mix(in srgb, var(--text) 26%, transparent);
   }
   .s-free {
-    background: var(--line);
+    background: transparent;
+  }
+  .dot.s-free {
+    background: color-mix(in srgb, var(--text) 12%, transparent);
   }
   .rows {
     display: flex;

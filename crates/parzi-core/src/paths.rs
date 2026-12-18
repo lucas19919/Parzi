@@ -173,6 +173,42 @@ pub fn ensure_dirs() -> Result<PathBuf> {
 pub(crate) const BUILTIN_PACKS: &[(&str, &str)] = &[
     (
         "dark",
+        "[font]\nfamily = \"Inter\"\nsize = 14\nmono = \"JetBrains Mono\"\nmono_size = 13\n\n[colors]\nsidebar = \"#000000\"\nstage = \"#000000\"\ncard = \"#0E0E0E\"\nraised = \"#161616\"\noutline = \"#262626\"\naccent = \"#E8E8E8\"\ntext = \"#F2F2F2\"\ntext_dim = \"#8A8A8A\"\nbar = \"#0A0A0A\"\nborder = \"#1F1F1F\"\n\n[background]\nimage = \"\"\n",
+    ),
+    (
+        "graphite",
+        "[font]\nfamily = \"Inter\"\nsize = 14\nmono = \"JetBrains Mono\"\nmono_size = 13\n\n[colors]\nsidebar = \"#0F0F0F\"\nstage = \"#161616\"\ncard = \"#1E1E1E\"\nraised = \"#252525\"\noutline = \"#333333\"\naccent = \"#E8E8E8\"\ntext = \"#ECECEC\"\ntext_dim = \"#9B9B9B\"\nbar = \"#1C1C1C\"\nborder = \"#2A2A2A\"\n\n[background]\nimage = \"\"\n",
+    ),
+    (
+        "light",
+        "[font]\nfamily = \"Inter\"\nsize = 14\nmono = \"JetBrains Mono\"\nmono_size = 13\n\n[colors]\nsidebar = \"#F3EEE6\"\nstage = \"#F3EEE6\"\ncard = \"#FBF8F3\"\nraised = \"#FFFFFF\"\noutline = \"#DDD3C5\"\naccent = \"#4A4238\"\ntext = \"#3A342C\"\ntext_dim = \"#70685E\"\nbar = \"#FBF8F3\"\nborder = \"#DDD3C5\"\n\n[background]\nimage = \"\"\n",
+    ),
+    (
+        "tokyo-night",
+        "[font]\nfamily = \"Inter\"\nsize = 14\nmono = \"JetBrains Mono\"\nmono_size = 13\n\n[colors]\nsidebar = \"#16161E\"\nstage = \"#1A1B26\"\ncard = \"#1F2335\"\nraised = \"#24283B\"\noutline = \"#3B4261\"\naccent = \"#7AA2F7\"\ntext = \"#C0CAF5\"\ntext_dim = \"#9AA5CE\"\nbar = \"#16161E\"\nborder = \"#3B4261\"\n\n[background]\nimage = \"\"\n",
+    ),
+];
+
+fn seed_builtin_packs(root: &std::path::Path) -> Result<()> {
+    retire_legacy_packs(root);
+    for (name, toml) in BUILTIN_PACKS {
+        let dir = root.join("themes").join(name);
+        let marker = dir.join("theme.toml");
+        if marker.exists() {
+            continue;
+        }
+        std::fs::create_dir_all(&dir)?;
+        std::fs::write(marker, toml)?;
+    }
+    refresh_builtin_defaults(root);
+    Ok(())
+}
+
+const OLD_SEEDS: &[(&str, &str)] = &[
+    // The built-in packs before the six colours (background, card, raised,
+    // outline, text, accent).
+    (
+        "dark",
         "[font]\nfamily = \"Inter\"\nsize = 14\nmono = \"JetBrains Mono\"\nmono_size = 13\n\n\
 [colors]\nsidebar = \"#000000\"\nstage = \"#000000\"\naccent = \"#E8E8E8\"\ntext = \"#F2F2F2\"\n\
 text_dim = \"#8A8A8A\"\nbar = \"#0A0A0A\"\nborder = \"#1F1F1F\"\n\n\
@@ -199,24 +235,6 @@ text_dim = \"#70685E\"\nbar = \"#FBF7F1\"\nborder = \"#E6DCCE\"\npanel = \"#FBF7
 text_dim = \"#9AA5CE\"\nbar = \"#16161E\"\nborder = \"#3B4261\"\n\n\
 [background]\nimage = \"\"\n",
     ),
-];
-
-fn seed_builtin_packs(root: &std::path::Path) -> Result<()> {
-    retire_legacy_packs(root);
-    for (name, toml) in BUILTIN_PACKS {
-        let dir = root.join("themes").join(name);
-        let marker = dir.join("theme.toml");
-        if marker.exists() {
-            continue;
-        }
-        std::fs::create_dir_all(&dir)?;
-        std::fs::write(marker, toml)?;
-    }
-    refresh_builtin_defaults(root);
-    Ok(())
-}
-
-const OLD_SEEDS: &[(&str, &str)] = &[
     (
         "light",
         "[font]\nfamily = \"Inter\"\nsize = 14\nmono = \"JetBrains Mono\"\nmono_size = 13\n\n\
@@ -410,21 +428,28 @@ mod tests {
     #[test]
     fn only_untouched_old_seeds_are_refreshed() {
         let root = tempfile::tempdir().unwrap();
-        let light = root.path().join("themes").join("light");
-        std::fs::create_dir_all(&light).unwrap();
-        let marker = light.join("theme.toml");
-        let current = BUILTIN_PACKS.iter().find(|(n, _)| *n == "light").unwrap().1;
-        for (_, old) in OLD_SEEDS {
+        // Each old seed becomes its own pack as it is now.
+        for (name, old) in OLD_SEEDS {
+            let dir = root.path().join("themes").join(name);
+            std::fs::create_dir_all(&dir).unwrap();
+            let marker = dir.join("theme.toml");
+            let current = BUILTIN_PACKS.iter().find(|(n, _)| n == name).unwrap().1;
             std::fs::write(&marker, old).unwrap();
             refresh_builtin_defaults(root.path());
-            assert_eq!(std::fs::read_to_string(&marker).unwrap(), current);
+            assert_eq!(std::fs::read_to_string(&marker).unwrap(), current, "{name}");
 
             std::fs::write(&marker, format!("{old}{GLASS_TAIL}")).unwrap();
             refresh_builtin_defaults(root.path());
-            assert_eq!(std::fs::read_to_string(&marker).unwrap(), current);
+            assert_eq!(std::fs::read_to_string(&marker).unwrap(), current, "{name}");
         }
 
-        let touched = OLD_SEEDS[0].1.replace("#4F5EE0", "#FF0000");
+        let marker = root.path().join("themes").join("light").join("theme.toml");
+        let first_light = OLD_SEEDS
+            .iter()
+            .find(|(n, s)| *n == "light" && s.contains("#4F5EE0"))
+            .unwrap()
+            .1;
+        let touched = first_light.replace("#4F5EE0", "#FF0000");
         std::fs::write(&marker, &touched).unwrap();
         refresh_builtin_defaults(root.path());
         assert_eq!(std::fs::read_to_string(&marker).unwrap(), touched);

@@ -578,6 +578,7 @@
               <circle class="track" cx="8" cy="8" r="6" pathLength="100" />
               <circle class="fill" cx="8" cy="8" r="6" pathLength="100" stroke-dasharray="{Math.min(100, ring.used_percent)} 100" transform="rotate(-90 8 8)" />
             </svg>
+            <span class="usage-n">{Math.round(Math.min(100, ring.used_percent))}%</span>
           </span>
         {/if}
         <button class="icon" aria-label="Attach files" use:tooltip={"Attach files"} on:click={pickFiles}><Icon name="paperclip" /></button>
@@ -773,10 +774,15 @@
     color: var(--muted);
     cursor: pointer;
   }
+  /* Something to send: the arrow on a control's fill, like the rest of the
+     composer's buttons, not a bright disc behind it. */
   .go.ready:not(:disabled) {
-    background: var(--accent);
-    border-radius: 50%;
-    color: var(--bg);
+    background: var(--selected);
+    border-radius: var(--radius-ctl);
+    color: var(--text);
+  }
+  .go.ready:not(:disabled):hover {
+    background: var(--fill-hover);
   }
   .go:active:not(:disabled) {
     transform: scale(0.94);
@@ -857,8 +863,14 @@
   .icon:hover {
     color: var(--text);
   }
+  /* The plan limit: a ring and its figure, so it reads at a glance. */
   .usage {
+    width: auto;
+    gap: var(--space);
+    padding: 0 var(--space);
     cursor: default;
+    font-size: var(--fs-sm);
+    font-variant-numeric: tabular-nums;
   }
   .usage.hot {
     color: var(--warn-text);
@@ -869,13 +881,15 @@
   }
   .ring circle {
     fill: none;
-    stroke-width: 2.2;
+    stroke-width: 2.4;
   }
+  /* Tints of the text, not the accent or --line: both can sit too close to
+     the composer's own fill on some themes. */
   .ring .track {
-    stroke: var(--line);
+    stroke: color-mix(in srgb, var(--text) 18%, transparent);
   }
   .ring .fill {
-    stroke: var(--accent);
+    stroke: var(--text);
   }
   .usage.hot .ring .fill {
     stroke: var(--warn-text);

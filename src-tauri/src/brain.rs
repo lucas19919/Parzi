@@ -96,6 +96,44 @@ pub async fn brain_project_upsert(
     )
 }
 
+/// A project's folders on this device, the first being where it starts.
+#[tauri::command]
+pub async fn brain_project_folders(
+    app: tauri::AppHandle,
+    slug: String,
+    folders: Vec<String>,
+) -> Result<Project, String> {
+    if let Some(f) = folders.iter().find(|f| remote_or_device(f)) {
+        return Err(format!(
+            "{f} is a network or device folder, which cannot be in a project"
+        ));
+    }
+    synced(
+        &app,
+        blocking(move || brain::set_project_folders(&slug, &folders)).await,
+    )
+}
+
+/// A project's icon: its colour (a palette name) and characters; none for the default.
+#[tauri::command]
+pub async fn brain_project_look(
+    app: tauri::AppHandle,
+    slug: String,
+    color: Option<String>,
+    icon: Option<String>,
+) -> Result<Project, String> {
+    synced(
+        &app,
+        blocking(move || brain::set_project_look(&slug, color.as_deref(), icon.as_deref())).await,
+    )
+}
+
+/// Removes a project: its note goes, its folders and files stay.
+#[tauri::command]
+pub async fn brain_project_delete(app: tauri::AppHandle, slug: String) -> Result<String, String> {
+    synced(&app, blocking(move || brain::delete_project(&slug)).await)
+}
+
 #[tauri::command]
 pub async fn brain_context(cwd: String) -> Result<Option<BrainContext>, String> {
     if remote_or_device(&cwd) {

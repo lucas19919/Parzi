@@ -36,7 +36,10 @@ function themeVars(t: Theme): Record<string, string> {
     "--bg": t.colors.stage,
     "--accent": t.colors.accent,
     "--text": t.colors.text,
-    "--panel": t.colors.panel?.trim() ? t.colors.panel : "color-mix(in srgb, var(--text) 6%, var(--bg))",
+    // Left empty, card, raised and outline are mixed from text and background (as theme.rs writes them).
+    "--card": t.colors.card?.trim() ? t.colors.card : "color-mix(in srgb, var(--text) 6%, var(--bg))",
+    "--raised": t.colors.raised?.trim() ? t.colors.raised : "color-mix(in srgb, var(--text) 11%, var(--bg))",
+    "--outline": t.colors.outline?.trim() ? t.colors.outline : "color-mix(in srgb, var(--text) 14%, var(--bg))",
     "--bg-height": `${Math.round(t.background.height * 100)}%`,
     "--bg-y": `${Math.round(t.background.y * 100)}%`,
     "--art-fill": t.background.fill ?? "band",
@@ -53,48 +56,10 @@ function syncArt() {
   const css = getComputedStyle(root);
   const fill = css.getPropertyValue("--art-fill").trim();
   root.dataset.artFill = fill === "full" ? "full" : "band";
-  // A light theme with the picture filling the window shows Home as a dark
-  // scene: white text and dark glass over the picture, like a lock screen.
-  // The rest of the app stays light. data-tone is the tone over the picture.
-  const light = luminance(css.getPropertyValue("--bg")) > 0.4;
-  const scene = light && root.dataset.artFill === "full";
-  root.dataset.tone = light && !scene ? "light" : "dark";
-  if (scene) root.dataset.scene = "dark";
-  else delete root.dataset.scene;
-  // In the scene the theme's own colours swap (its text is the scene's
-  // ground); an accent too dark to see there turns to the theme's ground.
-  const accent = css.getPropertyValue("--accent");
-  const ground = css.getPropertyValue("--bg").trim();
-  root.style.setProperty("--scene-bg", css.getPropertyValue("--text").trim());
-  root.style.setProperty("--scene-text", ground);
-  root.style.setProperty("--theme-accent", accent.trim());
-  root.style.setProperty("--scene-accent", luminance(accent) < 0.18 ? ground : accent.trim());
-  root.style.setProperty("--float-mix", `${floatMix(ground, css.getPropertyValue("--text"), light)}%`);
-}
-
-/** How the composer and Home's open tab stand off the ground, as a contrast
- *  ratio: the same on every theme. Dark needs more, the eye reads small steps
- *  near black poorly. */
-const FLOAT_CONTRAST = { dark: 1.3, light: 1.16 };
-const FLOAT_ALPHA = 0.6;
-
-/** The share of the text colour that, mixed into the ground and laid on it
- *  at the glass's 60%, reaches FLOAT_CONTRAST. A pure black ground needs far
- *  more than graphite does for the same step. */
-function floatMix(ground: string, text: string, light: boolean): number {
-  const g = rgbOf(ground);
-  const t = rgbOf(text);
-  if (!g || !t) return 16;
-  const target = light ? FLOAT_CONTRAST.light : FLOAT_CONTRAST.dark;
-  const lum = (c: number[]) => luminanceOf(c[0], c[1], c[2]);
-  const lg = lum(g);
-  for (let p = 4; p <= 60; p++) {
-    const k = (p / 100) * FLOAT_ALPHA;
-    const l = lum(g.map((v, i) => v + (t[i] - v) * k));
-    const ratio = (Math.max(l, lg) + 0.05) / (Math.min(l, lg) + 0.05);
-    if (ratio >= target) return p;
-  }
-  return 60;
+  // The tone of the theme: light themes keep their own colours over a
+  // picture too (glass is the same colours, see-through; theme.css).
+  root.dataset.tone = luminance(css.getPropertyValue("--bg")) > 0.4 ? "light" : "dark";
+  delete root.dataset.scene;
 }
 
 function rgbOf(colour: string): number[] | null {
@@ -128,7 +93,7 @@ export function previewTheme(t: Theme) {
   syncArt();
 }
 
-const THEME_VARS = ["--font", "--font-size", "--mono", "--mono-size", "--bg", "--accent", "--text", "--muted", "--panel", "--bg-height", "--bg-y", "--art-fill", "--dither", "--dither-size"];
+const THEME_VARS = ["--font", "--font-size", "--mono", "--mono-size", "--bg", "--accent", "--text", "--muted", "--panel", "--card", "--raised", "--outline", "--bg-height", "--bg-y", "--art-fill", "--dither", "--dither-size"];
 
 function clearPreview() {
   const s = document.documentElement.style;

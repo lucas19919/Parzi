@@ -29,9 +29,10 @@ const STATES = {
     click("manager open", ".page .sess .row-main", ".stagerow .session"),
   ],
   settings: [
-    ...[2, 3].map((i) => click(`section ${i}`, nth(".sections", i), `${nth(".sections", i)}[aria-selected="true"]`)),
+    // General, Projects, Providers, Connectors, Appearance.
+    ...[2, 3, 4].map((i) => click(`section ${i}`, nth(".sections", i), `${nth(".sections", i)}[aria-selected="true"]`)),
     click("connector tools", ".rows .conn:last-child .row-main", ".rows .details .row:first-child"),
-    click("section 4", nth(".sections", 4), `${nth(".sections", 4)}[aria-selected="true"]`),
+    click("section 5", nth(".sections", 5), `${nth(".sections", 5)}[aria-selected="true"]`),
   ],
   setup: [
     click("step 2", nth("header .page-tabs", 2), `${nth("header .page-tabs", 2)}[aria-selected="true"]`),

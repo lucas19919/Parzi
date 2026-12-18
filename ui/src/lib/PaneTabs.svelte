@@ -18,12 +18,13 @@
   function titleOf(item: PaneItem): string {
     if (item.kind === "files") return "Files";
     if (item.kind === "plan") return "Plan";
+    if (item.kind === "chat") return "Side chat";
     if (item.kind === "new") return "New tab";
     if (item.kind === "file") return leafName(item.path ?? "");
     return pageOf(item.id)?.title || "New page";
   }
   function iconOf(item: PaneItem): IconName {
-    return item.kind === "files" ? "folder" : item.kind === "file" ? "file" : item.kind === "plan" ? "plan" : item.kind === "new" ? "plus" : "globe";
+    return item.kind === "files" ? "folder" : item.kind === "file" ? "file" : item.kind === "plan" ? "plan" : item.kind === "chat" ? "chat" : "globe";
   }
   let broken = new Set<string>();
 </script>
@@ -32,6 +33,8 @@
   {@const t = item.kind === "browser" ? pageOf(item.id) : undefined}
   <div class="tab" class:active={item.id === active} on:auxclick={(e) => e.button === 1 && dispatch("close", { id: item.id })}>
     <button class="pick" role="tab" aria-selected={item.id === active} title={t?.url || item.path || titleOf(item)} on:click={() => dispatch("pick", { id: item.id })}>
+      <!-- A New tab is only its words: it is not anything yet. -->
+      {#if item.kind !== "new"}
       <span class="kind">
         {#if t?.loading}
           <span class="spinner" />
@@ -41,6 +44,7 @@
           <Icon name={iconOf(item)} />
         {/if}
       </span>
+      {/if}
       <span class="title">{titleOf(item)}</span>
     </button>
     <button class="x" tabindex="-1" aria-label="Close {titleOf(item)}" on:click={() => dispatch("close", { id: item.id })}>

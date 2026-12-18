@@ -33,8 +33,28 @@
     { value: "band", label: "Band" },
     { value: "full", label: "Full window" },
   ];
-  const COLOR_KEYS = ["stage", "accent", "text"] as const;
-  type ColorKey = (typeof COLOR_KEYS)[number] | "panel";
+  /** A theme's six colours, in the order the card lists them. Card, raised
+   *  and outline may be left to work out from text and background. */
+  const COLOR_ROWS = [
+    { key: "stage", label: "Background", auto: false, css: "--bg" },
+    { key: "card", label: "Card", auto: true, css: "--card" },
+    { key: "raised", label: "Raised", auto: true, css: "--raised" },
+    { key: "outline", label: "Outline", auto: true, css: "--outline" },
+    { key: "text", label: "Text", auto: false, css: "--text" },
+    { key: "accent", label: "Accent", auto: false, css: "--accent" },
+  ] as const;
+  type ColorKey = (typeof COLOR_ROWS)[number]["key"];
+  const COLOR_KEYS = COLOR_ROWS.map((r) => r.key);
+
+  /** What a colour left on Auto comes out as now, as #hex, so its field shows it. */
+  function resolved(cssVar: string): string {
+    const probe = document.createElement("span");
+    probe.style.color = `var(${cssVar})`;
+    document.body.appendChild(probe);
+    const rgb = getComputedStyle(probe).color.match(/[\d.]+/g)?.map(Number) ?? [128, 128, 128];
+    probe.remove();
+    return "#" + rgb.slice(0, 3).map((v) => Math.round(v).toString(16).padStart(2, "0")).join("").toUpperCase();
+  }
 
   onMount(() => {
     void load();
@@ -271,9 +291,10 @@
     theme.colors[key] = hex;
     touch();
   }
-  function clearPanel() {
+  /** Back to working the colour out from text and background. */
+  function setAuto(key: "card" | "raised" | "outline") {
     if (!theme) return;
-    theme.colors.panel = "";
+    theme.colors[key] = "";
     touch();
   }
   function setFill(v: string) {
@@ -317,7 +338,7 @@
   </div>
 {:else}
   <section class="pref-section">
-    <div class="rows pad-even">
+    <div class="rows">
       <div class="row row-title"><span>Theme</span></div>
       <div class="row">
         <div class="packs">
@@ -352,7 +373,7 @@
           {/each}
         </div>
       </div>
-      <div class="row save-row ctl-row">
+      <div class="row save-row">
         <input
           class="tin"
           placeholder="Save the current look as…"
@@ -368,7 +389,7 @@
 
   <section class="pref-section">
     <input type="file" accept="image/png,image/jpeg,image/webp" hidden bind:this={fileInputEl} on:change={onFile} />
-    <div class="rows pad-even">
+    <div class="rows">
       <div class="row row-title"><span>Wallpaper</span></div>
       <div class="row thumbs-row">
         <div class="thumbs">
@@ -396,27 +417,27 @@
         </div>
       </div>
       {#if theme.background.image}
-        <div class="row ctl-row">
+        <div class="row">
           <span class="row-label">Show it as</span>
           <SegControl label="Wallpaper on Home" options={FILLS} value={theme.background.fill ?? "band"} on:pick={(e) => setFill(e.detail)} />
         </div>
       {/if}
       {#if theme.background.image && (theme.background.fill ?? "band") === "band"}
-        <div class="row ctl-row">
+        <div class="row">
           <span class="row-label">Height</span>
           <div class="pos"><Slider bare label="Wallpaper height" bind:value={hPct} min={20} max={60} unit="%" on:input={(e) => onHeight(e.detail)} /></div>
         </div>
       {/if}
       {#if theme.background.image}
-        <div class="row ctl-row">
+        <div class="row">
           <span class="row-label">Position</span>
           <div class="pos"><Slider bare label="Wallpaper position" bind:value={yPct} min={0} max={100} unit="%" on:input={(e) => onPos(e.detail)} /></div>
         </div>
-        <div class="row ctl-row">
+        <div class="row">
           <span class="row-label">Dither</span>
           <div class="pos"><Slider bare label="Dither strength" bind:value={ditherPct} min={0} max={100} unit="%" on:input={(e) => onDither(e.detail)} /></div>
         </div>
-        <div class="row ctl-row">
+        <div class="row">
           <span class="row-label">Dither size</span>
           <div class="pos"><Slider bare label="Dither size" bind:value={ditherPx} min={1} max={6} unit="px" on:input={(e) => onDitherSize(e.detail)} /></div>
         </div>
@@ -427,17 +448,21 @@
   <section class="pref-section">
     <div class="rows">
       <div class="row row-title"><span>Colours</span></div>
-      <div class="row"><ColorField label="Accent" value={theme.colors.accent} on:input={(e) => setColor("accent", e.detail)} /></div>
-      <div class="row"><ColorField label="Background" value={theme.colors.stage} on:input={(e) => setColor("stage", e.detail)} /></div>
-      <div class="row">
-        <span class="panel-wrap">
-          <ColorField label="Panels" value={theme.colors.panel || "#808080"} on:input={(e) => setColor("panel", e.detail)} />
-        </span>
-        {#if theme.colors.panel}
-          <button class="mini" use:tooltip={"Back to automatic"} on:click={clearPanel}>Auto</button>
-        {/if}
-      </div>
-      <div class="row"><ColorField label="Text" value={theme.colors.text} on:input={(e) => setColor("text", e.detail)} /></div>
+      {#each COLOR_ROWS as r (r.key)}
+        {@const set = theme.colors[r.key] ?? ""}
+        <div class="row">
+          <span class="panel-wrap">
+            <!-- A colour on Auto shows what it comes out as; picking one sets it. -->
+            {#key `${r.key}:${set ? "set" : theme.colors.stage + theme.colors.text}`}
+              <ColorField label={r.label} value={set || resolved(r.css)} on:input={(e) => setColor(r.key, e.detail)} />
+            {/key}
+          </span>
+          {#if r.auto && set && (r.key === "card" || r.key === "raised" || r.key === "outline")}
+            {@const key = r.key}
+            <button class="mini" use:tooltip={"Work it out from text and background"} on:click={() => setAuto(key)}>Auto</button>
+          {/if}
+        </div>
+      {/each}
     </div>
   </section>
 

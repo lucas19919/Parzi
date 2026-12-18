@@ -4,6 +4,7 @@
   import ProvidersSection from "./settings/ProvidersSection.svelte";
   import ConnectionsSection from "./settings/ConnectionsSection.svelte";
   import AppearanceSection from "./settings/AppearanceSection.svelte";
+  import ProjectsSection from "./settings/ProjectsSection.svelte";
   import { toast } from "./toast";
 
   export let section = "general";
@@ -12,6 +13,7 @@
 
   const SECTIONS = [
     { id: "general", label: "General" },
+    { id: "projects", label: "Projects" },
     { id: "providers", label: "Providers" },
     { id: "connections", label: "Connectors" },
     { id: "appearance", label: "Appearance" },
@@ -28,7 +30,9 @@
       </button>
     {/each}
   </div>
-  {#if section === "providers"}
+  {#if section === "projects"}
+    <ProjectsSection {notify} />
+  {:else if section === "providers"}
     <ProvidersSection {notify} />
   {:else if section === "connections"}
     <ConnectionsSection which="apps" {notify} />

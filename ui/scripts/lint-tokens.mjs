@@ -25,7 +25,8 @@ const weightProp = /(?:^|[;{\s])font-weight\s*:\s*([^;]+);/g;
 // --radius-ctl wherever they sit, marks are --radius-sm, dots and knobs 50%.
 // Which of the two a box needs depends on what it is, so lint-radii.mjs
 // checks that on the rendered page.
-const PILLS = new Set(["lib/settings/shared.css", "lib/settings/Slider.svelte"]);
+// Pills: settings controls, and a page's tabs (theme.css .page-tabs).
+const PILLS = new Set(["lib/settings/shared.css", "lib/settings/Slider.svelte", "theme.css"]);
 const WEIGHTS = new Set(["400", "500", "600", "inherit"]);
 const RAW_SIZE_OK = new Set(["theme.css"]);
 

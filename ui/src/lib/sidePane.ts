@@ -3,7 +3,7 @@ import { readJSON, writeJSON } from "./storage.ts";
 /** What a session's side pane holds: browser pages (page tabs kept out of
  *  the top strip), the files list, files and notes opened in it, the
  *  session's plan, and a New tab that becomes one of them when you pick. */
-export type PaneKind = "browser" | "files" | "file" | "plan" | "new";
+export type PaneKind = "browser" | "files" | "file" | "plan" | "chat" | "new";
 
 export interface PaneItem {
   id: string;
@@ -12,6 +12,8 @@ export interface PaneItem {
   path?: string;
   /** A file item that is a brain note, read from the vault. */
   note?: boolean;
+  /** A side chat's own session, once its first message went. */
+  session?: string;
 }
 
 /** How a tab's pane shows: folded away, beside the stage, or filling it. */
@@ -139,6 +141,14 @@ export function toggledPane(p: PaneState, shown: boolean, force?: boolean): Pane
   const open = force ?? (!shown || !itemInFront(p));
   if (!open) return { ...p, mode: "closed" };
   return opened(itemInFront(p) ? p : withFront(p));
+}
+
+/** Ctrl+B and the edge handle on Home: the pane as it was left, or Session
+ *  info (Environment) when no item was in front. */
+export function toggledHome(p: PaneState, shown: boolean, force?: boolean): PaneState {
+  const open = force ?? !shown;
+  if (!open) return { ...p, mode: "closed" };
+  return opened(itemInFront(p) ? p : { ...p, active: INFO_TAB });
 }
 
 /** Ctrl+J: open or jump to Session info; close it when it is in front. */

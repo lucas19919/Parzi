@@ -2,9 +2,10 @@
   import { onMount } from "svelte";
   import { api, browserPrefs, type BrowserPrefs } from "../api";
   import Icon from "../Icon.svelte";
-  import { check as checkUpdates, devChannel, dlDone, dlTotal, installUpdate, setDevChannel, updateMsg, updateState, updateVersion } from "../updateStore";
+  import { check as checkUpdates, devChannel, dlDone, dlTotal, installUpdate, setDevChannel, updateState, updateVersion } from "../updateStore";
   import { clearFinishedSessions } from "../sessions";
   import ConnectionsSection from "./ConnectionsSection.svelte";
+  import AskParziSection from "./AskParziSection.svelte";
   import Switch from "./Switch.svelte";
   import "./shared.css";
 
@@ -46,9 +47,7 @@
     <div class="row row-title"><span>Updates</span></div>
     <div class="row">
       <span class="row-label">Parzi {version}
-        {#if $updateState === "error" || $updateState === "uptodate" || $updateState === "ready"}
-          <small class:bad={$updateState === "error"}>{$updateState === "error" ? "Couldn't check for updates." : $updateMsg}</small>
-        {/if}
+        {#if $updateState === "error"}<small class="bad">Couldn't check for updates.</small>{/if}
       </span>
       <span class="row-ctl auto">
         {#if $updateState === "ready"}
@@ -69,6 +68,8 @@
   </div>
 </div>
 
+<AskParziSection {notify} />
+
 <div class="pref-section">
   <div class="rows">
     <div class="row row-title"><span>Browser</span></div>
@@ -78,9 +79,7 @@
         <span class="row-ctl auto"><Switch on={web.agentSignIns} title="Agent tabs use your sign-ins" on:toggle={() => setWeb("agentSignIns")} /></span>
       </div>
       <div class="row">
-        <span class="row-label">Developer tools for pages
-          {#if !web.windows}<small>Windows only for now.</small>{/if}
-        </span>
+        <span class="row-label">Developer tools for pages</span>
         <span class="row-ctl auto"><Switch on={web.devtools} title="Developer tools for pages" on:toggle={() => setWeb("devtools")} /></span>
       </div>
     {/if}

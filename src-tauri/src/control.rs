@@ -26,7 +26,13 @@ const MAX_STREAMS: usize = 16;
 const PENDING_FOR: Duration = Duration::from_secs(15);
 const CONSENT_FOR: Duration = Duration::from_secs(10 * 60);
 const KEEPALIVE: Duration = Duration::from_secs(30);
-const SETTINGS: &[&str] = &["general", "providers", "connections", "appearance"];
+const SETTINGS: &[&str] = &[
+    "general",
+    "projects",
+    "providers",
+    "connections",
+    "appearance",
+];
 const NO_TAB: &str = "this session has no page tab yet: open one with browser.open";
 const ALLOW_A_WHILE: &str = "Allow for 10 minutes";
 const ALLOW_ONCE: &str = "Allow once";

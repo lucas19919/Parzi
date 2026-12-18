@@ -41,8 +41,17 @@ pub struct ColorTheme {
     pub bar: String,
     #[serde(default = "c_border")]
     pub border: String,
+    /// The main surface: the session card, the side pane, settings cards,
+    /// the composer. Empty: worked out from text and background. Older
+    /// themes call it `panel`.
+    #[serde(default, alias = "panel")]
+    pub card: String,
+    /// What sits on a card: buttons, fields, menus, tooltips, pills.
     #[serde(default)]
-    pub panel: String,
+    pub raised: String,
+    /// Hairlines and outlines, and nothing else.
+    #[serde(default)]
+    pub outline: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -165,7 +174,9 @@ impl Default for ColorTheme {
             text_dim: c_text_dim(),
             bar: c_bar(),
             border: c_border(),
-            panel: String::new(),
+            card: String::new(),
+            raised: String::new(),
+            outline: String::new(),
         }
     }
 }
@@ -181,6 +192,11 @@ impl Default for BackgroundTheme {
         }
     }
 }
+
+/// How much of the text colour goes into a colour a theme leaves empty.
+const CARD_MIX: u32 = 6;
+const RAISED_MIX: u32 = 11;
+const OUTLINE_MIX: u32 = 14;
 
 impl Theme {
     pub fn load() -> Result<Self> {
@@ -202,7 +218,13 @@ impl Theme {
 
     fn normalized(&self) -> Theme {
         let mut t = self.clone();
-        t.colors.panel = t.colors.panel.trim().to_string();
+        for c in [
+            &mut t.colors.card,
+            &mut t.colors.raised,
+            &mut t.colors.outline,
+        ] {
+            *c = c.trim().to_string();
+        }
         t.background.height = t.background.height.clamp(0.2, 0.6);
         t.background.y = t.background.y.clamp(0.0, 1.0);
         if !matches!(t.background.fill.as_str(), "band" | "full") {
@@ -222,14 +244,18 @@ impl Theme {
     pub fn to_css_vars(&self) -> String {
         let t = self.normalized();
         let c = &t.colors;
-        let panel = if c.panel.trim().is_empty() {
-            "color-mix(in srgb, var(--text) 6%, var(--bg))".to_string()
-        } else {
-            css_value(&c.panel)
+        // A colour left empty is worked out from text and background.
+        let or_mix = |v: &str, text_share: u32| {
+            if v.trim().is_empty() {
+                format!("color-mix(in srgb, var(--text) {text_share}%, var(--bg))")
+            } else {
+                css_value(v)
+            }
         };
         format!(
             ":root{{--font:{};--font-size:{}px;--mono:{};--mono-size:{}px;\
-            --bg:{};--text:{};--accent:{};--panel:{};--bg-height:{}%;--bg-y:{}%;\
+            --bg:{};--text:{};--accent:{};--card:{};--raised:{};--outline:{};\
+            --bg-height:{}%;--bg-y:{}%;\
             --art-fill:{};--dither:{:.3};--dither-size:{}px;}}\n",
             css_font_list(&t.font.family),
             t.font.size,
@@ -238,7 +264,9 @@ impl Theme {
             css_value(&c.stage),
             css_value(&c.text),
             css_value(&c.accent),
-            panel,
+            or_mix(&c.card, CARD_MIX),
+            or_mix(&c.raised, RAISED_MIX),
+            or_mix(&c.outline, OUTLINE_MIX),
             (t.background.height * 100.0).round(),
             (t.background.y * 100.0).round(),
             t.background.fill,
@@ -562,9 +590,13 @@ pub struct ThemeChange {
     pub background: Option<String>,
     #[serde(default)]
     pub text: Option<String>,
-    /// A colour, or "auto" for panels mixed from text and background.
+    /// A colour, or "auto" to work it out from text and background.
+    #[serde(default, alias = "panel")]
+    pub card: Option<String>,
     #[serde(default)]
-    pub panel: Option<String>,
+    pub raised: Option<String>,
+    #[serde(default)]
+    pub outline: Option<String>,
     /// "band" or "full".
     #[serde(default)]
     pub wallpaper: Option<String>,
@@ -583,7 +615,9 @@ impl ThemeChange {
             &self.accent,
             &self.background,
             &self.text,
-            &self.panel,
+            &self.card,
+            &self.raised,
+            &self.outline,
             &self.wallpaper,
             &self.dither,
             &self.dither_size,
@@ -622,10 +656,21 @@ fn pack_named(want: &str) -> Result<String> {
         })
 }
 
+/// A colour as the theme keeps it, or "auto" when it is worked out.
+fn auto_or(v: &str) -> &str {
+    if v.is_empty() {
+        "auto"
+    } else {
+        v
+    }
+}
+
 fn same_look(a: &ColorTheme, b: &ColorTheme) -> bool {
     a.stage.eq_ignore_ascii_case(&b.stage)
         && a.text.eq_ignore_ascii_case(&b.text)
-        && a.panel.eq_ignore_ascii_case(&b.panel)
+        && a.card.eq_ignore_ascii_case(&b.card)
+        && a.raised.eq_ignore_ascii_case(&b.raised)
+        && a.outline.eq_ignore_ascii_case(&b.outline)
 }
 
 /// A dither strength as a percent, 0 to 100: "40", "40%" or "off".
@@ -685,16 +730,14 @@ pub fn describe() -> Result<String> {
         )
     };
     Ok(format!(
-        "Themes: {}. Colours: accent {}, background {}, text {}, panels {}. {wall}.",
+        "Themes: {}. Colours: background {}, card {}, raised {}, outline {}, text {}, accent {}. {wall}.",
         names.join(", "),
-        t.colors.accent,
         t.colors.stage,
+        auto_or(&t.colors.card),
+        auto_or(&t.colors.raised),
+        auto_or(&t.colors.outline),
         t.colors.text,
-        if t.colors.panel.is_empty() {
-            "auto"
-        } else {
-            &t.colors.panel
-        }
+        t.colors.accent,
     ))
 }
 
@@ -720,8 +763,14 @@ pub fn change(c: &ThemeChange) -> Result<String> {
             hex_colour(what, &v)?;
         }
     }
-    if let Some(v) = given(&c.panel).filter(|v| !v.eq_ignore_ascii_case("auto")) {
-        hex_colour("panel", &v)?;
+    for (what, v) in [
+        ("card", &c.card),
+        ("raised", &c.raised),
+        ("outline", &c.outline),
+    ] {
+        if let Some(v) = given(v).filter(|v| !v.eq_ignore_ascii_case("auto")) {
+            hex_colour(what, &v)?;
+        }
     }
     if let Some(v) = given(&c.wallpaper) {
         if !matches!(
@@ -759,17 +808,23 @@ pub fn change(c: &ThemeChange) -> Result<String> {
             said.push(format!("{what} {slot}"));
         }
     }
-    if let Some(v) = c.panel.as_deref().filter(|v| !v.trim().is_empty()) {
-        t.colors.panel = if v.trim().eq_ignore_ascii_case("auto") {
-            String::new()
-        } else {
-            hex_colour("panel", v)?
-        };
-        said.push(if t.colors.panel.is_empty() {
-            "automatic panels".to_string()
-        } else {
-            format!("panels {}", t.colors.panel)
-        });
+    for (what, value, slot) in [
+        ("card", &c.card, &mut t.colors.card),
+        ("raised", &c.raised, &mut t.colors.raised),
+        ("outline", &c.outline, &mut t.colors.outline),
+    ] {
+        if let Some(v) = value.as_deref().filter(|v| !v.trim().is_empty()) {
+            *slot = if v.trim().eq_ignore_ascii_case("auto") {
+                String::new()
+            } else {
+                hex_colour(what, v)?
+            };
+            said.push(if slot.is_empty() {
+                format!("{what} worked out from text and background")
+            } else {
+                format!("{what} {slot}")
+            });
+        }
     }
     if let Some(v) = c.wallpaper.as_deref().filter(|v| !v.trim().is_empty()) {
         let v = v.trim().to_lowercase();
@@ -968,7 +1023,13 @@ mod css_tests {
         let css = Theme::default().to_css_vars();
         assert!(css.contains("--font:\"Inter\""));
         assert!(css.contains("--accent:#E8E8E8"));
-        assert!(css.contains("--panel:color-mix(in srgb, var(--text) 6%, var(--bg));"));
+        assert!(css.contains("--card:color-mix(in srgb, var(--text) 6%, var(--bg));"));
+        assert!(css.contains("--raised:color-mix(in srgb, var(--text) 11%, var(--bg));"));
+        assert!(css.contains("--outline:color-mix(in srgb, var(--text) 14%, var(--bg));"));
+        assert!(
+            !css.contains("--panel:"),
+            "the UI derives --panel from --card"
+        );
         assert!(css.contains("--bg-height:34%;"));
         assert!(css.contains("--bg-y:50%;"));
         assert!(css.contains("--art-fill:band;--dither:"));
@@ -1023,15 +1084,25 @@ mod css_tests {
     }
 
     #[test]
-    fn a_chosen_panel_is_emitted_trimmed() {
+    fn chosen_colours_are_emitted_trimmed_and_old_panels_are_cards() {
         let mut t = Theme::default();
-        t.colors.panel = " #1C1C1E ".into();
+        t.colors.card = " #1C1C1E ".into();
+        t.colors.raised = "#26262A".into();
+        t.colors.outline = "#303036".into();
         let css = t.to_css_vars();
-        assert!(css.contains("--panel:#1C1C1E;"), "{css}");
+        assert!(css.contains("--card:#1C1C1E;"), "{css}");
+        assert!(css.contains("--raised:#26262A;--outline:#303036;"), "{css}");
+        let older: Theme = toml::from_str(
+            "[colors]
+panel = \"#202020\"
+",
+        )
+        .unwrap();
+        assert_eq!(older.colors.card, "#202020", "a theme's panel is its card");
         let old: Theme =
             toml::from_str("[background]\nimage = \"backgrounds/a.png\"\ndim = 0.5\n").unwrap();
         assert_eq!(old.background.image, "backgrounds/a.png");
-        assert!(old.colors.panel.is_empty());
+        assert!(old.colors.card.is_empty());
         let low: Theme = toml::from_str("[background]\nimage = \"\"\ny = 2.0\n").unwrap();
         assert!(low.to_css_vars().contains("--bg-y:100%;"));
         let tall: Theme = toml::from_str("[background]\nimage = \"\"\nheight = 1.0\n").unwrap();
@@ -1098,7 +1169,9 @@ mod default_migration_tests {
             text_dim: "#94A3B8".into(),
             bar: "#1A1F26".into(),
             border: "#283039".into(),
-            panel: String::new(),
+            card: String::new(),
+            raised: String::new(),
+            outline: String::new(),
         };
         assert!(slate.is_old_default());
     }

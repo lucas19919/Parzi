@@ -15,7 +15,8 @@ export const PREVIEW_META: PreviewMeta[] = [
   },
 ];
 
-const COLORS = new Set(["bg", "text", "accent", "panel"]);
+// A theme's six colours (theme.css); "panel" is what older previews call the card.
+const COLORS = new Set(["bg", "text", "accent", "card", "raised", "outline", "panel"]);
 const LENGTHS = new Set(["radius", "space"]);
 const HEX = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
 const PX = /^[0-9]{1,2}px$/;
@@ -35,20 +36,28 @@ export function tokenStyle(raw: unknown): string {
     else if (LENGTHS.has(name) && PX.test(v)) set[name] = v;
   }
   if (!Object.keys(set).length) return "";
+  if (set.panel && !set.card) set.card = set.panel;
+  delete set.panel;
   const derived: string[] = [];
-  if ((set.bg || set.text) && !set.panel) derived.push("--panel:color-mix(in srgb, var(--text) 6%, var(--bg))");
-  if (set.bg || set.text || set.panel) {
+  const colours = set.bg || set.text || set.card || set.raised || set.outline;
+  // What a preview leaves out is made as theme.css makes it from the six.
+  if ((set.bg || set.text) && !set.card) derived.push("--card:color-mix(in srgb, var(--text) 6%, var(--bg))");
+  if ((set.bg || set.text) && !set.raised) derived.push("--raised:color-mix(in srgb, var(--text) 11%, var(--bg))");
+  if ((set.bg || set.text) && !set.outline) derived.push("--outline:color-mix(in srgb, var(--text) 14%, var(--bg))");
+  if (colours) {
     derived.push(
+      "--panel:var(--card)",
       "--muted:color-mix(in srgb, var(--text) 78%, var(--bg))",
-      "--line:color-mix(in srgb, var(--text) 12%, var(--bg))",
+      "--line:var(--outline)",
+      "--edge:var(--outline)",
       "--faint:color-mix(in srgb, var(--muted) 62%, var(--bg))",
       "--hover:color-mix(in srgb, var(--text) 6%, transparent)",
       "--selected:color-mix(in srgb, var(--text) 10%, transparent)",
       "--fill:color-mix(in srgb, var(--text) 8%, transparent)",
       "--fill-hover:color-mix(in srgb, var(--text) 14%, transparent)",
-      "--surface:color-mix(in srgb, var(--panel) 52%, transparent)",
-      "--surface-raised:color-mix(in srgb, var(--panel) 72%, transparent)",
-      "--edge:color-mix(in srgb, var(--text) 9%, transparent)",
+      "--surface:var(--card)",
+      "--surface-raised:var(--raised)",
+      "--surface-float:var(--raised)",
     );
   }
   if (set.space) derived.push("--gap:calc(var(--space) * 2)", "--radius-sm:calc(var(--space))");

@@ -122,6 +122,12 @@ export function isSending(): boolean {
   return phaseOf(s.sends, t.sessionId ?? tabKey(t.id)) === "sending";
 }
 
+/** Sessions started from Ask Parzi: their run's end rings, wherever the window is. */
+const bellFor = new Set<string>();
+export function bellWhenDone(id: string) {
+  bellFor.add(id);
+}
+
 /** An approval answered elsewhere (the command line). */
 export function dropApproval(key: string) {
   s.approvals = s.approvals.filter((a) => a.key !== key);
@@ -912,6 +918,9 @@ function onEvent(e: UiEvent) {
     settle(e.key);
     return;
   }
+  if ((e.kind === "done" || e.kind === "error" || e.kind === "paused") && bellFor.delete(e.session)) {
+    chime(e.kind === "done");
+  }
   if (e.kind === "done" || e.kind === "error" || e.kind === "paused") {
     if (e.session !== s.shown) dropCachedThread(e.session);
     for (const k of [...s.approvals, ...s.questions, ...s.requests].filter((x) => x.session === e.session).map((x) => x.key)) settle(k);
@@ -982,5 +991,5 @@ function onEvent(e: UiEvent) {
 export {
   act, aimAt, announce, answerProposal, clearFinishedSessions, clearLive, compact, dropCachedThread, dropQueued, fillDraft, forgetDraft, fork, keepDraft,
   launchSide, markEnded, metaOf, moveQueued, noteThreads, onEvent, persistDrafts, pinSession, placeOf, refreshThreads, relocated, reload, remove, renamed,
-  resumeQueue, retryLast, rewindTo, send, sendHeldNow, sendReply, sendText, settle, settleProposal, showDraft, showSession, sideTask, startDraft, stop, unhold,
+  resumeQueue, retryLast, rewindTo, send, sendHeldNow, sendReply, sendText, settle, settleProposal, sideBrief, showDraft, showSession, sideTask, startDraft, stop, unhold,
 };

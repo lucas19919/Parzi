@@ -348,7 +348,6 @@
   }
 
   let syncing = false;
-  $: syncedLine = info?.synced_at ? `Synced ${new Date(info.synced_at).toLocaleTimeString()}` : "Not synced yet";
 
   async function syncNow() {
     syncing = true;
@@ -363,9 +362,6 @@
     }
   }
 
-  function when(ms: number): string {
-    return ms ? new Date(ms).toLocaleDateString() : "";
-  }
 </script>
 
 {#if loadError}
@@ -380,23 +376,19 @@
       {#if info}
         <div class="row row-title"><span>Remote</span></div>
         <div class="row">
-          <span class="row-label">{info.label}
-            <small>Parzi {info.version || "?"}{
-                info.linked_at ? ` · linked ${when(info.linked_at)}` : ""
-              }</small>
-          </span>
+          <span class="row-label">{info.label}</span>
           <span class="row-ctl auto">
             <button class="btn" on:click={() => dispatch("setupRemote")}><Icon name="wrench" size={12} /><span>Set up again</span></button>
             <button class="btn danger" on:click={unlink}>Unlink</button>
           </span>
         </div>
         <div class="row">
-          <span class="row-label">Sync<small>{syncedLine}</small></span>
+          <span class="row-label">Sync</span>
           <span class="row-ctl auto"><button class="btn" disabled={syncing} on:click={syncNow}>{syncing ? "Syncing…" : "Sync now"}</button></span>
         </div>
       {:else}
         <div class="row">
-          <span class="row-label">Remote<small>Not linked</small></span>
+          <span class="row-label">Remote</span>
           <span class="row-ctl auto"><button class="btn" on:click={() => dispatch("setupRemote")}><Icon name="wrench" size={12} /><span>Set up</span></button></span>
         </div>
       {/if}
@@ -419,7 +411,7 @@
               <button class="row-main" aria-expanded={open} on:click={() => toggleTools(row.id)}>
                 <ConnectorLogo id={row.id} name={row.name} site={row.site} src={details[row.id]?.icon ?? null} size={32} />
                 <span class="row-label">{row.name}
-                  <small title={h?.raw ?? ""}><span class:st-ok={h?.state === "ok" && !off} class:st-bad={h?.state === "error" && !off}>{line}</span>{row.about ? ` · ${row.about}` : ""}</small>
+                  {#if h?.state === "error" && !off}<small class="bad" title={h?.raw ?? ""}>{line}</small>{/if}
                 </span>
                 <Icon name={open ? "chevDown" : "chevRight"} size={12} />
               </button>
@@ -454,13 +446,11 @@
               <div class="details">
                 {#if !off && h?.state === "error" && h.raw}
                   <div class="row"><pre class="fail">{h.raw}</pre></div>
-                {:else if !off && tools.length}
-                  <div class="row"><span class="row-label"><small>Agents in every session can use these. Ask means they ask you first.</small></span></div>
                 {/if}
                 {#each tools as t (t.name)}
                   {@const m = effective(t.mode)}
                   <div class="row" class:off={m === "off"}>
-                    <span class="row-label" title={t.description || t.name}>{t.name}{#if t.description}<small>{t.description}</small>{/if}</span>
+                    <span class="row-label" title={t.description || t.name}>{t.name}</span>
                     <SegControl label={t.name} options={TOOL_OPTIONS} value={m} on:pick={(e) => pickMode(row.id, t.name, e.detail)} />
                   </div>
                 {:else}
@@ -525,7 +515,7 @@
           <button class="btn primary" disabled={saving || !pasted.trim()} on:click={() => void addPasted()}>Add</button>
         </div>
       {:else}
-        <div class="row ctl-row">
+        <div class="row">
           <span class="row-label">Add your own</span>
           <span class="row-ctl auto"><button class="btn" on:click={() => (ownOpen = true)}>Add</button></span>
         </div>
@@ -544,12 +534,6 @@
   .row.end {
     justify-content: flex-end;
     gap: calc(var(--space) * 2);
-  }
-  .st-ok {
-    color: var(--ok-text);
-  }
-  .st-bad {
-    color: var(--bad-text);
   }
   /* The last error a connector gave, scrollable. */
   .fail {

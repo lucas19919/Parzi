@@ -60,10 +60,22 @@ fn an_agent_can_switch_the_theme_and_set_the_look() {
 
     let done = ask(serde_json::json!({"panel": "auto", "wallpaper": "fullscreen"})).unwrap();
     assert!(
-        done.contains("automatic panels, the wallpaper as a full window"),
-        "{done}"
+        done.contains("card worked out from text and background, the wallpaper as a full window"),
+        "an older agent's `panel` sets the card: {done}"
     );
     assert!(done.contains("There is no wallpaper yet"), "{done}");
+
+    let done = ask(serde_json::json!({"card": "#202020", "raised": "#2a2a2a", "outline": "auto"}))
+        .unwrap();
+    assert!(
+        done.contains("card #202020, raised #2A2A2A, outline worked out"),
+        "{done}"
+    );
+    let c = Theme::load().unwrap().colors;
+    assert_eq!(
+        (c.card.as_str(), c.raised.as_str(), c.outline.as_str()),
+        ("#202020", "#2A2A2A", "")
+    );
 }
 
 #[test]

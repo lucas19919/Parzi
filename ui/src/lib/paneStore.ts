@@ -6,7 +6,7 @@ import { readStore, writeStore } from "./storage";
 import { ensureComposer, hostOf, pageTab, type ArtifactDoc, type Tab } from "./tabs";
 import { bindPaneHooks, tabs } from "./tabStore";
 import {
-  EMPTY_PANE, INFO_TAB, gainedInfo, loadPanes, opened, paneMode, toggledInfo, toggledPane,
+  EMPTY_PANE, INFO_TAB, gainedInfo, loadPanes, opened, paneMode, toggledHome, toggledInfo, toggledPane,
   withItem, withNewTab, withoutItem, type PaneItem, type PaneMode, type PaneState,
 } from "./sidePane";
 
@@ -45,11 +45,14 @@ export const INFO_MIN = 220;
 export const INFO_MAX = 520;
 
 /** The tab in front, as the pane sees it: its key, whether it can hold a
- *  pane of items, and whether the pane has the pinned Session info. */
+ *  pane of items, and whether the pane has the pinned Session info. Home
+ *  is `quiet`: it has the info (Environment), but its pane never opens by
+ *  itself and opening it there is not the sessions' default. */
 export interface PaneContext {
   key: string;
   here: boolean;
   hasInfo: boolean;
+  quiet?: boolean;
 }
 export const paneContext = writable<PaneContext>({ key: "", here: false, hasInfo: false });
 /** The window is too narrow for a pane beside the stage: a docked pane
@@ -75,26 +78,26 @@ function update(key: string, change: (p: PaneState) => PaneState) {
 }
 
 /** The pane's mode on tab `key`, as it shows now. */
-export function modeOf(key: string, hasInfo: boolean): PaneMode {
-  return paneMode(at(key), hasInfo, get(infoDefault));
+export function modeOf(key: string, hasInfo: boolean, quiet = false): PaneMode {
+  return paneMode(at(key), hasInfo, get(infoDefault) && !quiet);
 }
 
-function visible(key: string, hasInfo: boolean): boolean {
-  return modeOf(key, hasInfo) !== "closed";
+function visible(key: string, hasInfo: boolean, quiet = key === ctx().key && !!ctx().quiet): boolean {
+  return modeOf(key, hasInfo, quiet) !== "closed";
 }
 
 /** Runs a change to the pane in front and keeps focus where it can be used:
  *  into the pane when a shortcut opened it, back to the composer when the
  *  pane it was in folded away. A session's choice is also its default. */
 function change(next: (p: PaneState, shown: boolean) => PaneState, opts: { focus?: boolean } = {}) {
-  const { key, hasInfo } = ctx();
+  const { key, hasInfo, quiet } = ctx();
   if (!key) return;
   const was = visible(key, hasInfo);
   const before = at(key);
   const p = next(before, was);
   setPane(key, p);
   const now = visible(key, hasInfo);
-  if (hasInfo && p.mode && p.mode !== "maximized" && p.mode !== before.mode) infoDefault.set(p.mode !== "closed");
+  if (hasInfo && !quiet && p.mode && p.mode !== "maximized" && p.mode !== before.mode) infoDefault.set(p.mode !== "closed");
   if (was && !now) void tick().then(restoreFocus);
   else if (now && opts.focus) void tick().then(focusPane);
 }
@@ -119,6 +122,7 @@ export function togglePane(force?: boolean, opts: { focus?: boolean } = {}) {
     if (c.hasInfo) change((p, shown) => toggledInfo(p, shown, force), opts);
     return;
   }
+  if (c.quiet) return change((p, shown) => toggledHome(p, shown, force), opts);
   change((p, shown) => toggledPane(p, shown, force), opts);
 }
 
@@ -176,15 +180,24 @@ function newPanePage(key: string, url: string, id?: string, owner: string | null
 
 /** Opens a page, the files list or the plan in the pane; picked from a New
  *  tab (from), it takes that tab's place. There is one files list and one plan. */
-export function paneAdd(kind: "browser" | "files" | "plan", url = "", from = "", key = ctx().key) {
+export function paneAdd(kind: "browser" | "files" | "plan" | "chat", url = "", from = "", key = ctx().key) {
   if (!key) return;
   if (kind === "files" || kind === "plan") {
     const have = at(key).items.find((i) => i.kind === kind);
     update(key, (p) => withItem(p, have ?? { id: `${kind}-${Date.now().toString(36)}`, kind }, { from }));
     return;
   }
+  if (kind === "chat") {
+    update(key, (p) => withItem(p, { id: `chat-${Date.now().toString(36)}`, kind: "chat" }, { from }));
+    return;
+  }
   const t = newPanePage(key, url);
   update(key, (p) => withItem(p, { id: t.id, kind: "browser" }, { from }));
+}
+
+/** A side chat's first message started its session: kept, so it reopens on it. */
+export function paneChatStarted(id: string, session: string, key = ctx().key) {
+  update(key, (p) => ({ ...p, items: p.items.map((i) => (i.id === id ? { ...i, session } : i)) }));
 }
 
 /** A page in the side pane of tab `key`, made its front tab; one already

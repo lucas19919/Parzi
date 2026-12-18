@@ -6,6 +6,15 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+- Ask Parzi from anywhere: Win+Alt+Space opens a composer over your desktop. Send, and the session runs in the background; Parzi rings when it's done. Change the shortcut in Settings, Ask Parzi.
+- Side chat: a second conversation in the side pane, with its own composer, about the session beside it.
+- Settings, Projects: rename projects, give them an icon and colour, and attach several folders to one. Projects start folded; open one to see its folders.
+- A theme is now six colours: background, card, raised, outline, text and accent. Over a wallpaper the same colours turn to glass; without one everything stays solid.
+- The built-in themes are redone. Light works over a wallpaper now, without the white haze, and the composer no longer glows on dark themes.
+- On Home the side pane opens on Environment.
+- Settings tabs are pills, the back arrow sits in line with them, and every row has even spacing.
+- The split side pane columns are gone, and the pane's New tab has no plus icon.
+
 ## 2.0.5 (2026-12-18)
 
 - The side pane can split into two columns, so Session info or the plan stays in view beside a page or your files. Drag a tab onto the conversation, or use the split button in the pane's tabs; drag it back, or use the split's own button, to make it one column again.
