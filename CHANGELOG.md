@@ -6,6 +6,8 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+## 2.0.7 (2026-12-18)
+
 - The Mac app is back: 2.0.6 shipped without it.
 
 ## 2.0.6 (2026-12-18)
