@@ -6,6 +6,14 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+- The side pane can split into two columns, so Session info or the plan stays in view beside a page or your files. Drag a tab onto the conversation, or use the split button in the pane's tabs; drag it back, or use the split's own button, to make it one column again.
+- Each tab remembers its own side pane: open, beside the conversation, or filling the window. Closing the last tab on Home or a file folds the pane away instead of leaving it empty.
+- Ctrl+B, Ctrl+J and Ctrl+L move you into the pane they open, and you're back in the composer when it folds away.
+- A web page tab shows Session info in the same side pane as a session, instead of a column of its own.
+- In a narrow window the side pane slides over the conversation instead of disappearing. Click beside it or press Esc to put it away.
+- The page view's phone frames (iPhone, Android and Duo) are gone, and so is the switcher in its toolbar.
+- Menus, tooltips, notices and the find bar no longer have an outline: their glass and shadow set them apart.
+
 ## 2.0.4 (2026-12-15)
 
 - A file you open on its own opens as a session tab with the side pane filling the window: Esc or the pane's button folds it back beside a composer, so you can start a session on it. Files an agent shows go into its session's side pane.

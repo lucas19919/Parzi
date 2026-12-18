@@ -124,7 +124,7 @@
     gap: var(--space);
     padding: var(--space) var(--space) var(--space) calc(var(--space) * 3);
     background: var(--surface-raised);
-    border: 1px solid var(--edge);
+    border: 1px solid transparent;
     border-radius: var(--radius);
     -webkit-backdrop-filter: var(--blur);
     backdrop-filter: var(--blur);

@@ -6,7 +6,6 @@
   import ContextBreakdown from "./ContextBreakdown.svelte";
   import RunningCard from "./RunningCard.svelte";
   import { reloadBoard } from "./providerStore";
-  import ResizeGrip from "./ResizeGrip.svelte";
   import { api, onRunEvent, type Question, type SessionMeta } from "./api";
   import type { Approval } from "./live";
   import { folderName } from "./tabs";
@@ -30,17 +29,10 @@
   export let running: Set<string> = new Set();
   export let approvals: Approval[] = [];
   export let questions: Question[] = [];
-  export let width = 264;
-  // Open or shut: the column animates its own width instead of mounting
-  // in and out, so the thread never jumps.
-  export let open = true;
-  /** Inside the unified SidePane: borderless sections, no own card frame or grip. */
-  export let embedded = false;
 
   const dispatch = createEventDispatcher<{
     openSession: { id: string };
     compact: void;
-    resize: { width: number };
     moved: { meta: SessionMeta };
     branchChanged: { branch: string };
     toggleRemote: { on: boolean };
@@ -124,8 +116,8 @@
   });
 </script>
 
-<aside class="info" class:shut={!embedded && !open} class:embedded aria-label="Session" style={embedded ? "" : `width: ${open ? width : 0}px`} inert={!embedded && !open}>
-  {#if !embedded}<ResizeGrip label="Resize session column" min={220} max={520} on:resize />{/if}
+<!-- Session info lives in a tab's side pane (SidePane's info slot): borderless sections, no frame of its own. -->
+<aside class="info" aria-label="Session">
   <div class="col">
   <InfoCard id="env" title="Environment" foldedAside>
     <svelte:fragment slot="aside">{remoteHost ? "Remote" : "Local"}</svelte:fragment>
@@ -263,16 +255,13 @@
 </aside>
 
 <style>
-  /* The column itself must not clip: the resize grip sits just left of it. */
   .info {
     position: relative;
-    flex: none;
+    flex: 1;
     min-width: 0;
     min-height: 0;
     display: flex;
     flex-direction: column;
-    margin: 0 var(--gap) 0 0;
-    transition: width var(--dur-move) var(--ease-out), margin-right var(--dur-move) var(--ease-out);
   }
   .col {
     flex: 1;
@@ -280,26 +269,13 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
-    gap: calc(var(--space) * 2);
-    padding-bottom: calc(var(--space) * 3);
+    gap: 0;
+    padding-bottom: calc(var(--space) * 4);
     overflow-x: hidden;
     overflow-y: auto;
     scrollbar-width: none;
   }
-  .info.shut {
-    margin-right: 0;
-  }
-  .info.embedded {
-    flex: 1;
-    width: auto;
-    margin: 0;
-    transition: none;
-  }
-  .info.embedded .col {
-    gap: 0;
-    padding-bottom: calc(var(--space) * 4);
-  }
-  .info.embedded :global(.card) {
+  .info :global(.card) {
     background: none;
     border: none;
     border-bottom: 1px solid var(--edge);
@@ -307,16 +283,16 @@
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
-  .info.embedded :global(.card:last-child) {
+  .info :global(.card:last-child) {
     border-bottom: none;
   }
-  .info.embedded :global(.card .bar) {
+  .info :global(.card .bar) {
     border-radius: 0;
   }
-  .info.embedded :global(.card .head) {
+  .info :global(.card .head) {
     padding: 0 calc(var(--space) * 4);
   }
-  .info.embedded :global(.card .body) {
+  .info :global(.card .body) {
     padding: 0 calc(var(--space) * 4) calc(var(--space) * 3);
   }
   /* Stopped only: while it runs the line still says where, and why it can't move. */

@@ -7,9 +7,13 @@
   import FileTree from "./FileTree.svelte";
   import ResizeGrip from "./ResizeGrip.svelte";
   import { api, type SessionMeta } from "./api";
-  import { INFO_TAB, leafName, underFolder, type PaneState } from "./sidePane";
+  import { INFO_TAB, leafName, underFolder, type PaneColumn, type PaneState } from "./sidePane";
+  import { paneDrag } from "./paneDrag";
   import { toAddress, type ArtifactDoc, type Tab } from "./tabs";
   import { tooltip } from "./tooltip";
+  import { fade } from "svelte/transition";
+  import { DUR } from "./motion";
+  import { DRAWER_ROOM } from "./paneStore";
 
   export let pane: PaneState;
   /** The page tabs behind the pane's browser items. */
@@ -32,6 +36,14 @@
   export let handle = false;
   /** Inside a shared session card: no outer frame or margins, just a quiet left hairline. */
   export let joined = false;
+  /** The window is too narrow to dock: the pane floats over the stage, and
+   *  a click beside it or Escape puts it away. */
+  export let drawer = false;
+  /** Which column of the pane this is: the main one at the window's edge, or a split beside it. */
+  export let column: PaneColumn = "main";
+  /** Only one web page shows at a time: the other column's page is live, and
+   *  this one offers to swap. */
+  export let pageAsleep = false;
 
   const dispatch = createEventDispatcher<{
     /** from: the New tab the pick fills, if any. */
@@ -50,6 +62,7 @@
     recover: { id: string };
     resume: { id: string };
     attach: { id: string };
+    wake: void;
   }>();
 
   $: pageOf = (id: string) => pages.find((t) => t.id === id);
@@ -94,8 +107,21 @@
   $: planPct = steps.length ? Math.round((stepsDone / steps.length) * 100) : 0;
 </script>
 
-<aside class="pane" class:shut={!open} class:max={maximized} class:joined aria-label="Side pane" style={maximized ? "" : `width: ${open ? width : 0}px`}>
-  {#if !maximized && open}<ResizeGrip label="Resize side pane" min={minWidth} max={maxWidth} on:resize />{/if}
+{#if drawer && open}
+  <button class="scrim" tabindex="-1" aria-label="Close side pane" transition:fade={{ duration: DUR }} on:click={() => dispatch("dismiss")} />
+{/if}
+<aside
+  class="pane"
+  class:shut={!open}
+  class:max={maximized}
+  class:joined
+  class:drawer
+  class:target={!!$paneDrag && $paneDrag.from !== column && $paneDrag.over === column}
+  data-pane-column={column}
+  aria-label={column === "split" ? "Side pane, split" : "Side pane"}
+  style={maximized ? "" : drawer ? `width: ${open ? `min(${width}px, calc(100% - ${DRAWER_ROOM}px))` : "0px"}` : `width: ${open ? width : 0}px`}
+>
+  {#if !maximized && !drawer && open}<ResizeGrip label="Resize side pane" min={minWidth} max={maxWidth} on:resize />{/if}
   {#if handle && !maximized}
     <button
       class="edge"
@@ -109,10 +135,15 @@
       {#if infoCount > 0 && !open}<span class="edge-dot" aria-hidden="true" />{/if}
     </button>
   {/if}
-  <div class="card" inert={!open}>
+  <div class="card" inert={!open} tabindex="-1" data-pane-focus={column === "main" ? "" : undefined}>
     {#if showingInfo}
       <div class="body">
         <slot name="info" />
+      </div>
+    {:else if page && pageAsleep}
+      <div class="body asleep">
+        <p class="none">The page in the other column is showing; web pages show one at a time.</p>
+        <button class="btn sm" on:click={() => dispatch("wake")}>Show {page.title || "this page"} here</button>
       </div>
     {:else if page}
       {#key page.id}
@@ -276,6 +307,58 @@
     backdrop-filter: var(--blur);
     border-radius: var(--radius) var(--radius) 0 0;
   }
+  .card:focus {
+    outline: none;
+  }
+  /* A tab dragged from the other column would land here. */
+  .pane.target .card {
+    background: var(--hover);
+  }
+  .asleep {
+    align-items: center;
+    justify-content: center;
+    gap: calc(var(--space) * 3);
+    padding: calc(var(--space) * 6);
+    text-align: center;
+  }
+  /* A narrow window: the pane floats over the stage's right side, the rest
+     dimmed behind a scrim that puts it away. */
+  .scrim {
+    position: absolute;
+    inset: 0;
+    z-index: 29;
+    padding: 0;
+    background: color-mix(in srgb, var(--bg) 45%, transparent);
+    border: none;
+    cursor: default;
+  }
+  .pane.drawer {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 30;
+    margin: 0;
+  }
+  .pane.drawer:not(.joined) {
+    right: var(--gap);
+  }
+  /* Solid, not glass: what is under a drawer must not read through it. */
+  .pane.drawer .card,
+  .pane.drawer.joined .card {
+    background: var(--panel);
+    border: none;
+    border-radius: var(--radius) 0 0 0;
+    box-shadow: var(--shadow-float);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .pane.drawer:not(.joined) .card {
+    border-radius: var(--radius) var(--radius) 0 0;
+  }
+  .pane.drawer.shut .card {
+    box-shadow: none;
+  }
   /* A small tab hung on the pane's left edge: > folds the pane away, < brings
      it back. Always the composer's glass, at rest and under the pointer. */
   .edge {
@@ -291,8 +374,7 @@
     padding: 0;
     transform: translateY(-50%);
     background: var(--surface-float);
-    border: 1px solid var(--edge);
-    border-right: none;
+    border: none;
     border-radius: var(--radius-ctl) 0 0 var(--radius-ctl);
     -webkit-backdrop-filter: var(--blur);
     backdrop-filter: var(--blur);

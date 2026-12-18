@@ -36,11 +36,8 @@ const MAP = {
   send: "send",
   desktop: "monitor",
   xCircle: "circle-x",
-  phone: "smartphone",
-  duo: "tablet-smartphone",
-  rotate: "rotate-cw",
-  laptop: "laptop",
   panelRight: "panel-right",
+  split: "columns-2",
   question: "message-circle-question",
   camera: "camera",
 };
