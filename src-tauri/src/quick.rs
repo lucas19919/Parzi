@@ -169,11 +169,15 @@ fn toggle(app: &AppHandle) {
         return;
     }
     tracing::info!("Ask Parzi: shortcut opens it");
-    let built = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App(PAGE.into()))
+    let builder = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App(PAGE.into()));
+    // A see-through window on macOS needs Tauri's private-API feature, which
+    // Parzi doesn't turn on; there the composer sits in a plain window.
+    #[cfg(not(target_os = "macos"))]
+    let builder = builder.transparent(true);
+    let built = builder
         .title("Ask Parzi")
         .inner_size(WIDTH, HEIGHT)
         .decorations(false)
-        .transparent(true)
         .shadow(false)
         .always_on_top(true)
         .skip_taskbar(true)

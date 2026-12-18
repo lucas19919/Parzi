@@ -6,6 +6,8 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+- The Mac app is back: 2.0.6 shipped without it.
+
 ## 2.0.6 (2026-12-18)
 
 - Ask Parzi from anywhere: Win+Alt+Space opens a composer over your desktop. Send, and the session runs in the background; Parzi rings when it's done. Change the shortcut in Settings, Ask Parzi.
