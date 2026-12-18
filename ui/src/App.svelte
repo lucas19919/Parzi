@@ -5,14 +5,11 @@
   import { cubicOut } from "svelte/easing";
   import { ask } from "@tauri-apps/plugin-dialog";
   import { getCurrentWebview } from "@tauri-apps/api/webview";
-  import {
-    api, brain, deskSync, onBrowser, onBrowserKey, onBrowserOpen, onDesk, onOpenFiles, onResync, onRunEvent,
-    type AgentRequest, type ChatEvent, type PageEvent, type Question, type SessionMeta, type UiEvent,
-  } from "./lib/api";
+  import { api, brain, deskSync, onBrowser, onBrowserKey, onBrowserOpen, onDesk, onOpenFiles, onResync, onRunEvent, type ChatEvent, type PageEvent, type SessionMeta } from "./lib/api";
   import type { OpenFileDetail, OpenNoteDetail } from "./lib/links";
-  import { flushReaderScroll, scrollKey } from "./lib/readerScroll";
+  import { scrollKey } from "./lib/readerScroll";
   import { deskAnswer, onBrowserAsk } from "./lib/api";
-  import { defineActions, describeActions, runAction, type AppAction } from "./lib/actions";
+  import { defineActions, describeActions, runAction } from "./lib/actions";
   import { click as clickControl, screen as readScreen, type as typeControl } from "./lib/appScreen";
   import { addPrompt, dropTabPrompts } from "./lib/browserState";
   import { recordFavicon } from "./lib/browserData";
@@ -28,11 +25,7 @@
   import PaneStrip from "./lib/PaneStrip.svelte";
   import { EMPTY_PANE, INFO_TAB, canSplit, columnView, keepsPane, paneMode, savePanes, type PaneColumn, type PaneItem } from "./lib/sidePane";
   import { paneDrag } from "./lib/paneDrag";
-  import {
-    bindComposerFocus, infoDefault, infoWidth, narrow, notePaneView, openPane, paneAdd, paneClose,
-    paneContext, paneDoc, paneDocs, paneFile, paneLaunch, paneMeetsInfo, paneNewTab, paneOpenFile, panePage, panes,
-    paneMerge, paneMove, paneWidth, pickPane, resizePane, setPaneMode, splitWidth, toggleInfo, togglePane, DRAWER_ROOM, SPLIT_MAX, SPLIT_MIN, INFO_MAX, INFO_MIN, PANE_MAX, PANE_MIN,
-  } from "./lib/paneStore";
+  import { bindComposerFocus, infoDefault, infoWidth, narrow, notePaneView, openPane, paneAdd, paneClose, paneContext, paneDoc, paneDocs, paneFile, paneMeetsInfo, paneNewTab, paneOpenFile, panePage, panes, paneMerge, paneMove, paneWidth, pickPane, resizePane, setPaneMode, splitWidth, toggleInfo, togglePane, DRAWER_ROOM, SPLIT_MAX, SPLIT_MIN, INFO_MAX, INFO_MIN, PANE_MAX, PANE_MIN } from "./lib/paneStore";
   import FileReader, { fileDoc as diskDoc, imageDoc, isImagePath } from "./lib/FileReader.svelte";
   import FindBar from "./lib/FindBar.svelte";
   import ImageViewer from "./lib/ImageViewer.svelte";
@@ -42,7 +35,7 @@
   import ArtifactCard from "./lib/widgets/ArtifactCard.svelte";
   import Onboarding from "./lib/Onboarding.svelte";
   import { onboarded, recordVisit, titleVisit } from "./lib/browserData";
-  import { activeId, addTab, bindTabHooks, closeTab, moveStripTab, patchTab, reopenClosed, selectTab, tabs, tabsKey } from "./lib/tabStore";
+  import { activeId, addTab, bindTabHooks, closeTab, moveStripTab, patchTab, selectTab, tabs, tabsKey } from "./lib/tabStore";
   import Settings from "./lib/Settings.svelte";
   import Icon from "./lib/Icon.svelte";
   import { board, ensureBoard, refreshUsage } from "./lib/providerStore";
@@ -50,30 +43,30 @@
   import { permissionFor } from "./lib/permission";
   import { provideClearSessions } from "./lib/sessions";
   import { applyThemeCss, refreshBackground } from "./lib/theme";
-  import { coalesce } from "./lib/threadList";
+  
   import { checkForUpdatesSoon } from "./lib/updateStore";
-  import { artifactTab, displayTitle, ensureComposer, hostOf, pageTab, placeTab, rememberModel, sessionTab, toAddress, type ArtifactDoc, type Tab, type TabComposerState } from "./lib/tabs";
+  import { artifactTab, displayTitle, ensureComposer, hostOf, pageTab, placeTab, sessionTab, type ArtifactDoc, type Tab, type TabComposerState } from "./lib/tabs";
 
   import { sessionMarks, watchActivity, type SessionMark } from "./lib/activity";
-  import { splitQuotes } from "./lib/oldQuotes";
-  import { toast, toastError, toasts, notify, chime, dismissToast, keyedToast } from "./lib/toast";
+  
+  import { toast, toastError, toasts, notify, chime, dismissToast } from "./lib/toast";
   import { freshNotice } from "./lib/notifyPrefs";
-  import { effortsFor, nameOf } from "./lib/providerRows";
+  import { nameOf } from "./lib/providerRows";
   import { follower } from "./lib/follow";
-  import { draftKey, flushDrafts, loadDrafts, sameDraft, saveDrafts, withDraft } from "./lib/drafts";
-  import { flushHeld, heldLabel, loadHeld, MAX_HELD, saveHeld, stillWorking, type HeldItem } from "./lib/held";
-  import { echoOf, initialSends, isBusy, isPaused, isWorking, phaseOf, step, tabKey, workingSet, type Effect, type Outcome, type SendEvent, type Sends, type Step } from "./lib/sendState";
+  
+  import { heldLabel } from "./lib/held";
+  import { echoOf, isPaused, phaseOf, tabKey, workingSet } from "./lib/sendState";
   import { covered, setOverlay } from "./lib/overlay";
   import { tooltip } from "./lib/tooltip";
-  import type { Approval } from "./lib/live";
-  import { addCall, addEvent, addReasoning, addResult, addText, emptyLive, isUnsaved, reconcile, reveal, type Live } from "./lib/liveEvents";
+  
+  import { reveal } from "./lib/liveEvents";
   import { deskRows, type DeskCmd } from "./lib/desk";
-  import { attachedPaths } from "./lib/format";
+  import { appActions, onKey, shortcut, type CommandHost } from "./lib/commands";
+  import { act, answerProposal, bindSessionHost, clearFinishedSessions, compact, dropApproval, dropCachedThread, dropQueued, fillDraft, fork, keepDraft, moveQueued, noteBranch, noteThreads, onEvent, permissionMode, persistDrafts, pinSession, refreshThreads, relocated, reload, remove, resumeQueue, retryLast, rewindTo, send, sendHeldNow, sendReply, session, settle, showDraft, showSession, sideTask, startDraft, stop, threadList, unhold } from "./lib/sessionController";
 
   const reduced = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   const motion = reduced ? { duration: 0 } : { duration: 200, easing: cubicOut };
 
-  let threads: SessionMeta[] = [];
   // The last wallpaper, shown at once on a reload; the backend's answer replaces it.
   let bg = (() => {
     try {
@@ -86,15 +79,6 @@
     localStorage.setItem("parzi.bg.last", bg);
   } catch {}
 
-  let shown: string | null = null;
-  let meta: SessionMeta | null = null;
-  /** The thread as the store has it; `events` adds the message still on its way. */
-  let stored: ChatEvent[] = [];
-  let approvals: Approval[] = [];
-  let questions: Question[] = [];
-  let requests: AgentRequest[] = [];
-  /** How a session's last run ended, kept until someone opens it. */
-  let unseen: Record<string, SessionMark> = {};
   $: sessionMarks.set(
     Object.fromEntries<SessionMark>([
       ...Object.entries(unseen),
@@ -102,22 +86,11 @@
       ...[...approvals, ...questions, ...requests].map((x) => [x.session, "waiting"] as const),
     ]),
   );
-  let context = { used: 0, limit: 0 };
-  let compacting = false;
   let branch = "";
-
-  /** What the running turn on screen sent that the store may not have yet. */
-  let live: Live = emptyLive();
-  let revealing = 0;
 
   let model = "";
   let warmed = "";
-  let permission = permissionFor("");
   let policy = "";
-  // Sending, queueing and stopping, per session (lib/sendState.ts). `act` is
-  // the only writer; in functions read `sends` itself, since the values
-  // derived here only catch up after the update.
-  let sends: Sends = initialSends(loadHeld());
   $: working = workingSet(sends);
   $: sending = phaseOf(sends, tab.sessionId ?? tabKey(tab.id)) === "sending";
   $: heldRows = (tab.kind === "session" && shown ? sends.queue[shown] ?? [] : []).map((item) => ({
@@ -129,37 +102,6 @@
   // The message just sent shows until the store has it.
   $: echoText = echoOf(sends, shown ?? (tab.kind === "session" && !tab.sessionId ? tabKey(tab.id) : ""))?.text ?? null;
   $: events = echoText === null ? stored : [...stored, { kind: "user", text: echoText } as ChatEvent];
-  /** The session whose ended turn stays on screen until its saved reply is in. */
-  let closing = "";
-
-  function act(ev: SendEvent): Step {
-    const r = step(sends, ev, Date.now());
-    if (r.state.queue !== sends.queue) saveHeld(r.state.queue);
-    if (r.state !== sends) sends = r.state;
-    for (const fx of r.effects) perform(fx);
-    return r;
-  }
-
-  function perform(fx: Effect) {
-    if (fx.do === "deliver") void sendHeld(fx.key, fx.item);
-    else if (fx.do === "kill") void stopSession(fx.key);
-    else if (fx.do === "retry") {
-      const { key, tries } = fx;
-      setTimeout(() => {
-        void api
-          .getThread(key)
-          .then(([m]) => m.status, () => "active")
-          .then((status) => act({ type: "woke", key, tries, status }));
-      }, fx.ms);
-    }
-  }
-
-  function persistDrafts() {
-    flushDrafts();
-    flushHeld();
-    flushReaderScroll();
-  }
-
   let comp: TabComposerState = $tabs.find((t) => t.id === $activeId)?.composer ?? $tabs[0].composer;
   let compFor = "";
   let liveModel = "";
@@ -171,29 +113,6 @@
     compFor = t.id;
     fillDraft(t);
     comp = t.composer;
-  }
-
-  let drafts = loadDrafts();
-
-  function fillDraft(t: Tab) {
-    const c = t.composer;
-    if (t.kind !== "session" || c.input.trim() || c.attachments.length) return;
-    const d = drafts[draftKey(t)];
-    if (!d) return;
-    c.input = d.input;
-    c.attachments = [...d.attachments];
-  }
-
-  function keepDraft(t: Tab | undefined, d: { input: string; attachments: string[] }) {
-    if (t?.kind !== "session") return;
-    const key = draftKey(t);
-    if (sameDraft(drafts[key], d)) return;
-    drafts = withDraft(drafts, key, d);
-    saveDrafts(drafts);
-  }
-
-  function forgetDraft(t: Tab) {
-    keepDraft(t, { input: "", attachments: [] });
   }
 
   $: keepDraft(
@@ -242,6 +161,22 @@
   let setupOpen = false;
   let setupStep = 0;
   let setupServer = false;
+  // The session lifecycle lives in lib/sessionController; the window shows
+  // its state and lends it the composer, scrolling and what is in view.
+  $: ({ shown, meta, stored, live, approvals, questions, requests, unseen, context, compacting, closing, sends } = $session);
+  $: threads = $threadList;
+  $: permission = $permissionMode;
+  bindSessionHost({
+    composerChanged: () => (comp = comp),
+    focusComposer: () => omnibar?.focus(),
+    openModels: () => omnibar?.openModels(),
+    scrollToBottom: (smooth) => scrollToBottom(smooth),
+    contextFile: () => contextFile,
+    infoShown: () => infoShown,
+    folder: () => folder,
+    remoteOn: () => remoteOn,
+    preferRemote: () => preferRemote,
+  });
   let preferRemote = false;
   try {
     preferRemote = localStorage.getItem("parzi.remote.prefer") !== "0";
@@ -269,7 +204,6 @@
     }
   }
   let project: { slug: string; title: string; tokens: number } | null = null;
-  let navSeq = 0;
   let deskRev = 0;
 
   $: tab = $tabs.find((t) => t.id === $activeId) ?? $tabs[0];
@@ -312,15 +246,6 @@
     lastPageVisible = pageVisible;
     if (!pageVisible) api.browserHide().catch(() => {});
     if (!pageVisible && immersive) void setImmersive(false);
-  }
-
-  const refreshThreads = coalesce(async () => {
-    threads = await api.listThreads().catch(() => threads);
-    noteThreads(threads);
-  }, 100);
-
-  function noteThreads(list: { id: string; status: string }[]) {
-    act({ type: "seen", list: list.map(({ id, status }) => ({ id, status })) });
   }
 
   function syncDesk(list: Tab[], active: string) {
@@ -510,7 +435,7 @@
   };
   function branchChanged(name: string) {
     branch = name;
-    if (shown) threads = threads.map((t) => (t.id === shown ? { ...t, branch: name } : t));
+    noteBranch(name);
   }
 
   /** A file or note shown as a tab in the session's side pane; false
@@ -570,20 +495,6 @@
     }
   }
 
-  async function renamed(id: string) {
-    await refreshThreads();
-    const t = threads.find((x) => x.id === id);
-    if (!t?.title) return;
-    $tabs = $tabs.map((x) => (x.sessionId === id && x.title !== t.title ? { ...x, title: t.title } : x));
-    if (meta?.id === id) meta = { ...meta, title: t.title };
-  }
-
-  async function moved(id: string) {
-    await refreshThreads();
-    const t = threads.find((x) => x.id === id);
-    if (t && meta?.id === id) meta = { ...meta, cwd: t.cwd, project: t.project };
-  }
-
   function openRemoteSetup() {
     setupStep = 2;
     setupServer = true;
@@ -599,13 +510,6 @@
   async function loadBranch(dir: string) {
     const name = dir ? await api.gitBranch(dir).catch(() => "") : "";
     if (dir === folder) branch = name;
-  }
-
-  function clearLive() {
-    cancelAnimationFrame(revealing);
-    revealing = 0;
-    revealAt = 0;
-    live = emptyLive();
   }
 
   const follow = follower();
@@ -643,15 +547,6 @@
     follow.toBottom(smooth);
   }
 
-  function showDraft() {
-    navSeq++;
-    shown = null;
-    meta = null;
-    stored = [];
-    context = { used: 0, limit: 0 };
-    clearLive();
-  }
-
   $: warm(model.split("/")[0]);
   $: warm(meta?.model.split("/")[0] ?? "");
 
@@ -659,126 +554,6 @@
     if (!provider || provider === "auto" || provider === warmed) return;
     warmed = provider;
     void api.warmAgent(provider).catch(() => {});
-  }
-
-  // Keep recently opened threads warm in memory so switching sessions is
-  // instant without fading out or jumping; the fresh disk read reconciles
-  // quietly right behind it.
-  const THREAD_CACHE_MAX = 24;
-  const threadCache = new Map<string, { meta: SessionMeta; events: ChatEvent[] }>();
-  function cacheThread(id: string, m: SessionMeta, ev: ChatEvent[]) {
-    if (!id) return;
-    threadCache.delete(id);
-    // Only what the store has: a reply being written is live, not kept.
-    threadCache.set(id, { meta: m, events: ev.filter((e) => !isUnsaved(e)) });
-    while (threadCache.size > THREAD_CACHE_MAX) {
-      const oldest = threadCache.keys().next().value;
-      if (oldest) threadCache.delete(oldest);
-      else break;
-    }
-  }
-  function dropCachedThread(id: string) {
-    threadCache.delete(id);
-  }
-  function eventsDiffer(a: ChatEvent[], b: ChatEvent[]): boolean {
-    if (a.length !== b.length) return true;
-    if (!a.length) return false;
-    const la = a[a.length - 1];
-    const lb = b[b.length - 1];
-    return la.kind !== lb.kind || JSON.stringify(la) !== JSON.stringify(lb);
-  }
-
-  async function showSession(id: string) {
-    const my = ++navSeq;
-    // The tab this load is for: switching to a page tab doesn't bump navSeq,
-    // so a late reply must also check the tab is still the one in front.
-    const at = $activeId;
-    const targetTab = $tabs.find((t) => t.id === at);
-    shown = id;
-    if (unseen[id]) unseen = Object.fromEntries(Object.entries(unseen).filter(([k]) => k !== id));
-    clearLive();
-    const cached = threadCache.get(id);
-    if (cached) {
-      meta = cached.meta;
-      showStored(id, cached.events);
-      context = { used: cached.meta.context_tokens ?? 0, limit: cached.meta.context_limit ?? 0 };
-      if (targetTab && targetTab.sessionId === id && cached.meta.model) {
-        targetTab.composer.model = cached.meta.model;
-        comp = comp;
-      }
-      noteThreads([cached.meta]);
-      if (targetTab && targetTab.sessionId === id && cached.meta.title) {
-        patchTab(targetTab.id, { title: cached.meta.title });
-      }
-      void scrollToBottom();
-    } else {
-      meta = null;
-      showStored(id, []);
-      context = { used: 0, limit: 0 };
-    }
-    try {
-      const [m, ev] = await api.getThread(id);
-      if (my !== navSeq || $activeId !== at) return;
-      const changed = !cached || eventsDiffer(cached.events, ev);
-      cacheThread(id, m, ev);
-      meta = m;
-      if (changed) showStored(id, ev);
-      context = { used: m.context_tokens ?? 0, limit: m.context_limit ?? 0 };
-      const currentTab = $tabs.find((t) => t.id === at);
-      if (currentTab && currentTab.sessionId === id && m.model) {
-        currentTab.composer.model = m.model;
-        comp = comp;
-      }
-      noteThreads([m]);
-      if (currentTab && currentTab.sessionId === id && m.title) {
-        patchTab(currentTab.id, { title: m.title });
-      }
-      if (changed) await scrollToBottom();
-    } catch (e) {
-      if (my === navSeq) toastError(e);
-    }
-  }
-
-  // A message just sent stays on screen until the store has it. The run
-  // records it when it starts, which can come after the first reload (an agent
-  // still starting, a queued run); without this the bubble vanished and only
-  // "Thinking" showed.
-  const usersIn = (ev: ChatEvent[]) => ev.filter((e) => e.kind === "user").length;
-  function showStored(id: string, ev: ChatEvent[]) {
-    // A read while a turn runs: what it saved leaves the live turn, and the
-    // reply it was writing (the store does not have it yet) carries on live.
-    const r = reconcile(ev, id === shown ? live : emptyLive());
-    act({ type: "stored", key: id, users: usersIn(r.stored) });
-    stored = r.stored;
-    if (id === shown) {
-      live = r.live;
-      if (live.pending && !revealing) revealing = requestAnimationFrame(revealLive);
-    }
-  }
-  /** User messages the store had for a session when last read. */
-  function usersOf(id: string): number {
-    if (id === shown) return usersIn(stored);
-    return usersIn(threadCache.get(id)?.events ?? []);
-  }
-
-  async function reload(swap?: () => void) {
-    if (!shown) return swap?.();
-    const id = shown;
-    const my = navSeq;
-    let got: [SessionMeta, ChatEvent[]];
-    try {
-      got = await api.getThread(id);
-    } catch (e) {
-      if (my === navSeq && shown === id) toastError(e);
-      return swap?.();
-    }
-    const [m, ev] = got;
-    if (my !== navSeq || shown !== id) return;
-    cacheThread(id, m, ev);
-    meta = m;
-    showStored(id, ev);
-    swap?.();
-    context = { used: m.context_tokens ?? context.used, limit: m.context_limit ?? context.limit };
   }
 
   async function setImmersive(on: boolean) {
@@ -1080,12 +855,6 @@
     }
   }
 
-  /** The Environment card moved the session to another folder or project. */
-  function relocated(m: SessionMeta) {
-    if (m.id === shown) void reload();
-    void refreshThreads();
-  }
-
   function openSettings(section = "general") {
     settingsSection = section === "system" || section === "remote" || section === "skills" ? "general" : section;
     showCover("settings");
@@ -1100,411 +869,6 @@
   function toggleManager() {
     if (coverOn && cover === "sessions") clearCover();
     else showCover("sessions");
-  }
-
-  /** Answers the session's proposed plan; false when that failed. */
-  async function settleProposal(session: string, accept: boolean): Promise<boolean> {
-    try {
-      const m = await api.answerPlanProposal(session, accept);
-      if (meta?.id === session) meta = m;
-      threads = threads.map((t) => (t.id === session ? { ...t, proposal: null } : t));
-      return true;
-    } catch (e) {
-      toastError(e);
-      return false;
-    }
-  }
-
-  /** Accept on a proposed plan: the answer goes to the agent as the
-   *  person's next message (its turn ended when it proposed), from the tab
-   *  it was given in, and whatever they were typing stays in the composer. */
-  let accepting = "";
-  async function answerProposal(session: string) {
-    const target = tab;
-    if (target.sessionId !== session || accepting === session) return;
-    accepting = session;
-    try {
-      if (await settleProposal(session, true)) await sendText(target, "Use this plan.");
-    } finally {
-      accepting = "";
-    }
-  }
-
-  /** Sends given words (and files) from a tab as the next message, leaving
-   *  the draft in its composer as it is. */
-  function sendText(target: Tab, text: string, files: string[] = [], resend = false) {
-    return send({ target, text, files, resend });
-  }
-
-  /** Sends the composer's draft, or given words from a tab (sendText). With
-   *  `resend`, the words are the session's last message, already in the
-   *  thread: the engine sends it again without recording it twice. */
-  async function send(given?: { target: Tab; text: string; files: string[]; resend?: boolean }) {
-    const target = given?.target ?? tab;
-    target.composer = ensureComposer(target.composer);
-    const draft = target.composer;
-    const prompt = (given ? given.text : draft.input).trim();
-    if (!prompt) return;
-    /** Empties the composer, when it was the draft that went. */
-    const clearDraft = () => {
-      if (given) return;
-      draft.input = "";
-      draft.attachments = [];
-      comp = comp;
-    };
-    if (!draft.model) {
-      toast("Pick a model first");
-      omnibar?.openModels();
-      return;
-    }
-    // Words sent while a plan waits answer it: the card goes, the words go
-    // to the agent as usual. Read from the session itself, not from what
-    // the window last drew.
-    const plans = target.sessionId && metaOf(target.sessionId)?.proposal?.items?.length ? target.sessionId : "";
-    if (plans && !(await settleProposal(plans, false))) return;
-    const files = given ? given.files : [...draft.attachments];
-    if (!given && contextFile && target.id === $activeId) files.push(contextFile);
-    const place = placeOf(target);
-    const agentOf = (model: string) => model.split("/")[0];
-    const sessionModel = threads.find((t) => t.id === target.sessionId)?.model ?? "";
-    // Another agent takes the same thread over (parzi-runtime route): the
-    // session and its history stay, the new agent is handed the conversation.
-    const otherAgent = !!sessionModel && !!draft.model && agentOf(sessionModel) !== agentOf(draft.model);
-    const fresh = !target.sessionId;
-    const where = place.cwd;
-    const key = target.sessionId ?? tabKey(target.id);
-    const item = { tab: target.id, text: prompt, files, model: draft.model, effort: draft.effort, mode: permission, cwd: where, remote: place.remote };
-    if (isBusy(sends, key)) {
-      // A new tab's first message is still on its way: there is nothing to queue behind yet.
-      if (fresh) return;
-      if (!act({ type: "hold", key, item }).ok) {
-        toast(`The queue holds ${MAX_HELD} messages`);
-        return;
-      }
-      clearDraft();
-      return;
-    }
-    const wasDraft = threads.find((t) => t.id === target.sessionId)?.status === "draft";
-    if (target.sessionId && otherAgent && !wasDraft) toast(`${nameOf(agentOf(draft.model))} takes over this thread, with the conversation so far`);
-    const resend = !!given?.resend && !fresh;
-    // A resend adds no message to the thread, so nothing waits for one.
-    act({ type: "begin", key, text: prompt, users: fresh ? 0 : usersOf(key) - (resend ? 1 : 0) });
-    if (!given) forgetDraft(target);
-    clearDraft();
-    void scrollToBottom(true);
-    try {
-      if (resend && target.sessionId) {
-        await api.resendLast({
-          sessionId: target.sessionId,
-          model: draft.model,
-          cwd: where,
-          effort: draft.effort,
-          attachments: files,
-          mode: permission,
-        });
-      }
-      const sid = resend && target.sessionId ? target.sessionId : await api.sendMessage({
-        sessionId: fresh ? null : target.sessionId,
-        model: draft.model,
-        prompt,
-        cwd: where,
-        effort: draft.effort,
-        attachments: files,
-        mode: permission,
-        remote: place.remote,
-        worktree: !target.sessionId && !place.remote ? draft.worktree : undefined,
-      });
-      act({ type: "started", key, sid });
-      rememberModel(draft.model, draft.effort);
-      if (fresh) patchTab(target.id, { sessionId: sid, title: (prompt || "New session").slice(0, 40) });
-      else if (sid !== target.sessionId) patchTab(target.id, { sessionId: sid });
-      if ($activeId === target.id) {
-        shown = sid;
-        await reload();
-      }
-      void refreshThreads();
-    } catch (e) {
-      // The engine is still letting go of the last run: the message waits in the queue.
-      const still = !fresh && stillWorking(e);
-      if (act({ type: "failed", key, item: still ? item : undefined, stillWorking: still }).ok && still) {
-        console.info("queue: still working; the message stays queued", { session: key });
-        return;
-      }
-      // What failed goes back to the composer, unless the person is
-      // already typing something else there.
-      if (!draft.input.trim() && !draft.attachments.length) {
-        draft.input = prompt;
-        draft.attachments = files;
-        comp = comp;
-      }
-      if (still) toast(`The queue holds ${MAX_HELD} messages`);
-      else toastError(e);
-    }
-  }
-
-  /** What the window knows of a session: the one on screen, or the list's. */
-  function metaOf(sid: string): SessionMeta | null {
-    return (meta?.id === sid ? meta : threads.find((x) => x.id === sid)) ?? null;
-  }
-
-  /** Where a message from this tab runs: the remote or this PC, and in
-   *  which folder (a session's own, or the one picked for a new one). */
-  function placeOf(t: Tab): { remote: boolean; cwd: string } {
-    const sid = t.sessionId;
-    const remote = sid ? isRemote(sid) : !!$remoteInfo && (t.composer.remote ?? preferRemote);
-    if (sid) return { remote, cwd: metaOf(sid)?.cwd ?? "" };
-    return { remote, cwd: remote ? (t.composer.remoteCwd ?? "") : (t.cwd ?? "") };
-  }
-
-  function restore(sid: string, h: HeldItem) {
-    const t = $tabs.find((x) => x.id === h.tab) ?? $tabs.find((x) => x.sessionId === sid);
-    if (!t) return;
-    t.composer = ensureComposer(t.composer);
-    const c = t.composer;
-    c.input = [h.text, c.input.trim()].filter(Boolean).join("\n\n");
-    c.attachments = [...new Set([...h.files, ...c.attachments])];
-    if (t.id === $activeId) {
-      syncComposer(t);
-      comp = comp;
-    }
-  }
-
-  function unhold(sid: string, itemId?: string) {
-    const { item } = act({ type: "take", key: sid, itemId });
-    if (item) restore(sid, item);
-  }
-
-  /** Hands a queued message to the engine; the send state already counts it as sending. */
-  async function sendHeld(sid: string, h: HeldItem) {
-    if (sid === shown) await reload();
-    act({ type: "echo", key: sid, text: h.text, users: usersOf(sid) });
-    if (sid === shown) void scrollToBottom(true);
-    try {
-      const id = await api.sendMessage({
-        sessionId: sid,
-        model: h.model,
-        prompt: h.text,
-        cwd: h.cwd,
-        effort: h.effort,
-        attachments: h.files,
-        mode: h.mode,
-        remote: h.remote,
-      });
-      act({ type: "started", key: sid, sid: id });
-      if (id !== sid) {
-        for (const t of $tabs.filter((t) => t.sessionId === sid)) patchTab(t.id, { sessionId: id });
-      }
-      if (shown === sid) {
-        shown = id;
-        await reload();
-      }
-      void refreshThreads();
-    } catch (e) {
-      const still = stillWorking(e);
-      act({ type: "failed", key: sid, item: h, front: true, stillWorking: still });
-      // The previous run may still be releasing its handle: the send state
-      // keeps it working and tries again shortly.
-      if (still) console.info("queue: still working; scheduling retry", { session: sid });
-      else toastError(e);
-    }
-  }
-
-  async function stop() {
-    if (!shown || !isWorking(sends, shown)) return;
-    const id = shown;
-    act({ type: "stop", key: id });
-    clearLive();
-    await reload();
-    void refreshThreads();
-  }
-
-  function dropQueued(sid: string, itemId: string) {
-    act({ type: "drop", key: sid, itemId });
-  }
-
-  function moveQueued(sid: string, itemId: string, to: number) {
-    act({ type: "move", key: sid, itemId, to });
-  }
-
-  function resumeQueue(sid: string) {
-    act({ type: "pause", key: sid, on: false });
-  }
-
-  /** Stops the agent if it is at work and sends this queued message once it has let go. */
-  function sendHeldNow(itemId?: string) {
-    if (!shown) return;
-    const r = act({ type: "sendNow", key: shown, itemId });
-    if (r.effects.some((fx) => fx.do === "kill")) clearLive();
-  }
-
-  /** Carries out a stop: the engine's kill returns once the run is gone. */
-  async function stopSession(id: string) {
-    try {
-      await api.killRun(id);
-    } catch (e) {
-      toastError(e);
-    }
-    act({ type: "stopped", key: id });
-    void refreshThreads();
-  }
-
-  async function fork() {
-    if (!shown) return;
-    try {
-      const m = await api.forkThread(shown);
-      await refreshThreads();
-      addTab(sessionTab(m.id, m.title || "Fork"));
-      toast("Forked");
-    } catch (e) {
-      toastError(e);
-    }
-  }
-
-  async function compact() {
-    if (!shown) {
-      toast("Nothing to compact yet");
-      return;
-    }
-    compacting = true;
-    let timer = 0;
-    try {
-      await Promise.race([
-        (async () => {
-          await api.compactThread(shown);
-          await reload();
-        })(),
-        new Promise<never>((_, reject) => {
-          timer = window.setTimeout(
-            () => reject(new Error("Compact timed out: the summarizer is taking too long. You can try again.")),
-            300_000,
-          );
-        }),
-      ]);
-    } catch (e) {
-      toastError(e);
-    } finally {
-      clearTimeout(timer);
-      compacting = false;
-    }
-  }
-
-  async function sideTask(fromHeld = false, itemId?: string) {
-    const parent = shown;
-    if (!parent || tab.kind !== "session" || !tab.sessionId) return;
-    let text = "";
-    let files: string[] = [];
-    let taken: HeldItem | undefined;
-    if (fromHeld) {
-      taken = act({ type: "take", key: parent, itemId }).item;
-      if (!taken) return;
-      ({ text, files } = taken);
-    } else {
-      text = comp.input.trim();
-      files = contextFile ? [...comp.attachments, contextFile] : [...comp.attachments];
-      if (!text) return;
-      comp.input = "";
-      comp.attachments = [];
-      comp = comp;
-    }
-    const giveBack = () => {
-      if (taken) act({ type: "putBack", key: parent, item: taken });
-      else {
-        comp.input = [text, comp.input].filter(Boolean).join("\n\n");
-        comp.attachments = [...files, ...comp.attachments];
-        comp = comp;
-      }
-    };
-    if (!comp.model) {
-      toast("Pick a model first");
-      omnibar?.openModels();
-      giveBack();
-      return;
-    }
-    try {
-      await launchSide(parent, text, files);
-    } catch (e) {
-      giveBack();
-      toastError(e);
-    }
-  }
-
-  async function launchSide(parent: string, text: string, files: string[]): Promise<string> {
-    const aimed = await aimAt(text);
-    const where = aimed.folder || (remoteOn ? (meta?.cwd ?? "") : folder);
-    const prompt = [aimed.text, sideBrief(meta?.title || tab.title, events, aimed.title)].filter(Boolean).join("\n\n");
-    const id = await api.sendMessage({
-      sessionId: null,
-      model: comp.model,
-      prompt,
-      cwd: where,
-      effort: comp.effort,
-      attachments: files,
-      mode: permission,
-      remote: remoteOn,
-      parent,
-    });
-    act({ type: "started", key: id, sid: id });
-    void refreshThreads();
-    const busySame = !aimed.folder && isWorking(sends, parent);
-    toast(busySame ? "Side session started in this folder too: the two may edit the same files" : `Side session started${aimed.title ? ` in ${aimed.title}` : ""}`);
-    return id;
-  }
-
-  async function sendReply(text: string) {
-    if (sending || streaming) return;
-    await sendText(tab, text);
-  }
-
-  async function aimAt(text: string): Promise<{ text: string; folder: string; title: string }> {
-    const m = /(^|\s)@([\w.-]+)/.exec(text);
-    if (!m) return { text, folder: "", title: "" };
-    const want = m[2].toLowerCase();
-    const list = await brain.projects().catch(() => []);
-    const p = list.find((x) => x.folder && (x.slug.toLowerCase() === want || x.title.toLowerCase().replace(/\s+/g, "-") === want));
-    if (!p) return { text, folder: "", title: "" };
-    return { text: text.replace(m[0], m[1]).trim(), folder: p.folder, title: p.title };
-  }
-
-  function sideBrief(title: string, evs: ChatEvent[], elsewhere: string): string {
-    const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n).trimEnd()}…` : s);
-    const last = (kind: "user" | "assistant") => {
-      const e = [...evs].reverse().find((x) => x.kind === kind && x.text.trim());
-      return e && "text" in e ? splitQuotes(e.text).text.replace(/\n?\[attached: [^\]]+\]/, "").trim() : "";
-    };
-    const asked = last("user");
-    const said = last("assistant");
-    const from = title.replace(/["<>]/g, "");
-    return [
-      `<side-task from="${from}">`,
-      `This is a side task, started from the session "${from}", which keeps working on its own. Leave that session's work alone${elsewhere ? `, and work in the project ${elsewhere}` : ""}.`,
-      asked ? `That session was asked: ${clip(asked, 600)}` : "",
-      said ? `It last said: ${clip(said, 600)}` : "",
-      "</side-task>",
-    ]
-      .filter(Boolean)
-      .join("\n");
-  }
-
-  async function rewindTo(nth: number, text: string) {
-    const from = shown;
-    const target = tab;
-    if (!from || target.kind !== "session") return;
-    try {
-      const m = await api.rewindThread(from, nth);
-      patchTab(target.id, { sessionId: m.id, title: m.title });
-      if ($activeId === target.id) {
-        clearLive();
-        shown = m.id;
-        await reload();
-      }
-      comp.input = text;
-      comp = comp;
-      omnibar?.focus();
-      void refreshThreads();
-      toast("Rewound. Change the message and send; the full conversation stays in the thread.");
-    } catch (e) {
-      toastError(e);
-    }
   }
 
   async function reportProblem() {
@@ -1539,227 +903,12 @@
     retryLast();
   }
 
-  // Start on a draft: its brief goes as the first message, on the model in
-  // the composer; the plan it carries stays on the session.
-  function startDraft() {
-    if (!meta || meta.status !== "draft" || sending) return;
-    if (meta.brief?.trim()) void sendText(tab, meta.brief);
-    else void send();
-  }
-
-  function retryLast() {
-    const last = [...events].reverse().find((e) => e.kind === "user");
-    if (!last || last.kind !== "user" || streaming || sending) return;
-    // Resend the files the message carried, not just its words.
-    const text = last.text
-      .replace(/\n?\[attached: [^\]]+\]/, "")
-      .replace(/\n*<side-task[^>]*>[\s\S]*?<\/side-task>\n*/, "")
-      .trimEnd();
-    void sendText(tab, text, attachedPaths(last.text), true);
-  }
-
-  async function remove(id: string) {
-    const title = threads.find((t) => t.id === id)?.title || meta?.title || "this session";
-    const ok = await ask(`Delete "${title}" and its transcript?`, { title: "Delete session", kind: "warning" }).catch(() => false);
-    if (!ok) return;
-    try {
-      await api.deleteThread(id);
-      act({ type: "deleted", key: id });
-      const open = $tabs.filter((t) => t.sessionId === id).map((t) => t.id);
-      for (const tid of open) closeTab(tid);
-      void refreshThreads();
-      toast("Session deleted");
-    } catch (e) {
-      toastError(e);
-    }
-  }
-
-  /** Pins a session to the top of the session manager; shown at once, undone if saving fails. */
-  async function pinSession(id: string, pinned: boolean) {
-    const was = threads.find((t) => t.id === id)?.pinned ?? false;
-    const put = (on: boolean) => (threads = threads.map((t) => (t.id === id ? { ...t, pinned: on } : t)));
-    put(pinned);
-    try {
-      await api.setPinned(id, pinned);
-    } catch (e) {
-      put(was);
-      toastError(e);
-    }
-  }
-
-  async function clearFinishedSessions() {
-    const idle = threads.filter((t) => !isWorking(sends, t.id));
-    if (!idle.length) {
-      toast("Nothing to clear");
-      return;
-    }
-    const ok = await ask(`Delete ${idle.length} finished session${idle.length === 1 ? "" : "s"}? Running ones stay.`, {
-      title: "Clear sessions",
-      kind: "warning",
-    }).catch(() => false);
-    if (!ok) return;
-    try {
-      const count = await api.purgeSessions();
-      await refreshThreads();
-      const kept = new Set(threads.map((t) => t.id));
-      for (const t of idle.filter((t) => !kept.has(t.id))) act({ type: "deleted", key: t.id });
-      for (const t of $tabs.filter((t) => t.sessionId && !kept.has(t.sessionId))) closeTab(t.id);
-      toast(count ? `Cleared ${count} sessions` : "Sessions cleared");
-    } catch (e) {
-      toastError(e);
-    }
-  }
-
   function onCommand(name: string) {
     if (name === "new") newSession();
     else if (name === "fork") void fork();
     else if (name === "compact") void compact();
     else if (name === "stop") void stop();
     else if (name === "settings") openSettings();
-  }
-
-  // Text arrives in bursts; it is shown at an even pace measured in time,
-  // not frames: at least 600 characters a second, faster when behind so the
-  // backlog clears in about a tenth of a second. Same speed at 60 or 120Hz.
-  let revealAt = 0;
-  function revealLive(now: number) {
-    revealing = 0;
-    if (!live.pending) return;
-    const dt = Math.min(64, revealAt ? now - revealAt : 16);
-    revealAt = now;
-    live = reveal(live, Math.max(Math.ceil(dt * 0.6), Math.ceil((live.pending.length * dt) / 100)));
-    if (live.pending) revealing = requestAnimationFrame(revealLive);
-    else revealAt = 0;
-  }
-
-  const titleOf = (session: string) => threads.find((t) => t.id === session)?.title || "Agent";
-
-  /** Tells the person about an agent they are not looking at:
-   *  - "needs": an approval, question or request. A toast that goes once
-   *    it is answered, and a short tone if they are elsewhere.
-   *  - "done": a run finished. Only its tab says so.
-   *  - "problem": an error or a spending pause. A toast.
-   *  A subagent's finish or error is news for the agent that started it,
-   *  not the person. A toast never shows while the window is in the
-   *  background: it would be gone before they look, and the tab keeps it. */
-  function announce(session: string, what: string, opts: { key?: string; news: "needs" | "done" | "problem" }) {
-    const focused = document.hasFocus();
-    if (session === shown && tab.kind === "session" && focused) return;
-    const child = threads.some((t) => t.id === session && t.parent_id);
-    if (child && opts.news !== "needs") return;
-    if (opts.news === "done") return;
-    const key = opts.key ?? `news:${session}`;
-    // The side column lists what is waiting; a toast would say it twice.
-    if (focused && !infoShown) keyedToast(key, `${titleOf(session)} ${what}`, { session, ms: opts.news === "needs" ? 10000 : 6000 });
-    if (opts.news === "needs") chime(false);
-  }
-
-  /** Marks a run's end on its tab until the session is opened. */
-  function markEnded(session: string, mark: SessionMark) {
-    if (session === shown && tab.kind === "session") return;
-    unseen = { ...unseen, [session]: mark };
-  }
-
-  function settle(key: string) {
-    keyedToast(key, null);
-    approvals = approvals.filter((a) => a.key !== key);
-    questions = questions.filter((q) => q.key !== key);
-    requests = requests.filter((r) => r.key !== key);
-  }
-
-  const stopped = (error: string) => {
-    const t = (error ?? "").trim().toLowerCase();
-    return !!t && t.length <= 100 && (t.includes("cancelled") || t.includes("canceled"));
-  };
-
-  function onEvent(e: UiEvent) {
-    if (e.kind === "approval") {
-      const fresh = !approvals.some((a) => a.key === e.key);
-      approvals = [...approvals.filter((a) => a.key !== e.key), { key: e.key, session: e.session, call: e.call }];
-      if (fresh) announce(e.session, `needs your approval: ${e.call?.label || e.call?.name || "an action"}`, { key: e.key, news: "needs" });
-      return;
-    }
-    if (e.kind === "question") {
-      const fresh = !questions.some((q) => q.key === e.key);
-      questions = [...questions.filter((q) => q.key !== e.key), { key: e.key, session: e.session, question: e.question, options: e.options, details: e.details, multi: e.multi }];
-      if (fresh) announce(e.session, `asks: ${e.question || "a question"}`, { key: e.key, news: "needs" });
-      return;
-    }
-    if (e.kind === "request") {
-      const fresh = !requests.some((r) => r.key === e.key);
-      requests = [...requests.filter((r) => r.key !== e.key), { key: e.key, session: e.session, request: e.request, kind: e.req_kind }];
-      if (fresh) announce(e.session, `needs something from you: ${e.request || "a request"}`, { key: e.key, news: "needs" });
-      return;
-    }
-    if (e.kind === "expired") {
-      settle(e.key);
-      return;
-    }
-    if (e.kind === "done" || e.kind === "error" || e.kind === "paused") {
-      if (e.session !== shown) dropCachedThread(e.session);
-      for (const k of [...approvals, ...questions, ...requests].filter((x) => x.session === e.session).map((x) => x.key)) settle(k);
-      void refreshThreads();
-      const outcome: Outcome =
-        e.kind === "done" ? "done" : e.kind === "paused" ? "paused" : stopped(e.error) ? "stopped" : /exited before/i.test(e.error) ? "exited" : "failed";
-      const was = isWorking(sends, e.session);
-      // A finished run sends the next queued message (sendHeld reloads first).
-      const next = act({ type: "ended", key: e.session, outcome }).effects.some((fx) => fx.do === "deliver");
-      if (e.session === shown) {
-        if (next) clearLive();
-        else {
-          // The turn on screen ends once its saved message is in place: ending
-          // it first drops the working line and the live fold while the reply
-          // still shows, then the saved message pops in.
-          const id = e.session;
-          if (was) closing = id;
-          void reload(clearLive).finally(() => {
-            if (closing === id) closing = "";
-          });
-        }
-      }
-      if (e.kind === "paused") {
-        announce(e.session, "paused at its spending limit", { news: "problem" });
-        markEnded(e.session, "waiting");
-      } else if (e.kind === "done") {
-        announce(e.session, "finished", { news: "done" });
-        markEnded(e.session, "done");
-      } else if (!stopped(e.error)) {
-        // A stop someone asked for (the person, or a parent agent) is not an error.
-        announce(e.session, "stopped with an error", { news: "problem" });
-        markEnded(e.session, "failed");
-      }
-      return;
-    }
-    // The session changed outside a step (a plan proposed): read it again.
-    if (e.kind === "refreshed") {
-      if (e.session !== shown) dropCachedThread(e.session);
-      void renamed(e.session);
-      if (e.session === shown) void reload();
-      return;
-    }
-    if (e.kind !== "context") act({ type: "activity", key: e.session });
-    if (e.kind === "tool_result" && e.name === "session.rename" && e.ok) void renamed(e.session);
-    if (e.kind === "tool_result" && (e.name === "project.switch" || e.name === "project.create") && e.ok) void moved(e.session);
-    if (e.session !== shown) return;
-    if (e.kind === "text") {
-      live = addText(live, e.text, e.upto);
-      if (!revealing) revealing = requestAnimationFrame(revealLive);
-    } else if (e.kind === "reasoning") {
-      live = addReasoning(live, e.text);
-    } else if (e.kind === "artifact") {
-      live = addEvent(live, { kind: "artifact", id: e.id, title: e.title, artifact_kind: e.artifact_kind, version: e.version, payload: e.payload, at: Math.floor(Date.now() / 1000) });
-    } else if (e.kind === "todo") {
-      // The store keeps the plan card in the same place; it is not shown.
-      live = addEvent(live, { kind: "widget", fence: "parzi-todo", payload: e.todo });
-    } else if (e.kind === "tool_call") {
-      live = addCall(live, e.id, e.name, e.args);
-    } else if (e.kind === "tool_result") {
-      live = addResult(live, e.id, e.name, e.ok, e.ms, e.output ?? "");
-    } else if (e.kind === "context") {
-      context = { used: e.used, limit: e.limit };
-    } else if (e.kind === "notice") {
-      if (freshNotice(e.session, e.text)) toast(e.text);
-    }
   }
 
   $: canFind = (tab.kind === "artifact" && !!tab.file && !!tab.doc) || (tab.kind === "session" && hasSession && !coverOn);
@@ -1776,68 +925,39 @@
       ? `${tab.id}:${tab.doc?.version ?? 0}:${tab.doc?.content.length ?? 0}`
       : `${shown ?? ""}:${events.length}:${live.events.length}`;
 
-  function shortcut(name: string): boolean {
-    if (name === "ctrl+p" || name === "ctrl+k") toggleManager();
-    else if (name === "ctrl+f") {
-      if (!canFind) return false;
+  // Shortcuts and the named actions (lib/commands), on this window.
+  const commands: CommandHost = {
+    tab: () => tab,
+    paneKey: () => paneKey,
+    paneHere: () => paneHere,
+    paneMax: () => paneMax,
+    paneDrawer: () => paneDrawer,
+    canFind: () => canFind,
+    findOpen: () => findOpen,
+    openFind: () => {
       findOpen = true;
       void tick().then(() => findBar?.focus());
-    }
-    else if (name === "ctrl+t") newSession();
-    else if (name === "ctrl+w") {
-      closeTab($activeId);
-    }
-    else if (name === "ctrl+comma") toggleSettings();
-    else if (name === "ctrl+j" || name === "ctrl+shift+a") toggleInfo(undefined, { focus: true });
-    else if (name === "ctrl+b" && paneKey) togglePane(undefined, { focus: true });
-    else if (name === "ctrl+shift+t") reopenClosed();
-    else if (name === "f11") void setImmersive(!immersive);
-    else if (name === "ctrl+l") {
-      if (tab.kind === "page") {
-        void setImmersive(false);
-        void page?.focusAddress();
-      } else if (paneHere) paneLaunch();
-    } else if (name === "ctrl+tab" || name === "ctrl+shift+tab") {
-      const strip = stripTabs;
-      if (strip.length) {
-        const idx = strip.findIndex((t) => t.id === $activeId);
-        const step = name === "ctrl+tab" ? 1 : -1;
-        selectTab(strip[idx < 0 ? (step > 0 ? 0 : strip.length - 1) : (idx + step + strip.length) % strip.length].id);
-      }
-    } else return false;
-    return true;
-  }
-
-  function onKey(e: KeyboardEvent) {
-    const mod = e.ctrlKey || e.metaKey;
-    const key = e.key.toLowerCase();
-    const name =
-      key === "f11"
-        ? "f11"
-        : mod && key === "tab"
-          ? e.shiftKey
-            ? "ctrl+shift+tab"
-            : "ctrl+tab"
-          : mod && key === ","
-            ? "ctrl+comma"
-          : mod && e.shiftKey && key === "t"
-            ? "ctrl+shift+t"
-            : mod && e.shiftKey && key === "a"
-              ? "ctrl+shift+a"
-              : mod && ["p", "k", "t", "w", "l", "j", "f", "b"].includes(key)
-                  ? `ctrl+${key}`
-                  : "";
-    if (name && shortcut(name)) {
-      e.preventDefault();
-    } else if (key === "escape" && !e.defaultPrevented && paneDrawer && !findOpen) {
-      setPaneMode("closed");
-    } else if (key === "escape" && !e.defaultPrevented && !$covered) {
-      if (findOpen) findOpen = false;
-      else if (immersive) void setImmersive(false);
-      else if (paneMax) setPaneMode("docked");
-      else if (coverOn) clearCover();
-    }
-  }
+    },
+    closeFind: () => (findOpen = false),
+    immersive: () => immersive,
+    setImmersive: (on) => setImmersive(on),
+    focusAddress: () => void page?.focusAddress(),
+    coverOn: () => coverOn,
+    clearCover: () => clearCover(),
+    covered: () => $covered,
+    toggleManager: () => toggleManager(),
+    toggleSettings: () => toggleSettings(),
+    newSession: () => newSession(),
+    hasSession: () => hasSession,
+    infoShown: () => infoShown,
+    openPage: (url) => openPage(url),
+    openSession: (id) => openSession(id),
+    openFile: (path) => openFile(path),
+    openSettings: (section) => openSettings(section),
+    showCover: (kind) => showCover(kind),
+    composer: () => comp,
+    composerChanged: () => (comp = comp),
+  };
 
   function onDeskCmd(cmd: DeskCmd) {
     if (cmd.op === "open" && cmd.url) {
@@ -1867,7 +987,7 @@
         if (!watching) chime(true);
       }
     } else if (cmd.op === "approval" && cmd.key) {
-      approvals = approvals.filter((a) => a.key !== cmd.key);
+      dropApproval(cmd.key);
       if (cmd.label) toast(`${cmd.allow ? "Allowed" : "Denied"} from the command line: ${cmd.label}`);
     } else if (cmd.op === "deleted" && cmd.id) {
       const gone = cmd.id;
@@ -1922,49 +1042,6 @@
     await deskAnswer(id, result).catch(() => {});
   }
 
-  function tabNamed(raw: unknown): Tab | undefined {
-    const want = String(raw ?? "").trim().toLowerCase();
-    if (!want) return tab;
-    return $tabs.find((t) => t.id === want || t.sessionId === want) ?? $tabs.find((t) => (t.title || "").toLowerCase() === want) ?? $tabs.find((t) => (t.title || "").toLowerCase().includes(want));
-  }
-
-  /** What Parzi can do by name. A surface that is not here an agent still
-   *  reaches with app_screen and app_click. */
-  function appActions(): AppAction[] {
-    const onOff = (v: unknown, now: boolean) => (typeof v === "boolean" ? v : !now);
-    const theme = async (change: (t: Awaited<ReturnType<typeof api.getTheme>>) => void) => {
-      const t = await api.getTheme();
-      change(t);
-      await api.saveTheme(t);
-      applyThemeCss(await api.getThemeCss());
-      document.dispatchEvent(new CustomEvent("parzi:theme"));
-    };
-    return [
-      { id: "tabs.list", title: "List the open tabs", run: () => $tabs.map((t) => `${t.id === $activeId ? "* " : ""}${t.kind} "${t.title || "New session"}" (${t.id})${t.url ? ` ${t.url}` : ""}`).join("\n") },
-      { id: "tabs.new", title: "Open a new session tab (Home)", run: () => void newSession() },
-      { id: "page.open", title: "Open a web page in a browser tab", args: [{ name: "url", type: "string", required: true, about: "an address or words to search" }], run: (a) => { const url = toAddress(String(a.url ?? "")); if (!url) throw new Error("Say which page to open."); openPage(url); return `Opened ${url}.`; } },
-      { id: "tabs.select", title: "Switch to a tab by title or id", args: [{ name: "tab", type: "string", required: true }], run: (a) => { const t = tabNamed(a.tab); if (!t) throw new Error(`No tab "${a.tab}".`); selectTab(t.id); return `Switched to "${t.title || "New session"}".`; } },
-      { id: "tabs.close", title: "Close a tab (the current one if none is named)", args: [{ name: "tab", type: "string" }], run: (a) => { const t = tabNamed(a.tab); if (!t) throw new Error(`No tab "${a.tab}".`); closeTab(t.id); return `Closed "${t.title || "the tab"}".`; } },
-      { id: "tabs.reopen", title: "Reopen the last closed tab", run: () => void reopenClosed() },
-      { id: "sessions.show", title: "Show the list of sessions", run: () => void showCover("sessions") },
-      { id: "sessions.open", title: "Open a session by id or title", args: [{ name: "session", type: "string", required: true }], run: (a) => { const want = String(a.session).toLowerCase(); const hit = threads.find((t) => t.id === a.session || t.id.startsWith(want) || t.title.toLowerCase() === want) ?? threads.find((t) => t.title.toLowerCase().includes(want)); if (!hit) throw new Error(`No session "${a.session}".`); openSession(hit.id); return `Opened "${hit.title}".`; } },
-      { id: "session.stop", title: "Stop the current session's run", when: () => hasSession, run: async () => { await stop(); return "Stopped."; } },
-      { id: "session.fork", title: "Branch the current session into a copy", when: () => hasSession, run: async () => { await fork(); return "Forked the session."; } },
-      { id: "session.compact", title: "Summarise the current session to free context", when: () => hasSession, run: async () => { await compact(); return "Compacting the session."; } },
-      { id: "settings.open", title: "Open Settings at a page", args: [{ name: "section", type: "string", choices: ["general", "providers", "connections", "appearance"] }], run: (a) => { openSettings(String(a.section ?? "general")); return `Opened Settings, ${a.section ?? "general"}. Use app_screen to see its controls.`; } },
-      { id: "settings.close", title: "Close Settings or the sessions list", when: () => coverOn, run: () => void clearCover() },
-      { id: "sidebar.toggle", title: "Show or hide the session's side column", args: [{ name: "open", type: "boolean" }], run: (a) => { const open = onOff(a.open, infoShown); toggleInfo(open); return open ? "The side column is open." : "The side column is hidden."; } },
-      { id: "files.open", title: "Open a file in a tab under the current session", args: [{ name: "path", type: "string", required: true }], run: async (a) => { await openFile(String(a.path)); return `Opened ${a.path}.`; } },
-      { id: "window.fullscreen", title: "Turn full screen on or off", args: [{ name: "on", type: "boolean" }], run: async (a) => { await setImmersive(onOff(a.on, immersive)); return immersive ? "Full screen is on." : "Full screen is off."; } },
-      { id: "composer.model", title: "Pick the model for the next message", args: [{ name: "model", type: "string", required: true, choices: () => $board.flatMap((b) => b.models.map((m) => `${b.provider}/${m.id}`)) }], run: (a) => { comp.model = String(a.model); comp = comp; return `The next message goes to ${a.model}.`; } },
-      { id: "composer.effort", title: "Set the reasoning effort", args: [{ name: "effort", type: "string", required: true, choices: () => effortsFor(comp.model, $board) }], run: (a) => { comp.effort = String(a.effort); comp = comp; return `Effort is ${a.effort}.`; } },
-      { id: "composer.permission", title: "Set what agents may do without asking", args: [{ name: "mode", type: "string", required: true, choices: ["supervised", "auto", "full"] }], run: (a) => { permission = String(a.mode); return `Permission is ${a.mode}.`; } },
-      { id: "composer.draft", title: "Write text into the composer for the person to send", args: [{ name: "text", type: "string", required: true }], run: (a) => { comp.input = String(a.text); comp = comp; return "The text is in the composer; the person sends it."; } },
-      { id: "appearance.theme", title: "Apply a theme pack", args: [{ name: "pack", type: "string", required: true }], run: async (a) => { const packs = await api.listPackInfos(); const p = packs.find((x) => x.name.toLowerCase() === String(a.pack).toLowerCase()); if (!p) throw new Error(`No theme "${a.pack}"; the themes are ${packs.map((x) => x.name).join(", ")}.`); applyThemeCss(await api.applyPack(p.name)); await refreshBackground(); document.dispatchEvent(new CustomEvent("parzi:theme")); return `Applied the ${p.name} theme.`; } },
-      { id: "appearance.wallpaper", title: "Show the Home wallpaper as a band or the full window", args: [{ name: "show", type: "string", required: true, choices: ["band", "full"] }], run: async (a) => { await theme((t) => (t.background.fill = a.show === "full" ? "full" : "band")); return `The wallpaper shows as ${a.show === "full" ? "the full window" : "a band"}.`; } },
-    ];
-  }
-
   function showFromDesk(cmd: DeskCmd) {
     if (cmd.what === "session" && cmd.id) {
       const id = cmd.id;
@@ -1996,7 +1073,7 @@
     });
     const unPage = onBrowser(onPage);
     const unOpen = onBrowserOpen((e) => openFromPage(e.tab, e.url));
-    const unKey = onBrowserKey((name) => void shortcut(name));
+    const unKey = onBrowserKey((name) => void shortcut(name, commands));
     const unAsk = onBrowserAsk((a) => addPrompt({ ...a }));
     const unOpenFiles = onOpenFiles(() => void drainPendingFiles());
     let unDrop: Promise<() => void> | null = null;
@@ -2009,7 +1086,7 @@
       });
     } catch {}
     const unActivity = watchActivity();
-    const unActions = defineActions(appActions());
+    const unActions = defineActions(appActions(commands));
     selectTab($activeId);
     void hydrateRestoredFiles();
     void drainPendingFiles();
@@ -2056,13 +1133,13 @@
       .getConfig()
       .then((cfg) => {
         policy = cfg.lanes?.default_mode ?? "";
-        permission = permissionFor(policy);
+        $permissionMode = permissionFor(policy);
       })
       .catch((e) => toast(`Couldn't read the tool policy, so agents will ask first: ${e}`, true));
     api
       .listThreads()
       .then((list) => {
-        threads = list;
+        $threadList = list;
         noteThreads(list);
       })
       .catch((e) => toast(`Couldn't load sessions: ${e}`, true));
@@ -2088,7 +1165,7 @@
           .getConfig()
           .then((cfg) => {
             policy = cfg.lanes?.default_mode ?? "";
-            permission = permissionFor(policy);
+            $permissionMode = permissionFor(policy);
           })
           .catch(() => {});
       }
@@ -2124,7 +1201,7 @@
   });
 </script>
 
-<svelte:window on:keydown={onKey} on:pagehide={persistDrafts} on:beforeunload={persistDrafts} bind:innerWidth />
+<svelte:window on:keydown={(e) => onKey(e, commands)} on:pagehide={persistDrafts} on:beforeunload={persistDrafts} bind:innerWidth />
 
 <div class="shell" class:on-home={onHome} class:over-art={overArt} class:art-shift={artShift}>
   <!-- Home shows the picture; sessions, files and covers keep it, dimmed. -->
@@ -2435,7 +1512,7 @@
           bind:input={comp.input}
           bind:model={comp.model}
           bind:effort={comp.effort}
-          bind:permission
+          bind:permission={$permissionMode}
           {policy}
           bind:attachments={comp.attachments}
           context={contextFile}
