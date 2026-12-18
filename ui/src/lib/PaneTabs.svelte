@@ -3,9 +3,7 @@
   import Icon from "./Icon.svelte";
   import type { IconName } from "./icons";
   import { faviconUrl } from "./browserData";
-  import { leafName, type PaneColumn, type PaneItem } from "./sidePane";
-  import { pressDrag } from "./gestures";
-  import { dragPaneTab } from "./paneDrag";
+  import { leafName, type PaneItem } from "./sidePane";
   import type { Tab } from "./tabs";
   import { tooltip } from "./tooltip";
 
@@ -13,11 +11,8 @@
   export let items: PaneItem[] = [];
   export let active = "";
   export let pages: Tab[] = [];
-  /** The column these tabs belong to; a tab dragged to the other one moves there. */
-  export let column: PaneColumn = "main";
 
-  const dispatch = createEventDispatcher<{ pick: { id: string }; close: { id: string }; launcher: void; move: { id: string; to: PaneColumn } }>();
-  const drop = (id: string, to: PaneColumn) => dispatch("move", { id, to });
+  const dispatch = createEventDispatcher<{ pick: { id: string }; close: { id: string }; launcher: void }>();
 
   $: pageOf = (id: string) => pages.find((t) => t.id === id);
   function titleOf(item: PaneItem): string {
@@ -35,12 +30,7 @@
 
 {#each items as item (item.id)}
   {@const t = item.kind === "browser" ? pageOf(item.id) : undefined}
-  <div
-    class="tab"
-    class:active={item.id === active}
-    use:pressDrag={dragPaneTab(item.id, column, drop)}
-    on:auxclick={(e) => e.button === 1 && dispatch("close", { id: item.id })}
-  >
+  <div class="tab" class:active={item.id === active} on:auxclick={(e) => e.button === 1 && dispatch("close", { id: item.id })}>
     <button class="pick" role="tab" aria-selected={item.id === active} title={t?.url || item.path || titleOf(item)} on:click={() => dispatch("pick", { id: item.id })}>
       <span class="kind">
         {#if t?.loading}
@@ -58,7 +48,7 @@
     </button>
   </div>
 {/each}
-<button class="add" aria-label="New" use:tooltip={column === "main" ? "New tab (Ctrl+B)" : "New tab"} on:click={() => dispatch("launcher")}>
+<button class="add" aria-label="New" use:tooltip={"New tab (Ctrl+B)"} on:click={() => dispatch("launcher")}>
   <Icon name="plus" />
 </button>
 

@@ -6,8 +6,8 @@ import { readStore, writeStore } from "./storage";
 import { ensureComposer, hostOf, pageTab, type ArtifactDoc, type Tab } from "./tabs";
 import { bindPaneHooks, tabs } from "./tabStore";
 import {
-  EMPTY_PANE, INFO_TAB, gainedInfo, loadPanes, merged, movedTo, opened, paneMode, picked, toggledInfo, toggledPane,
-  withItem, withNewTab, withoutItem, type PaneColumn, type PaneItem, type PaneMode, type PaneState,
+  EMPTY_PANE, INFO_TAB, gainedInfo, loadPanes, opened, paneMode, toggledInfo, toggledPane,
+  withItem, withNewTab, withoutItem, type PaneItem, type PaneMode, type PaneState,
 } from "./sidePane";
 
 /** The one owner of every tab's side pane: what each holds, how it shows
@@ -43,10 +43,6 @@ export const PANE_MIN = 300;
 export const PANE_MAX = 960;
 export const INFO_MIN = 220;
 export const INFO_MAX = 520;
-/** The split column beside the main one. */
-export const splitWidth = persistedWidth("parzi.pane.split.width", 360, 260, 720);
-export const SPLIT_MIN = 260;
-export const SPLIT_MAX = 720;
 
 /** The tab in front, as the pane sees it: its key, whether it can hold a
  *  pane of items, and whether the pane has the pinned Session info. */
@@ -163,24 +159,12 @@ export function paneMeetsInfo(key: string, became: boolean) {
 }
 
 export function pickPane(id: string, key = ctx().key) {
-  update(key, (p) => picked(p, id));
-}
-
-/** Moves a tab (or Session info) into column `col` of the pane in front:
- *  "split" opens a second column beside the main one when there is none. */
-export function paneMove(id: string, col: PaneColumn) {
-  const { key, hasInfo } = ctx();
-  update(key, (p) => movedTo(p, id, col, hasInfo));
-}
-
-/** The split's tabs back into the main column. */
-export function paneMerge(key = ctx().key) {
-  update(key, merged);
+  update(key, (p) => ({ ...p, active: id }));
 }
 
 /** A New tab in the pane: it becomes a page, the files list or the plan when you pick. */
-export function paneNewTab(key = ctx().key, col: PaneColumn = "main") {
-  update(key, (p) => opened(withNewTab(p, undefined, col)));
+export function paneNewTab(key = ctx().key) {
+  update(key, (p) => opened(withNewTab(p)));
 }
 
 function newPanePage(key: string, url: string, id?: string, owner: string | null = null): Tab {
@@ -261,9 +245,9 @@ export function paneFile(key: string, doc: ArtifactDoc, path: string, note: bool
 }
 
 /** A file from the files list, opened as a tab beside it. */
-export function paneOpenFile(path: string, col: PaneColumn = "main", key = ctx().key) {
+export function paneOpenFile(path: string, key = ctx().key) {
   const item: PaneItem = { id: `file:${path}`, kind: "file", path };
-  update(key, (p) => withItem(p, item, { col }));
+  update(key, (p) => withItem(p, item));
 }
 
 export function paneDoc(id: string, doc: ArtifactDoc) {
@@ -279,12 +263,9 @@ export function notePaneView(showsPage: boolean, pageTabVisible: boolean) {
   if (!showsPage && !pageTabVisible) api.browserHide().catch(() => {});
 }
 
-/** A column dragged wider or narrower: the main pane, the main pane while it shows Session info, or the split. */
-export function resizePane(width: number, which: "pane" | "info" | "split") {
-  const w = Math.round(width);
-  if (which === "info") infoWidth.set(Math.min(INFO_MAX, Math.max(INFO_MIN, w)));
-  else if (which === "split") splitWidth.set(Math.min(SPLIT_MAX, Math.max(SPLIT_MIN, w)));
-  else paneWidth.set(Math.min(PANE_MAX, Math.max(PANE_MIN, w)));
+export function resizePane(width: number, info: boolean) {
+  if (info) infoWidth.set(Math.min(INFO_MAX, Math.max(INFO_MIN, Math.round(width))));
+  else paneWidth.set(Math.min(PANE_MAX, Math.max(PANE_MIN, Math.round(width))));
 }
 
 // The tab list hands pane pages and closing tabs to the panes.
