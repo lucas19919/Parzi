@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  EMPTY_PANE, INFO_TAB, gainedInfo, keepsPane, opened, paneMode, readPane, settle, toggledInfo, toggledPane,
+  EMPTY_PANE, INFO_TAB, canSplit, columnView, gainedInfo, keepsPane, merged, movedTo, opened, paneMode, picked, readPane, settle,
+  toggledInfo, toggledPane,
   withFront, withItem, withNewTab, withoutItem, type PaneState,
 } from "../src/lib/sidePane.ts";
 
@@ -131,4 +132,82 @@ test("opening keeps a full pane full and opens a closed one", () => {
 test("a fold made on Home is not carried into the session", () => {
   assert.equal(gainedInfo({ ...withPage, mode: "closed" }).mode, undefined);
   assert.equal(gainedInfo({ ...withPage, mode: "docked" }).mode, "docked");
+});
+
+// Split columns
+
+const plan = { id: "plan-1", kind: "plan" as const };
+const two: PaneState = { items: [page, plan], active: "p1", mode: "docked" };
+
+test("a tab moved to a split leaves its neighbour in front of the main column", () => {
+  const p = movedTo(two, "p1", "split", true);
+  assert.deepEqual(p.split, { ids: ["p1"], active: "p1" });
+  assert.equal(p.active, "plan-1");
+  assert.deepEqual(columnView(p, "main", true).items.map((i) => i.id), ["plan-1"]);
+  assert.deepEqual(columnView(p, "split", true).items.map((i) => i.id), ["p1"]);
+});
+
+test("Session info can sit beside a page", () => {
+  const p = movedTo({ ...withPage, active: INFO_TAB }, INFO_TAB, "split", true);
+  assert.deepEqual(p.split, { ids: [INFO_TAB], active: INFO_TAB });
+  assert.equal(p.active, "p1");
+  assert.equal(columnView(p, "split", true).hasInfo, true);
+  assert.equal(columnView(p, "main", true).hasInfo, false);
+  // Ctrl+J finds it there and leaves the page in front of the main column.
+  const j = toggledInfo({ ...p, split: { ids: [INFO_TAB], active: INFO_TAB } }, true);
+  assert.equal(j.mode, "closed");
+});
+
+test("the main column always keeps something", () => {
+  assert.equal(canSplit(withPage, "p1", false), false);
+  assert.equal(canSplit(withPage, "p1", true), true);
+  assert.equal(canSplit(withPage, INFO_TAB, false), false);
+  assert.equal(movedTo(withPage, "p1", "split", false), withPage);
+});
+
+test("closing the last tab of a split closes the split", () => {
+  const p = withoutItem(movedTo(two, "p1", "split", false), "p1", false);
+  assert.equal(p.split, undefined);
+  assert.equal(p.active, "plan-1");
+});
+
+test("emptying the main column takes the split's tabs back", () => {
+  const p = withoutItem(movedTo(two, "p1", "split", false), "plan-1", false);
+  assert.equal(p.split, undefined);
+  assert.equal(p.active, "p1");
+  assert.equal(p.mode, "docked");
+});
+
+test("a tab dragged back to the main column comes to its front", () => {
+  const s = movedTo({ ...two, items: [page, plan, files] }, "p1", "split", false);
+  const both = movedTo(s, "files-1", "split", false);
+  const back = movedTo(both, "p1", "main", false);
+  assert.deepEqual(back.split, { ids: ["files-1"], active: "files-1" });
+  assert.equal(back.active, "p1");
+});
+
+test("a pick in a split's New tab stays in the split", () => {
+  const s = withNewTab(movedTo(two, "p1", "split", false), "n1", "split");
+  assert.deepEqual(s.split?.ids, ["p1", "n1"]);
+  const filled = withItem(s, files, { from: "n1" });
+  assert.deepEqual(filled.split, { ids: ["p1", "files-1"], active: "files-1" });
+  assert.equal(filled.active, "plan-1");
+});
+
+test("picking a tab fronts it in its own column", () => {
+  const s = movedTo({ ...two, items: [page, plan, files] }, "p1", "split", false);
+  assert.equal(picked(s, "files-1").active, "files-1");
+  assert.equal(picked(s, "p1").split?.active, "p1");
+});
+
+test("a split is saved and read back, dropping what is gone", () => {
+  const r = readPane({ items: [page, plan], active: "plan-1", split: { ids: ["p1", "gone"], active: "gone" } });
+  assert.deepEqual(r?.split, { ids: ["p1"], active: "p1" });
+  assert.equal(readPane({ items: [page], active: "p1", split: { ids: ["gone"] } })?.split, undefined);
+});
+
+test("merging puts every tab back in one column", () => {
+  const m = merged(movedTo(two, "p1", "split", false));
+  assert.equal(m.split, undefined);
+  assert.deepEqual(columnView(m, "main", false).items.map((i) => i.id), ["p1", "plan-1"]);
 });

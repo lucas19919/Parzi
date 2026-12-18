@@ -26,11 +26,12 @@
   import DotNav from "./lib/DotNav.svelte";
   import { activeHeadingIndex } from "./lib/headings";
   import PaneStrip from "./lib/PaneStrip.svelte";
-  import { EMPTY_PANE, INFO_TAB, keepsPane, paneMode, savePanes, type PaneItem } from "./lib/sidePane";
+  import { EMPTY_PANE, INFO_TAB, canSplit, columnView, keepsPane, paneMode, savePanes, type PaneColumn, type PaneItem } from "./lib/sidePane";
+  import { paneDrag } from "./lib/paneDrag";
   import {
     bindComposerFocus, infoDefault, infoWidth, narrow, notePaneView, openPane, paneAdd, paneClose,
     paneContext, paneDoc, paneDocs, paneFile, paneLaunch, paneMeetsInfo, paneNewTab, paneOpenFile, panePage, panes,
-    paneWidth, pickPane, resizePane, setPaneMode, toggleInfo, togglePane, DRAWER_ROOM, INFO_MAX, INFO_MIN, PANE_MAX, PANE_MIN,
+    paneMerge, paneMove, paneWidth, pickPane, resizePane, setPaneMode, splitWidth, toggleInfo, togglePane, DRAWER_ROOM, SPLIT_MAX, SPLIT_MIN, INFO_MAX, INFO_MIN, PANE_MAX, PANE_MIN,
   } from "./lib/paneStore";
   import FileReader, { fileDoc as diskDoc, imageDoc, isImagePath } from "./lib/FileReader.svelte";
   import FindBar from "./lib/FindBar.svelte";
@@ -448,30 +449,69 @@
   $: pane = $panes[paneKey] ?? EMPTY_PANE;
   $: mode = paneKey ? paneMode(pane, paneHasInfo, $infoDefault) : "closed";
   $: panePages = $tabs.filter((t) => t.pane && t.group === paneKey);
-  $: paneActive = pane.active === INFO_TAB ? null : (pane.items.find((i) => i.id === pane.active) ?? null);
-  $: paneShowingInfo = paneHasInfo && pane.active === INFO_TAB;
+  // The pane's two columns: the main one at the window's edge, and a split
+  // beside it when a tab was moved there (not in a narrow window's drawer).
+  $: mainView = columnView(pane, "main", paneHasInfo);
+  $: splitView = pane.split ? columnView(pane, "split", paneHasInfo) : null;
+  $: mainPane = { items: mainView.items, active: mainView.active };
+  $: splitPane = splitView ? { items: splitView.items, active: splitView.active } : EMPTY_PANE;
+  $: paneActive = mainView.active === INFO_TAB ? null : (mainView.items.find((i) => i.id === mainView.active) ?? null);
+  $: paneShowingInfo = mainView.hasInfo && mainView.active === INFO_TAB;
+  $: canSplitFront = paneHere && canSplit(pane, mainView.active, paneHasInfo);
   $: paneShown = mode !== "closed";
   // Too narrow to sit beside the stage, a docked pane floats over it as a
   // drawer. Over a page tab the native page gives way to its snapshot.
   $: paneDrawer = isNarrow && mode === "docked";
   $: setOverlay("pane-drawer", paneDrawer && pageStage);
   $: paneMax = mode === "maximized";
-  $: infoShown = paneShown && paneShowingInfo;
+  $: splitShown = !!splitView && paneShown && !isNarrow;
+  $: splitActive = splitShown && splitView ? (splitView.items.find((i) => i.id === splitView?.active) ?? null) : null;
+  $: infoShown = paneShown && (paneShowingInfo || (splitShown && !!splitView?.hasInfo && splitView.active === INFO_TAB));
+  // Web pages show one at a time: with one in front of each column, the
+  // column last asked for is live and the other offers to swap.
+  let liveColumn: PaneColumn = "main";
+  $: bothPages = splitShown && paneActive?.kind === "browser" && splitActive?.kind === "browser";
+  $: splitSpan = splitShown ? $splitWidth + 1 : 0;
   // Home with the pane folded: no card, only the composer on the picture.
   $: bareStage = tab.kind === "session" && !sessionHasInfo && (!paneShown || paneDrawer);
   $: activePaneWidth = paneShowingInfo ? $infoWidth : $paneWidth;
   // The pane's left edge, from the window's right: its width, the card's border and margin.
-  $: paneSpan = (paneDrawer ? Math.min(activePaneWidth, innerWidth - DRAWER_ROOM) : activePaneWidth) + 1 + 8;
-  $: shift = Math.round((paneShown && !paneDrawer ? activePaneWidth : 0) / 2);
+  $: paneSpan = (paneDrawer ? Math.min(activePaneWidth, innerWidth - DRAWER_ROOM) : activePaneWidth + splitSpan) + 1 + 8;
+  $: shift = Math.round((paneShown && !paneDrawer ? activePaneWidth + splitSpan : 0) / 2);
   $: savePanes(Object.fromEntries(Object.entries($panes).filter(([k, v]) => keepsPane(v) && $tabs.some((t) => t.id === k))));
-  $: if (paneActive?.kind === "file" && paneActive.path && !$paneDocs[paneActive.id]) void loadPaneDoc(paneActive);
+  $: for (const front of [paneActive, splitActive]) {
+    if (front?.kind === "file" && front.path && !$paneDocs[front.id]) void loadPaneDoc(front);
+  }
   // The file in front of this tab's side pane goes with each message, as a
   // chip in the composer; its x leaves it out until another file comes up.
   let contextOff = "";
-  $: viewedFile = paneShown && paneActive?.kind === "file" && paneActive.path && !paneActive.note ? paneActive.path : "";
+  $: viewedFile = !paneShown ? "" : [paneActive, splitActive].find((f) => f?.kind === "file" && f.path && !f.note)?.path ?? "";
   $: contextFile = viewedFile && viewedFile !== contextOff && !comp.attachments.includes(viewedFile) ? viewedFile : "";
   // The pane's page leaves the screen with its PageView; the native view must go too.
-  $: notePaneView(paneShown && paneActive?.kind === "browser", pageVisible);
+  $: notePaneView(paneShown && (paneActive?.kind === "browser" || splitActive?.kind === "browser"), pageVisible);
+
+  // Session info, the same in whichever column shows it.
+  $: infoProps = {
+    session: sideId,
+    project: sessionProject,
+    projectTitle,
+    folder: pageStage ? (sideMeta?.cwd ?? "") : folder,
+    branch: pageStage ? (sideMeta?.branch ?? "") : branch,
+    remoteHost: !pageStage && remoteOn ? ($remoteInfo?.host ?? "") : "",
+    remoteAvailable: pageStage ? "" : ($remoteInfo?.host ?? ""),
+    contextUsed: pageStage ? 0 : context.used,
+    contextLimit: pageStage ? 0 : context.limit,
+    compacting,
+    streaming: pageStage ? !!sideId && working.has(sideId) : streaming,
+    threads,
+    running: working,
+    approvals,
+    questions: asks,
+  };
+  function branchChanged(name: string) {
+    branch = name;
+    if (shown) threads = threads.map((t) => (t.id === shown ? { ...t, branch: name } : t));
+  }
 
   /** A file or note shown as a tab in the session's side pane; false
    *  when there is no session pane to show it in. */
@@ -2108,19 +2148,45 @@
       on:panel={() => toggleInfo()}
       paneSpan={paneShown ? paneSpan : 0}
     >
-      <PaneStrip
-        slot="pane"
-        {pane}
-        pages={panePages}
-        hasInfo={paneHasInfo}
-        infoOnly={pageStage}
-        infoCount={familyActive}
-        maximized={paneMax}
-        on:pick={(e) => pickPane(e.detail.id)}
-        on:close={(e) => paneClose(e.detail.id)}
-        on:launcher={() => paneNewTab()}
-        on:maximize={() => setPaneMode(paneMax ? "docked" : "maximized")}
-      />
+      <div slot="pane" class="pane-strips">
+        {#if splitShown && splitView}
+          <!-- Less the top bar's own inset, so the divider lands on the columns' hairline. -->
+          <div class="strip-col" style:width="calc({$splitWidth + 1}px - var(--space) * 2)">
+            <PaneStrip
+              column="split"
+              items={splitView.items}
+              active={splitView.active}
+              pages={panePages}
+              hasInfo={splitView.hasInfo}
+              infoCount={familyActive}
+              on:pick={(e) => pickPane(e.detail.id)}
+              on:close={(e) => paneClose(e.detail.id)}
+              on:launcher={() => paneNewTab(undefined, "split")}
+              on:move={(e) => paneMove(e.detail.id, e.detail.to)}
+              on:merge={() => paneMerge()}
+            />
+          </div>
+        {/if}
+        <div class="strip-col main" class:beside={splitShown}>
+          <PaneStrip
+            column="main"
+            items={mainView.items}
+            active={mainView.active}
+            pages={panePages}
+            hasInfo={mainView.hasInfo}
+            infoOnly={pageStage}
+            infoCount={familyActive}
+            maximized={paneMax}
+            canSplit={canSplitFront}
+            on:pick={(e) => pickPane(e.detail.id)}
+            on:close={(e) => paneClose(e.detail.id)}
+            on:launcher={() => paneNewTab()}
+            on:move={(e) => paneMove(e.detail.id, e.detail.to)}
+            on:split={() => paneMove(mainView.active, "split")}
+            on:maximize={() => setPaneMode(paneMax ? "docked" : "maximized")}
+          />
+        </div>
+      </div>
     </TopBar>
   {/if}
 
@@ -2158,7 +2224,8 @@
               {/key}
             </div>
             {:else if !paneMax}
-            <section class="session" out:fade|local={{ duration: motion.duration }}>
+            <!-- A pane tab dragged out onto the stage goes to a split beside the main column. -->
+            <section class="session" class:target={$paneDrag?.from === "main" && $paneDrag.over === "split"} data-pane-column={paneHere && !splitView ? "split" : undefined} out:fade|local={{ duration: motion.duration }}>
               {#if !fileTab && (coverOn || parent)}
                 <div class="stage-corner">
                   {#if coverOn || parent}
@@ -2263,13 +2330,56 @@
             {/if}
             </section>
             {/if}
+            {#if splitView}
+              <SidePane
+                column="split"
+                pane={splitPane}
+                pages={panePages}
+                docs={$paneDocs}
+                folder={fileTab ? fileFolder : folder}
+                plan={sessionHasInfo ? (meta?.plan ?? null) : null}
+                hasInfo={splitView.hasInfo}
+                infoCount={familyActive}
+                width={$splitWidth}
+                minWidth={SPLIT_MIN}
+                maxWidth={SPLIT_MAX}
+                open={splitShown}
+                joined
+                pageAsleep={bothPages && liveColumn !== "split"}
+                on:wake={() => (liveColumn = "split")}
+                on:add={(e) => paneAdd(e.detail.kind, e.detail.url, e.detail.from)}
+                on:pick={(e) => pickPane(e.detail.id)}
+                on:close={(e) => paneClose(e.detail.id)}
+                on:launcher={() => paneNewTab(undefined, "split")}
+                on:resize={(e) => resizePane(e.detail.width, "split")}
+                on:openFile={(e) => paneOpenFile(e.detail.path, "split")}
+                on:navigate={(e) => navigatePage(e.detail.id, e.detail.url)}
+                on:error={(e) => toast(e.detail.text, true)}
+                on:openTab={(e) => openPage(e.detail.url)}
+                on:recover={(e) => recoverPage(e.detail.id)}
+                on:resume={(e) => patchTab(e.detail.id, { crashed: undefined })}
+                on:attach={(e) => void attachShot(e.detail.id)}
+              >
+                <svelte:fragment slot="info">
+                  <SessionInfo
+                    {...infoProps}
+                    on:openSession={(e) => openSession(e.detail.id)}
+                    on:compact={compact}
+                    on:moved={(e) => relocated(e.detail.meta)}
+                    on:branchChanged={(e) => branchChanged(e.detail.branch)}
+                    on:toggleRemote={(e) => setRemote(e.detail.on)}
+                  />
+                </svelte:fragment>
+              </SidePane>
+            {/if}
             <SidePane
-              {pane}
+              column="main"
+              pane={mainPane}
               pages={panePages}
               docs={$paneDocs}
               folder={fileTab ? fileFolder : folder}
               plan={sessionHasInfo ? (meta?.plan ?? null) : null}
-              hasInfo={paneHasInfo}
+              hasInfo={mainView.hasInfo}
               infoCount={familyActive}
               width={activePaneWidth}
               minWidth={paneShowingInfo ? INFO_MIN : PANE_MIN}
@@ -2279,6 +2389,8 @@
               joined={!bareStage}
               handle={!pageStage}
               drawer={isNarrow && !paneMax}
+              pageAsleep={bothPages && liveColumn === "split"}
+              on:wake={() => (liveColumn = "main")}
               on:reveal={() => togglePane(true)}
               on:add={(e) => paneAdd(e.detail.kind, e.detail.url, e.detail.from)}
               on:pick={(e) => pickPane(e.detail.id)}
@@ -2286,7 +2398,7 @@
               on:launcher={() => paneNewTab()}
               on:maximize={() => setPaneMode(paneMax ? "docked" : "maximized")}
               on:dismiss={() => togglePane(false)}
-              on:resize={(e) => resizePane(e.detail.width, paneShowingInfo)}
+              on:resize={(e) => resizePane(e.detail.width, paneShowingInfo ? "info" : "pane")}
               on:openFile={(e) => paneOpenFile(e.detail.path)}
               on:navigate={(e) => navigatePage(e.detail.id, e.detail.url)}
               on:error={(e) => toast(e.detail.text, true)}
@@ -2297,32 +2409,16 @@
             >
               <svelte:fragment slot="info">
                 <SessionInfo
-                  session={sideId}
-                  project={sessionProject}
-                  {projectTitle}
-                  folder={pageStage ? (sideMeta?.cwd ?? "") : folder}
-                  branch={pageStage ? (sideMeta?.branch ?? "") : branch}
-                  remoteHost={!pageStage && remoteOn ? ($remoteInfo?.host ?? "") : ""}
-                  remoteAvailable={pageStage ? "" : ($remoteInfo?.host ?? "")}
-                  contextUsed={pageStage ? 0 : context.used}
-                  contextLimit={pageStage ? 0 : context.limit}
-                  {compacting}
-                  streaming={pageStage ? !!sideId && working.has(sideId) : streaming}
-                  {threads}
-                  running={working}
-                  {approvals}
-                  questions={asks}
+                  {...infoProps}
                   on:openSession={(e) => openSession(e.detail.id)}
                   on:compact={compact}
                   on:moved={(e) => relocated(e.detail.meta)}
-                  on:branchChanged={(e) => {
-                    branch = e.detail.branch;
-                    if (shown) threads = threads.map((t) => (t.id === shown ? { ...t, branch: e.detail.branch } : t));
-                  }}
+                  on:branchChanged={(e) => branchChanged(e.detail.branch)}
                   on:toggleRemote={(e) => setRemote(e.detail.on)}
                 />
               </svelte:fragment>
             </SidePane>
+
           </div>
         </div>
       {/if}
@@ -2588,6 +2684,42 @@
     border-color: transparent;
     margin-left: 0;
     margin-right: 0;
+  }
+  /* The pane's tabs in the top bar, one strip per column. */
+  .pane-strips {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    display: flex;
+  }
+  .strip-col {
+    position: relative;
+    flex: none;
+    min-width: 0;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    gap: var(--space);
+  }
+  .strip-col.main {
+    flex: 1;
+  }
+  /* The divider between the two columns' strips, on the columns' own hairline. */
+  .strip-col.beside {
+    padding-left: calc(var(--space) * 2);
+  }
+  .strip-col.beside::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 50%;
+    width: 1px;
+    height: var(--h);
+    transform: translateY(-50%);
+    background: var(--edge);
+  }
+  .session.target {
+    background: var(--hover);
   }
   .session {
     position: relative;

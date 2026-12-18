@@ -37,6 +37,7 @@ export const ICONS: Record<string, string> = {
   desktop: "<rect width=\"15\" height=\"9\" x=\"5.25\" y=\"6.75\" rx=\"1.5\" /><path d=\"M9.75 18.75L15.75 18.75\" /><path d=\"M12.75 16.5L12.75 19.5\" />",
   xCircle: "<circle cx=\"12.75\" cy=\"12.75\" r=\"7.5\" /><path d=\"M15 10.5L10.5 15\" /><path d=\"M10.5 10.5L15 15\" />",
   panelRight: "<rect width=\"12\" height=\"12\" x=\"6.75\" y=\"6.75\" rx=\"1.5\" /><path d=\"M14.25 6L14.25 19.5\" />",
+  split: "<rect width=\"12\" height=\"12\" x=\"6.75\" y=\"6.75\" rx=\"1.5\" /><path d=\"M12.75 6L12.75 19.5\" />",
   question: "<path d=\"M9.675 18.75A6.75 6.75 0 1 0 6.75 15.825L5.25 20.25Z\" /><path d=\"M10.567 10.5A2.25 2.25 0 0 1 14.94 11.25C14.94 12.75 12.69 13.5 12.69 13.5\" /><path d=\"M12.75 15.75L12.758 15.75\" />",
   camera: "<path d=\"M14.625 6.75L10.875 6.75L9 9.75L6.75 9.75A1.5 1.5 0 0 0 5.25 10.5L5.25 17.25A1.5 1.5 0 0 0 6.75 18.75L18.75 18.75A1.5 1.5 0 0 0 20.25 17.25L20.25 10.5A1.5 1.5 0 0 0 18.75 9.75L16.5 9.75L14.625 6.75Z\" /><circle cx=\"12.75\" cy=\"13.5\" r=\"2.25\" />",
   menu: "<path d=\"M5.25 6.75L20.25 6.75\" /><path d=\"M5.25 12.75L20.25 12.75\" /><path d=\"M5.25 18.75L14.25 18.75\" />",
@@ -96,6 +97,7 @@ export const ICONS_SMALL: Record<string, string> = {
   desktop: "<rect width=\"16\" height=\"12\" x=\"5\" y=\"5\" rx=\"1.6\" /><path d=\"M9.8 21L16.2 21\" /><path d=\"M13 17L13 20.2\" />",
   xCircle: "<circle cx=\"13\" cy=\"13\" r=\"8\" /><path d=\"M15.4 10.6L10.6 15.4\" /><path d=\"M10.6 10.6L15.4 15.4\" />",
   panelRight: "<rect width=\"16\" height=\"16\" x=\"5\" y=\"5\" rx=\"1.6\" /><path d=\"M15 5.8L15 20.2\" />",
+  split: "<rect width=\"16\" height=\"16\" x=\"5\" y=\"5\" rx=\"1.6\" /><path d=\"M13 5.8L13 20.2\" />",
   question: "<path d=\"M9.72 19.4A7.2 7.2 0 1 0 6.6 16.28L5 21Z\" /><path d=\"M10.672 10.6A2.4 2.4 0 0 1 15.336 11.4C15.336 13 12.936 13.8 12.936 13.8\" /><path d=\"M13 17L13.008 17\" />",
   camera: "<path d=\"M15 7L11 7L9 9L6.6 9A1.6 1.6 0 0 0 5 10.6L5 17.8A1.6 1.6 0 0 0 6.6 19L19.4 19A1.6 1.6 0 0 0 21 17.8L21 10.6A1.6 1.6 0 0 0 19.4 9L17 9L15 6.6Z\" /><circle cx=\"13\" cy=\"13.8\" r=\"2.4\" />",
   menu: "<path d=\"M5 7L21 7\" /><path d=\"M5 13L21 13\" /><path d=\"M5 19L14.6 19\" />",
@@ -155,6 +157,7 @@ export type IconName =
   | "desktop"
   | "xCircle"
   | "panelRight"
+  | "split"
   | "question"
   | "camera"
   | "menu"

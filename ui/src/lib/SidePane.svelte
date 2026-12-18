@@ -7,7 +7,8 @@
   import FileTree from "./FileTree.svelte";
   import ResizeGrip from "./ResizeGrip.svelte";
   import { api, type SessionMeta } from "./api";
-  import { INFO_TAB, leafName, underFolder, type PaneState } from "./sidePane";
+  import { INFO_TAB, leafName, underFolder, type PaneColumn, type PaneState } from "./sidePane";
+  import { paneDrag } from "./paneDrag";
   import { toAddress, type ArtifactDoc, type Tab } from "./tabs";
   import { tooltip } from "./tooltip";
   import { fade } from "svelte/transition";
@@ -38,6 +39,11 @@
   /** The window is too narrow to dock: the pane floats over the stage, and
    *  a click beside it or Escape puts it away. */
   export let drawer = false;
+  /** Which column of the pane this is: the main one at the window's edge, or a split beside it. */
+  export let column: PaneColumn = "main";
+  /** Only one web page shows at a time: the other column's page is live, and
+   *  this one offers to swap. */
+  export let pageAsleep = false;
 
   const dispatch = createEventDispatcher<{
     /** from: the New tab the pick fills, if any. */
@@ -56,6 +62,7 @@
     recover: { id: string };
     resume: { id: string };
     attach: { id: string };
+    wake: void;
   }>();
 
   $: pageOf = (id: string) => pages.find((t) => t.id === id);
@@ -109,7 +116,9 @@
   class:max={maximized}
   class:joined
   class:drawer
-  aria-label="Side pane"
+  class:target={!!$paneDrag && $paneDrag.from !== column && $paneDrag.over === column}
+  data-pane-column={column}
+  aria-label={column === "split" ? "Side pane, split" : "Side pane"}
   style={maximized ? "" : drawer ? `width: ${open ? `min(${width}px, calc(100% - ${DRAWER_ROOM}px))` : "0px"}` : `width: ${open ? width : 0}px`}
 >
   {#if !maximized && !drawer && open}<ResizeGrip label="Resize side pane" min={minWidth} max={maxWidth} on:resize />{/if}
@@ -126,10 +135,15 @@
       {#if infoCount > 0 && !open}<span class="edge-dot" aria-hidden="true" />{/if}
     </button>
   {/if}
-  <div class="card" inert={!open} tabindex="-1" data-pane-focus>
+  <div class="card" inert={!open} tabindex="-1" data-pane-focus={column === "main" ? "" : undefined}>
     {#if showingInfo}
       <div class="body">
         <slot name="info" />
+      </div>
+    {:else if page && pageAsleep}
+      <div class="body asleep">
+        <p class="none">The page in the other column is showing; web pages show one at a time.</p>
+        <button class="btn sm" on:click={() => dispatch("wake")}>Show {page.title || "this page"} here</button>
       </div>
     {:else if page}
       {#key page.id}
@@ -295,6 +309,17 @@
   }
   .card:focus {
     outline: none;
+  }
+  /* A tab dragged from the other column would land here. */
+  .pane.target .card {
+    background: var(--hover);
+  }
+  .asleep {
+    align-items: center;
+    justify-content: center;
+    gap: calc(var(--space) * 3);
+    padding: calc(var(--space) * 6);
+    text-align: center;
   }
   /* A narrow window: the pane floats over the stage's right side, the rest
      dimmed behind a scrim that puts it away. */
