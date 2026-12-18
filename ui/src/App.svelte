@@ -26,7 +26,12 @@
   import DotNav from "./lib/DotNav.svelte";
   import { activeHeadingIndex } from "./lib/headings";
   import PaneStrip from "./lib/PaneStrip.svelte";
-  import { EMPTY_PANE, INFO_TAB, loadPanes, savePanes, type PaneItem, type PaneState } from "./lib/sidePane";
+  import { EMPTY_PANE, INFO_TAB, keepsPane, paneMode, savePanes, type PaneItem } from "./lib/sidePane";
+  import {
+    bindComposerFocus, bindTabs, dropPane, infoDefault, infoWidth, narrow, notePaneView, openPane, paneAdd, paneClose,
+    paneContext, paneDoc, paneDocs, paneFile, paneForgetPage, paneLaunch, paneMeetsInfo, paneNewTab, paneOpenFile, panePage, panes,
+    paneWidth, pickPane, resizePane, setPaneMode, toggleInfo, togglePane, INFO_MAX, INFO_MIN, PANE_MAX, PANE_MIN,
+  } from "./lib/paneStore";
   import FileReader, { fileDoc as diskDoc, imageDoc, isImagePath } from "./lib/FileReader.svelte";
   import FindBar from "./lib/FindBar.svelte";
   import ImageViewer from "./lib/ImageViewer.svelte";
@@ -247,18 +252,6 @@
     return n;
   })();
 
-  let infoOpen = true;
-  // Home and file tabs keep their own: folded until you open it there.
-  let barePaneOpen = false;
-  try {
-    infoOpen = localStorage.getItem("parzi.info.open") !== "0";
-    barePaneOpen = localStorage.getItem("parzi.pane.bare.open") === "1";
-  } catch {}
-  let infoWidth = 284;
-  try {
-    const w = parseInt(localStorage.getItem("parzi.info.width") ?? "", 10);
-    if (w >= 220 && w <= 520) infoWidth = w;
-  } catch {}
   let innerWidth = 1280;
   let settingsSection = "general";
   let scrollEl: HTMLElement | null = null;
@@ -443,215 +436,85 @@
   // of waiting for one.
   $: pageOwner = tab.kind === "page" ? (tab.owner ?? tab.group ?? null) : null;
   $: pageOwnerMeta = pageOwner ? (threads.find((t) => t.id === pageOwner) ?? null) : null;
-  $: pageInfoShown = tab.kind === "page" && infoOpen && innerWidth >= 900;
+  $: pageInfoShown = tab.kind === "page" && pageMode === "docked" && !$narrow;
   $: sideId = pageOwner ?? shown ?? "";
   $: sideMeta = pageOwnerMeta ?? meta;
 
-  // One right-hand panel per tab: browser pages, project files, opened
-  // files and the plan. Sessions, Home and an open file each have one; only
-  // a session has the pinned Session info overview.
-  let panes: Record<string, PaneState> = loadPanes();
-  let paneDocs: Record<string, ArtifactDoc> = {};
+  // One right-hand pane per tab, kept by lib/paneStore: browser pages,
+  // project files, opened files and the plan, and how the pane shows
+  // (closed, docked or maximized). Sessions, Home and an open file each
+  // have one; a session's, and a page tab's, has the pinned Session info.
   let paneLoading = new Set<string>();
-  let paneWidth = 520;
-  try {
-    const w = parseInt(localStorage.getItem("parzi.pane.width") ?? "", 10);
-    if (w >= 300 && w <= 960) paneWidth = w;
-  } catch {}
+  bindTabs({ get: () => tabs, set: (list) => (tabs = list) });
+  bindComposerFocus(() => omnibar?.focus());
+  $: narrow.set(innerWidth < 900);
   $: stripTabs = tabs.filter((t) => !t.pane);
   // An open file reads like a session with the composer away: the same card, the same pane.
   $: fileTab = tab.kind === "artifact" && !!tab.file && !!tab.doc;
-  $: fileFolder = fileTab ? (threads.find((t) => t.id === tab.group)?.cwd ?? tab.cwd ?? (tab.filePath ?? "").replace(/[\\/][^\\/]*$/, "")) : "";
+  $: fileFolder = fileTab ? (threads.find((t) => t.id === tab.group)?.cwd ?? tab.cwd ?? (tab.filePath ?? "").replace(/[\/][^\/]*$/, "")) : "";
   $: paneHere = tab.kind === "session" || fileTab;
-  // Home with the pane folded: no card, only the composer on the picture.
-  $: bareStage = tab.kind === "session" && !sessionHasInfo && !paneShown;
-  $: paneKey = paneHere ? tab.id : "";
   $: sessionHasInfo = tab.kind === "session" && (hasSession || coverOn);
-  $: pane = panes[paneKey] ?? EMPTY_PANE;
+  $: paneKey = paneHere ? tab.id : "";
+  $: paneContext.set({ key: paneHere || tab.kind === "page" ? tab.id : "", here: paneHere, hasInfo: sessionHasInfo || tab.kind === "page" });
+  // A session or page shown takes the info default as its own choice; Home
+  // turning into a session drops a fold made on Home.
+  let infoMet = "";
+  $: meetInfo(tab.id, tab.kind === "page" || (tab.kind === "session" && hasSession));
+  function meetInfo(key: string, has: boolean) {
+    const tag = has ? key : `bare:${key}`;
+    if (tag === infoMet) return;
+    const became = has && infoMet === `bare:${key}`;
+    infoMet = tag;
+    if (has) paneMeetsInfo(key, became);
+  }
+  $: pane = $panes[paneKey] ?? EMPTY_PANE;
+  $: pageMode = tab.kind === "page" ? paneMode($panes[tab.id] ?? EMPTY_PANE, true, $infoDefault) : "closed";
+  $: mode = paneHere ? paneMode(pane, sessionHasInfo, $infoDefault) : "closed";
   $: panePages = tabs.filter((t) => t.pane && t.group === paneKey);
   $: paneActive = pane.active === INFO_TAB ? null : (pane.items.find((i) => i.id === pane.active) ?? null);
   $: paneShowingInfo = sessionHasInfo && pane.active === INFO_TAB;
-  // A pane filling the window is open whatever the folded state says.
-  $: paneShown = paneHere && (!!pane.max || ((pane.open || (sessionHasInfo ? infoOpen : barePaneOpen)) && innerWidth >= 900));
-  $: paneMax = !!pane.max && paneShown && !paneShowingInfo;
+  // A pane filling the window shows however narrow it is.
+  $: paneShown = mode === "maximized" || (mode === "docked" && !$narrow);
+  $: paneMax = mode === "maximized";
   $: infoShown = paneShown && paneShowingInfo;
-  $: activePaneWidth = paneShowingInfo ? infoWidth : paneWidth;
+  // Home with the pane folded: no card, only the composer on the picture.
+  $: bareStage = tab.kind === "session" && !sessionHasInfo && !paneShown;
+  $: activePaneWidth = paneShowingInfo ? $infoWidth : $paneWidth;
   // The pane's left edge, from the window's right: its width, the card's border and margin.
   $: paneSpan = activePaneWidth + 1 + 8;
-  $: shift = Math.round(((pageInfoShown ? infoWidth + 8 : 0) + (paneShown ? activePaneWidth : 0)) / 2);
-  $: savePanes(Object.fromEntries(Object.entries(panes).filter(([k, v]) => v.items.length && tabs.some((t) => t.id === k))));
-  $: if (paneActive?.kind === "file" && paneActive.path && !paneDocs[paneActive.id]) void loadPaneDoc(paneActive);
+  $: shift = Math.round(((pageInfoShown ? $infoWidth + 8 : 0) + (paneShown ? activePaneWidth : 0)) / 2);
+  $: savePanes(Object.fromEntries(Object.entries($panes).filter(([k, v]) => keepsPane(v) && tabs.some((t) => t.id === k))));
+  $: if (paneActive?.kind === "file" && paneActive.path && !$paneDocs[paneActive.id]) void loadPaneDoc(paneActive);
   // The file in front of this tab's side pane goes with each message, as a
   // chip in the composer; its x leaves it out until another file comes up.
   let contextOff = "";
   $: viewedFile = paneShown && paneActive?.kind === "file" && paneActive.path && !paneActive.note ? paneActive.path : "";
   $: contextFile = viewedFile && viewedFile !== contextOff && !comp.attachments.includes(viewedFile) ? viewedFile : "";
   // The pane's page leaves the screen with its PageView; the native view must go too.
-  $: paneShowsPage = paneShown && paneActive?.kind === "browser";
-  let lastPaneShows = false;
-  $: if (paneShowsPage !== lastPaneShows) {
-    lastPaneShows = paneShowsPage;
-    if (!paneShowsPage && !pageVisible) api.browserHide().catch(() => {});
+  $: notePaneView(paneShown && paneActive?.kind === "browser", pageVisible);
+
+  /** Whether tab `t`'s pane has the pinned Session info. */
+  function hasInfoOf(t: Tab | undefined): boolean {
+    if (!t) return false;
+    if (t.id === activeId) return sessionHasInfo || t.kind === "page";
+    return t.kind === "page" || (t.kind === "session" && !!t.sessionId);
   }
 
-  function setPanelOpen(open: boolean) {
-    if (!open && (pane.max || pane.open)) setPane(paneKey, { ...pane, max: false, open: false });
-    const bare = paneHere && !sessionHasInfo;
-    if (bare) barePaneOpen = open;
-    else infoOpen = open;
-    try {
-      localStorage.setItem(bare ? "parzi.pane.bare.open" : "parzi.info.open", open ? "1" : "0");
-    } catch {}
-    if (open && innerWidth < 900) toast("Widen the window to see the side pane");
-  }
-
-  function togglePanel() {
-    setPanelOpen(!(paneShown || pageInfoShown));
-  }
-
-  /** Ctrl+B: open or jump to the workspace (its first tab, or a New tab); close if already there. */
-  function togglePane(open?: boolean) {
-    if (!paneHere) return;
-    if (open === true) {
-      setPanelOpen(true);
-      if (paneShowingInfo || !pane.items.length) paneFront();
-      return;
-    }
-    if (open === false) {
-      setPanelOpen(false);
-      return;
-    }
-    if (!paneShown) {
-      setPanelOpen(true);
-      if (pane.active === INFO_TAB) paneFront();
-    } else if (paneShowingInfo) {
-      paneFront();
-    } else {
-      setPanelOpen(false);
-    }
-  }
-
-  /** Folding a full pane back leaves it open beside the composer. */
-  function setPaneMax(on: boolean) {
-    if (paneKey) setPane(paneKey, { ...pane, max: on, open: on ? pane.open : true });
-  }
-
-  function setPane(key: string, next: PaneState) {
-    if (!next.items.length && (next.max || next.open)) next = { ...next, max: false, open: false };
-    if (key) panes = { ...panes, [key]: next };
-  }
-
-  /** Brings the pane's first tab to the front, or a New tab when it has none. */
-  function paneFront() {
-    if (pane.items.length) setPane(paneKey, { ...pane, active: pane.items[0].id });
-    else paneNewTab();
-  }
-
-  /** A New tab in the side pane: it becomes a page, the files list or the
-   *  plan when you pick. An untouched one is reused, not stacked. */
-  function paneNewTab() {
-    const key = paneKey;
-    if (!key) return;
-    const blank = pane.items.find((i) => i.kind === "new");
-    const item: PaneItem = blank ?? { id: `new-${Date.now().toString(36)}`, kind: "new" };
-    setPane(key, { items: blank ? pane.items : [...pane.items, item], active: item.id });
-  }
-
-  /** Opens a page, the files list or the plan in the pane; picked from a New
-   *  tab (from), it takes that tab's place. */
-  function paneAdd(kind: "browser" | "files" | "plan", url = "", from = "") {
-    const key = paneKey;
-    if (!key) return;
-    const filling = !!from && pane.items.some((i) => i.id === from);
-    const place = (item: PaneItem) => (filling ? pane.items.map((i) => (i.id === from ? item : i)) : [...pane.items, item]);
-    if (kind === "files" || kind === "plan") {
-      const have = pane.items.find((i) => i.kind === kind);
-      if (have) {
-        // There is one already: go to it, and the New tab is no longer needed.
-        setPane(key, { items: filling ? pane.items.filter((i) => i.id !== from) : pane.items, active: have.id });
-        return;
-      }
-      const item: PaneItem = { id: `${kind}-${Date.now().toString(36)}`, kind };
-      setPane(key, { items: place(item), active: item.id });
-      return;
-    }
-    const t: Tab = { ...pageTab(url, undefined, null, key), pane: true };
-    t.composer = ensureComposer(t.composer);
-    tabs = [...tabs, t];
-    setPane(key, { items: place({ id: t.id, kind: "browser" }), active: t.id });
-  }
-
-  /** A page in the side pane of tab `key`, made its front tab; one already
-   *  there with the same id (or address) is reused. */
-  function panePage(key: string, url: string, id?: string, owner: string | null = null): string {
-    const at = panes[key] ?? EMPTY_PANE;
-    const existing = tabs.find((t) => t.pane && t.group === key && (id ? t.id === id : t.url === url));
-    if (existing && url && existing.url !== url) patchTab(existing.id, { url, title: hostOf(url) });
-    let pid = existing?.id ?? "";
-    if (!existing) {
-      const t: Tab = { ...pageTab(url, id, owner, key), pane: true };
-      t.composer = ensureComposer(t.composer);
-      tabs = [...tabs, t];
-      pid = t.id;
-    }
-    const items = at.items.some((i) => i.id === pid) ? at.items : [...at.items, { id: pid, kind: "browser" as const }];
-    setPane(key, { items, active: pid });
-    return pid;
-  }
-
-  function paneClose(id: string) {
-    const at = pane.items.findIndex((i) => i.id === id);
-    const item = pane.items[at];
-    if (!item) return;
-    if (item.kind === "browser") {
-      api.browserClose(id).catch(() => {});
-      dropTabPrompts(id);
-      tabs = tabs.filter((t) => t.id !== id);
-    }
-    if (item.kind === "file") {
-      const { [id]: _, ...rest } = paneDocs;
-      paneDocs = rest;
-    }
-    const items = pane.items.filter((i) => i.id !== id);
-    const fallback = items[Math.min(at, items.length - 1)]?.id ?? (sessionHasInfo ? INFO_TAB : "");
-    const active = pane.active === id ? fallback : pane.active;
-    setPane(paneKey, { items, active });
-  }
-
-  async function paneOpenFile(path: string) {
-    const key = paneKey;
-    const id = `file:${path}`;
-    const items = pane.items.some((i) => i.id === id) ? pane.items : [...pane.items, { id, kind: "file" as const, path }];
-    setPane(key, { items, active: id });
-  }
-
-  /** A file or note shown as a tab in the session's browser side bar; false
+  /** A file or note shown as a tab in the session's side pane; false
    *  when there is no session pane to show it in. */
   function paneShowDoc(doc: ArtifactDoc, path: string, note = false): boolean {
     const key = paneKey;
     if (!key || !sessionHasInfo) return false;
     paneFile(key, doc, path, note);
-    setPanelOpen(true);
+    openPane(key);
     return true;
-  }
-
-  /** A file or note in a tab's side pane, in front unless `front` is false
-   *  and something else is; `max` fills the window with it. */
-  function paneFile(key: string, doc: ArtifactDoc, path: string, note: boolean, opts: { front?: boolean; max?: boolean } = {}) {
-    const id = `file:${path}`;
-    const old = paneDocs[id];
-    paneDocs = { ...paneDocs, [id]: old && old.content !== doc.content ? { ...doc, version: old.version + 1 } : (old ?? doc) };
-    const at = panes[key] ?? EMPTY_PANE;
-    const items = at.items.some((i) => i.id === id) ? at.items : [...at.items, { id, kind: "file" as const, path, note }];
-    const active = opts.front === false && at.items.length ? at.active : id;
-    setPane(key, { items, active, max: opts.max ?? at.max });
   }
 
   /** A file opened on its own: a session tab whose side pane fills the
    *  window with it. Folding the pane back gives the composer beside it. */
   function openFileSession(doc: ArtifactDoc, path: string, note = false) {
     const id = `file:${path}`;
-    const host = tabs.find((t) => t.kind === "session" && !t.sessionId && t.filePath === path && panes[t.id]?.items.some((i) => i.id === id));
+    const host = tabs.find((t) => t.kind === "session" && !t.sessionId && t.filePath === path && $panes[t.id]?.items.some((i) => i.id === id));
     if (host) {
       paneFile(host.id, doc, path, note, { max: true });
       selectTab(host.id);
@@ -666,13 +529,15 @@
 
   async function loadPaneDoc(item: PaneItem) {
     if (!item.path || paneLoading.has(item.id)) return;
+    const key = paneKey;
+    const info = sessionHasInfo;
     paneLoading.add(item.id);
     const doc = await readDoc(item.path, !!item.note).catch(() => null);
     paneLoading.delete(item.id);
-    if (doc) paneDocs = { ...paneDocs, [item.id]: doc };
+    if (doc) paneDoc(item.id, doc);
     else {
-      toast(`Couldn't open ${item.path.split(/[\\/]/).pop()}`, true);
-      paneClose(item.id);
+      toast(`Couldn't open ${item.path.split(/[\/]/).pop()}`, true);
+      paneClose(item.id, key, info);
     }
   }
 
@@ -692,57 +557,10 @@
     }
   }
 
-  function resizePane(e: { detail: { width: number } }) {
-    if (paneShowingInfo) {
-      resizeInfo(e);
-      return;
-    }
-    paneWidth = Math.min(960, Math.max(300, Math.round(e.detail.width)));
-    try {
-      localStorage.setItem("parzi.pane.width", String(paneWidth));
-    } catch {}
-  }
-
   /** The top strip leaves pane pages out, so its places map back to the full list. */
   function moveStripTab(id: string, to: number) {
     const target = stripTabs[to];
     moveTab(id, target ? tabs.findIndex((t) => t.id === target.id) : tabs.length);
-  }
-
-  /** Ctrl+J: open or jump to Session info; close if already viewing it. */
-  function toggleInfo(open?: boolean) {
-    if (tab.kind === "page") {
-      setPanelOpen(open ?? !pageInfoShown);
-      return;
-    }
-    if (!sessionHasInfo) {
-      togglePane(open);
-      return;
-    }
-    if (open === true) {
-      setPanelOpen(true);
-      if (sessionHasInfo) setPane(paneKey, { ...pane, active: INFO_TAB });
-      return;
-    }
-    if (open === false) {
-      setPanelOpen(false);
-      return;
-    }
-    if (!paneShown) {
-      setPanelOpen(true);
-      if (sessionHasInfo) setPane(paneKey, { ...pane, active: INFO_TAB });
-    } else if (sessionHasInfo && !paneShowingInfo) {
-      setPane(paneKey, { ...pane, active: INFO_TAB });
-    } else {
-      setPanelOpen(false);
-    }
-  }
-
-  function resizeInfo(e: { detail: { width: number } }) {
-    infoWidth = Math.min(520, Math.max(220, Math.round(e.detail.width)));
-    try {
-      localStorage.setItem("parzi.info.width", String(infoWidth));
-    } catch {}
   }
 
   async function renamed(id: string) {
@@ -969,10 +787,8 @@
     // A pane page shows in its session tab's side pane, not as a tab of its own.
     if (next.pane && next.group && tabs.some((t) => t.id === next.group)) {
       const key = next.group;
-      const at = panes[key] ?? EMPTY_PANE;
-      const items = at.items.some((i) => i.id === id) ? at.items : [...at.items, { id, kind: "browser" as const }];
-      setPane(key, { items, active: id });
-      togglePane(true);
+      panePage(key, next.url ?? "", id);
+      openPane(key);
       if (activeId !== key) selectTab(key);
       return;
     }
@@ -1009,12 +825,7 @@
     if (idx < 0) return;
     const closed = tabs[idx];
     // A page in a side pane leaves its pane too (an agent closing its page).
-    if (closed.pane && closed.group && panes[closed.group]) {
-      const at = panes[closed.group];
-      const items = at.items.filter((i) => i.id !== id);
-      const active = at.active === id ? (items[items.length - 1]?.id ?? INFO_TAB) : at.active;
-      setPane(closed.group, { items, active });
-    }
+    if (closed.pane && closed.group) paneForgetPage(id, closed.group, hasInfoOf(tabs.find((t) => t.id === closed.group)));
     const under = closed.kind === "page" ? (closed.owner ?? closed.group ?? null) : null;
     const doomed = new Set([id]);
     const closingSession = closed.kind === "session" ? closed.sessionId : null;
@@ -1022,10 +833,7 @@
       if (t.kind === "page" && t.owner && closingSession && t.owner === closingSession) doomed.add(t.id);
       if (t.pane && t.group === id) doomed.add(t.id);
     }
-    if (panes[id]) {
-      const { [id]: _, ...rest } = panes;
-      panes = rest;
-    }
+    dropPane(id);
     for (const dead of doomed) {
       const t = tabs.find((x) => x.id === dead);
       if (t?.kind === "page") {
@@ -1094,7 +902,7 @@
     if (host) {
       panePage(host.id, url, id, owner ?? null);
       if (!background && host.id !== activeId) selectTab(host.id);
-      if (!background || host.id === activeId) void tick().then(() => setPanelOpen(true));
+      if (!background || host.id === activeId) openPane(host.id);
       return;
     }
     if (!background && coverOn) clearCover();
@@ -1251,7 +1059,7 @@
     const host = tabs.find((t) => t.kind === "session" && !t.pane && t.sessionId === session);
     if (host) {
       paneFile(host.id, doc, path, note);
-      if (host.id === activeId) setPanelOpen(true);
+      if (host.id === activeId) openPane(host.id);
       return { text: `${path} is open in the session's side pane.` };
     }
     openDocTab(doc, at, true, true);
@@ -2065,18 +1873,15 @@
       closeTab(activeId);
     }
     else if (name === "ctrl+comma") toggleSettings();
-    else if (name === "ctrl+j" || name === "ctrl+shift+a") toggleInfo();
-    else if (name === "ctrl+b" && tab.kind === "session") togglePane();
+    else if (name === "ctrl+j" || name === "ctrl+shift+a") toggleInfo(undefined, { focus: true });
+    else if (name === "ctrl+b" && paneHere) togglePane(undefined, { focus: true });
     else if (name === "ctrl+shift+t") reopenClosed();
     else if (name === "f11") void setImmersive(!immersive);
     else if (name === "ctrl+l") {
       if (tab.kind === "page") {
         void setImmersive(false);
         void page?.focusAddress();
-      } else if (paneHere) {
-        setPanelOpen(true);
-        paneNewTab();
-      }
+      } else if (paneHere) paneLaunch();
     } else if (name === "ctrl+tab" || name === "ctrl+shift+tab") {
       const strip = stripTabs;
       if (strip.length) {
@@ -2112,7 +1917,7 @@
     } else if (key === "escape" && !e.defaultPrevented && !$covered) {
       if (findOpen) findOpen = false;
       else if (immersive) void setImmersive(false);
-      else if (paneMax) setPaneMax(false);
+      else if (paneMax) setPaneMode("docked");
       else if (coverOn) clearCover();
     }
   }
@@ -2231,7 +2036,7 @@
       { id: "session.compact", title: "Summarise the current session to free context", when: () => hasSession, run: async () => { await compact(); return "Compacting the session."; } },
       { id: "settings.open", title: "Open Settings at a page", args: [{ name: "section", type: "string", choices: ["general", "providers", "connections", "appearance"] }], run: (a) => { openSettings(String(a.section ?? "general")); return `Opened Settings, ${a.section ?? "general"}. Use app_screen to see its controls.`; } },
       { id: "settings.close", title: "Close Settings or the sessions list", when: () => coverOn, run: () => void clearCover() },
-      { id: "sidebar.toggle", title: "Show or hide the session's side column", args: [{ name: "open", type: "boolean" }], run: (a) => { toggleInfo(onOff(a.open, infoShown)); return infoOpen ? "The side column is open." : "The side column is hidden."; } },
+      { id: "sidebar.toggle", title: "Show or hide the session's side column", args: [{ name: "open", type: "boolean" }], run: (a) => { const open = onOff(a.open, infoShown || pageInfoShown); toggleInfo(open); return open ? "The side column is open." : "The side column is hidden."; } },
       { id: "files.open", title: "Open a file in a tab under the current session", args: [{ name: "path", type: "string", required: true }], run: async (a) => { await openFile(String(a.path)); return `Opened ${a.path}.`; } },
       { id: "window.fullscreen", title: "Turn full screen on or off", args: [{ name: "on", type: "boolean" }], run: async (a) => { await setImmersive(onOff(a.on, immersive)); return immersive ? "Full screen is on." : "Full screen is off."; } },
       { id: "composer.model", title: "Pick the model for the next message", args: [{ name: "model", type: "string", required: true, choices: () => $board.flatMap((b) => b.models.map((m) => `${b.provider}/${m.id}`)) }], run: (a) => { comp.model = String(a.model); comp = comp; return `The next message goes to ${a.model}.`; } },
@@ -2423,7 +2228,7 @@
       panelable={tab.kind === "page"}
       panelOpen={pageInfoShown}
       panelCount={familyActive}
-      on:panel={togglePanel}
+      on:panel={() => toggleInfo()}
       paneSpan={paneShown ? paneSpan : 0}
     >
       <PaneStrip
@@ -2433,10 +2238,10 @@
         hasInfo={sessionHasInfo}
         infoCount={familyActive}
         maximized={paneMax}
-        on:pick={(e) => setPane(paneKey, { ...pane, active: e.detail.id })}
+        on:pick={(e) => pickPane(e.detail.id)}
         on:close={(e) => paneClose(e.detail.id)}
-        on:launcher={paneNewTab}
-        on:maximize={() => setPaneMax(!paneMax)}
+        on:launcher={() => paneNewTab()}
+        on:maximize={() => setPaneMode(paneMax ? "docked" : "maximized")}
       />
     </TopBar>
   {/if}
@@ -2485,9 +2290,9 @@
           running={working}
           {approvals}
           questions={asks}
-          width={infoWidth}
+          width={$infoWidth}
           open={pageInfoShown}
-          on:resize={resizeInfo}
+          on:resize={(e) => resizePane(e.detail.width, true)}
           on:openSession={(e) => openSession(e.detail.id)}
           on:compact={compact}
           on:moved={(e) => relocated(e.detail.meta)}
@@ -2606,27 +2411,27 @@
             <SidePane
               {pane}
               pages={panePages}
-              docs={paneDocs}
+              docs={$paneDocs}
               folder={fileTab ? fileFolder : folder}
               plan={sessionHasInfo ? (meta?.plan ?? null) : null}
               hasInfo={sessionHasInfo}
               infoCount={familyActive}
               width={activePaneWidth}
-              minWidth={paneShowingInfo ? 220 : 300}
-              maxWidth={paneShowingInfo ? 520 : 960}
+              minWidth={paneShowingInfo ? INFO_MIN : PANE_MIN}
+              maxWidth={paneShowingInfo ? INFO_MAX : PANE_MAX}
               open={paneShown}
               maximized={paneMax}
               joined={!bareStage}
-              handle={innerWidth >= 900}
+              handle={!$narrow}
               on:reveal={() => togglePane(true)}
               on:add={(e) => paneAdd(e.detail.kind, e.detail.url, e.detail.from)}
-              on:pick={(e) => setPane(paneKey, { ...pane, active: e.detail.id })}
+              on:pick={(e) => pickPane(e.detail.id)}
               on:close={(e) => paneClose(e.detail.id)}
-              on:launcher={paneNewTab}
-              on:maximize={() => setPaneMax(!paneMax)}
-              on:dismiss={() => setPanelOpen(false)}
-              on:resize={resizePane}
-              on:openFile={(e) => void paneOpenFile(e.detail.path)}
+              on:launcher={() => paneNewTab()}
+              on:maximize={() => setPaneMode(paneMax ? "docked" : "maximized")}
+              on:dismiss={() => togglePane(false)}
+              on:resize={(e) => resizePane(e.detail.width, paneShowingInfo)}
+              on:openFile={(e) => paneOpenFile(e.detail.path)}
               on:navigate={(e) => navigatePage(e.detail.id, e.detail.url)}
               on:error={(e) => toast(e.detail.text, true)}
               on:openTab={(e) => openPage(e.detail.url)}
@@ -2919,6 +2724,7 @@
     border-bottom: none;
     border-radius: var(--radius) var(--radius) 0 0;
     animation: enter var(--dur-slow) var(--ease-out);
+    transition: background var(--dur-move) var(--ease-out), border-color var(--dur-move) var(--ease-out), margin var(--dur-move) var(--ease-out);
   }
   /* Home: no card behind the composer, only the pane's own glass on the right. */
   .stage-card.bare {
@@ -2926,7 +2732,6 @@
     border-color: transparent;
     margin-left: 0;
     margin-right: 0;
-    animation: none;
   }
   .session {
     position: relative;

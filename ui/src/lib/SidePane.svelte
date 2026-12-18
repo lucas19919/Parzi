@@ -109,7 +109,7 @@
       {#if infoCount > 0 && !open}<span class="edge-dot" aria-hidden="true" />{/if}
     </button>
   {/if}
-  <div class="card" inert={!open}>
+  <div class="card" inert={!open} tabindex="-1" data-pane-focus>
     {#if showingInfo}
       <div class="body">
         <slot name="info" />
@@ -276,6 +276,9 @@
     backdrop-filter: var(--blur);
     border-radius: var(--radius) var(--radius) 0 0;
   }
+  .card:focus {
+    outline: none;
+  }
   /* A small tab hung on the pane's left edge: > folds the pane away, < brings
      it back. Always the composer's glass, at rest and under the pointer. */
   .edge {
@@ -291,8 +294,7 @@
     padding: 0;
     transform: translateY(-50%);
     background: var(--surface-float);
-    border: 1px solid var(--edge);
-    border-right: none;
+    border: none;
     border-radius: var(--radius-ctl) 0 0 var(--radius-ctl);
     -webkit-backdrop-filter: var(--blur);
     backdrop-filter: var(--blur);

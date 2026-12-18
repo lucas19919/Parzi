@@ -1,0 +1,277 @@
+import { tick } from "svelte";
+import { get, writable, type Writable } from "svelte/store";
+import { api } from "./api";
+import { dropTabPrompts } from "./browserState";
+import { readStore, writeStore } from "./storage";
+import { ensureComposer, hostOf, pageTab, type ArtifactDoc, type Tab } from "./tabs";
+import { toast } from "./toast";
+import {
+  EMPTY_PANE, INFO_TAB, gainedInfo, loadPanes, opened, paneMode, settle, toggledInfo, toggledPane,
+  withItem, withNewTab, withoutItem, type PaneItem, type PaneMode, type PaneState,
+} from "./sidePane";
+
+/** The one owner of every tab's side pane: what each holds, how it shows
+ *  (closed, docked or maximized, per tab), and the native browser views
+ *  behind its pages. Ctrl+B, Ctrl+J, Ctrl+L and the pane's edge handle all
+ *  come through here. */
+
+export const panes = writable<Record<string, PaneState>>(loadPanes());
+/** Docs of the files open in panes, by item id. */
+export const paneDocs = writable<Record<string, ArtifactDoc>>({});
+
+function persistedFlag(key: string, fallback: boolean): Writable<boolean> {
+  const raw = readStore(key);
+  const s = writable(raw === null ? fallback : raw !== "0");
+  s.subscribe((v) => writeStore(key, v ? "1" : "0"));
+  return s;
+}
+
+function persistedWidth(key: string, fallback: number, min: number, max: number): Writable<number> {
+  const n = parseInt(readStore(key) ?? "", 10);
+  const s = writable(n >= min && n <= max ? n : fallback);
+  s.subscribe((v) => writeStore(key, String(v)));
+  return s;
+}
+
+/** Whether Session info shows on a session that has not chosen for itself. */
+export const infoDefault = persistedFlag("parzi.info.open", true);
+export const paneWidth = persistedWidth("parzi.pane.width", 520, 300, 960);
+export const infoWidth = persistedWidth("parzi.info.width", 284, 220, 520);
+export const PANE_MIN = 300;
+export const PANE_MAX = 960;
+export const INFO_MIN = 220;
+export const INFO_MAX = 520;
+
+/** The tab in front, as the pane sees it: its key, whether it can hold a
+ *  pane of items, and whether the pane has the pinned Session info. */
+export interface PaneContext {
+  key: string;
+  here: boolean;
+  hasInfo: boolean;
+}
+export const paneContext = writable<PaneContext>({ key: "", here: false, hasInfo: false });
+/** The window is too narrow for a docked pane beside the stage. */
+export const narrow = writable(false);
+
+// The tabs behind the panes' browser pages live with the other tabs; the
+// tab list is handed in by its owner.
+interface TabsHost {
+  get(): Tab[];
+  set(list: Tab[]): void;
+}
+let host: TabsHost = { get: () => [], set: () => {} };
+export function bindTabs(h: TabsHost) {
+  host = h;
+}
+
+let focusComposer: () => void = () => {};
+/** Where focus goes when the pane it was in folds away. */
+export function bindComposerFocus(f: () => void) {
+  focusComposer = f;
+}
+
+const ctx = () => get(paneContext);
+const at = (key: string) => get(panes)[key] ?? EMPTY_PANE;
+
+export function setPane(key: string, next: PaneState) {
+  if (key) panes.update((all) => ({ ...all, [key]: next }));
+}
+
+function update(key: string, change: (p: PaneState) => PaneState) {
+  if (key) setPane(key, change(at(key)));
+}
+
+/** The pane's mode on tab `key`, as it shows now. */
+export function modeOf(key: string, hasInfo: boolean): PaneMode {
+  return paneMode(at(key), hasInfo, get(infoDefault));
+}
+
+function visible(key: string, hasInfo: boolean): boolean {
+  const m = modeOf(key, hasInfo);
+  return m === "maximized" || (m === "docked" && !get(narrow));
+}
+
+/** Runs a change to the pane in front and keeps focus where it can be used:
+ *  into the pane when a shortcut opened it, back to the composer when the
+ *  pane it was in folded away. A session's choice is also its default. */
+function change(next: (p: PaneState, shown: boolean) => PaneState, opts: { focus?: boolean } = {}) {
+  const { key, hasInfo } = ctx();
+  if (!key) return;
+  const was = visible(key, hasInfo);
+  const before = at(key);
+  const p = next(before, was);
+  setPane(key, p);
+  const now = visible(key, hasInfo);
+  if (hasInfo && p.mode && p.mode !== "maximized" && p.mode !== before.mode) infoDefault.set(p.mode !== "closed");
+  if (!was && !now && p.mode !== "closed" && get(narrow)) toast("Widen the window to see the side pane");
+  if (was && !now) void tick().then(restoreFocus);
+  else if (now && opts.focus) void tick().then(focusPane);
+}
+
+function restoreFocus() {
+  const el = document.activeElement as HTMLElement | null;
+  if (!el || el === document.body || el.closest("[inert]") || !el.isConnected) focusComposer();
+}
+
+/** Into the pane: its address or search box when it has one, else the pane itself. */
+export function focusPane() {
+  const card = document.querySelector<HTMLElement>("[data-pane-focus]");
+  if (!card) return;
+  const field = card.querySelector<HTMLElement>("input:not([disabled])");
+  (field ?? card).focus();
+}
+
+/** Ctrl+B and the edge handle. */
+export function togglePane(force?: boolean, opts: { focus?: boolean } = {}) {
+  if (!ctx().here) return;
+  change((p, shown) => toggledPane(p, shown, force), opts);
+}
+
+/** Ctrl+J: Session info where there is one, else the pane as Ctrl+B. */
+export function toggleInfo(force?: boolean, opts: { focus?: boolean } = {}) {
+  const c = ctx();
+  if (!c.hasInfo) return togglePane(force, opts);
+  change((p, shown) => toggledInfo(p, shown, force), opts);
+}
+
+/** Ctrl+L: a New tab in the pane, its address box ready. */
+export function paneLaunch() {
+  if (!ctx().here) return;
+  change((p) => opened(withNewTab(p)), { focus: true });
+}
+
+export function setPaneMode(mode: PaneMode) {
+  change((p) => ({ ...p, mode }));
+}
+
+/** Opens tab `key`'s pane without moving focus (something was put in it). */
+export function openPane(key: string) {
+  update(key, opened);
+}
+
+/** A tab in front with Session info takes the info default as its own,
+ *  so changing the default later only reaches sessions not yet shown.
+ *  `became`: it was Home a moment ago (its first message went, or a cover
+ *  came over it), and a pane folded there does not count as a choice. */
+export function paneMeetsInfo(key: string, became: boolean) {
+  if (!key) return;
+  const p = became ? gainedInfo(at(key)) : at(key);
+  if (p.mode) {
+    if (p !== at(key)) setPane(key, p);
+    return;
+  }
+  setPane(key, { ...p, mode: get(infoDefault) ? "docked" : "closed" });
+}
+
+export function pickPane(id: string, key = ctx().key) {
+  update(key, (p) => ({ ...p, active: id }));
+}
+
+/** A New tab in the pane: it becomes a page, the files list or the plan when you pick. */
+export function paneNewTab(key = ctx().key) {
+  update(key, (p) => opened(withNewTab(p)));
+}
+
+function newPanePage(key: string, url: string, id?: string, owner: string | null = null): Tab {
+  const t: Tab = { ...pageTab(url, id, owner, key), pane: true };
+  t.composer = ensureComposer(t.composer);
+  host.set([...host.get(), t]);
+  return t;
+}
+
+/** Opens a page, the files list or the plan in the pane; picked from a New
+ *  tab (from), it takes that tab's place. There is one files list and one plan. */
+export function paneAdd(kind: "browser" | "files" | "plan", url = "", from = "", key = ctx().key) {
+  if (!key) return;
+  if (kind === "files" || kind === "plan") {
+    const have = at(key).items.find((i) => i.kind === kind);
+    update(key, (p) => withItem(p, have ?? { id: `${kind}-${Date.now().toString(36)}`, kind }, { from }));
+    return;
+  }
+  const t = newPanePage(key, url);
+  update(key, (p) => withItem(p, { id: t.id, kind: "browser" }, { from }));
+}
+
+/** A page in the side pane of tab `key`, made its front tab; one already
+ *  there with the same id (or address) is reused. */
+export function panePage(key: string, url: string, id?: string, owner: string | null = null): string {
+  const tabs = host.get();
+  const existing = tabs.find((t) => t.pane && t.group === key && (id ? t.id === id : t.url === url));
+  if (existing && url && existing.url !== url) host.set(tabs.map((t) => (t.id === existing.id ? { ...t, url, title: hostOf(url) } : t)));
+  const pid = existing?.id ?? newPanePage(key, url, id, owner).id;
+  update(key, (p) => withItem(p, { id: pid, kind: "browser" }));
+  return pid;
+}
+
+/** Shuts a page's native view and forgets its tab. */
+function closePage(id: string) {
+  api.browserClose(id).catch(() => {});
+  dropTabPrompts(id);
+  host.set(host.get().filter((t) => t.id !== id));
+}
+
+/** Closes item `id`. The last one on a pane without Session info folds the pane away. */
+export function paneClose(id: string, key = ctx().key, hasInfo = ctx().hasInfo) {
+  const p = at(key);
+  const item = p.items.find((i) => i.id === id);
+  if (!item) return;
+  if (item.kind === "browser") closePage(id);
+  if (item.kind === "file") paneDocs.update(({ [id]: _, ...rest }) => rest);
+  const was = key === ctx().key && visible(key, hasInfo);
+  setPane(key, withoutItem(p, id, hasInfo));
+  if (was && !visible(key, hasInfo)) void tick().then(restoreFocus);
+}
+
+/** A page tab that is leaving: out of the pane it sits in, if any. */
+export function paneForgetPage(id: string, key: string, hasInfo: boolean) {
+  const p = get(panes)[key];
+  if (p?.items.some((i) => i.id === id)) setPane(key, withoutItem(p, id, hasInfo));
+}
+
+/** Tab `key` closed: its pane goes. Its pages are closed with the tab. */
+export function dropPane(key: string) {
+  const all = get(panes);
+  if (!(key in all)) return;
+  const { [key]: _, ...rest } = all;
+  panes.set(rest);
+}
+
+/** A file or note in a tab's side pane, in front unless `front` is false
+ *  and something else is; `max` fills the window with it. */
+export function paneFile(key: string, doc: ArtifactDoc, path: string, note: boolean, opts: { front?: boolean; max?: boolean } = {}) {
+  const id = `file:${path}`;
+  paneDocs.update((docs) => {
+    const old = docs[id];
+    return { ...docs, [id]: old && old.content !== doc.content ? { ...doc, version: old.version + 1 } : (old ?? doc) };
+  });
+  update(key, (p) => {
+    const next = withItem(p, { id, kind: "file", path, note }, { front: opts.front });
+    return opts.max === undefined ? next : { ...next, mode: opts.max ? "maximized" : "docked" };
+  });
+}
+
+/** A file from the files list, opened as a tab beside it. */
+export function paneOpenFile(path: string, key = ctx().key) {
+  const item: PaneItem = { id: `file:${path}`, kind: "file", path };
+  update(key, (p) => withItem(p, item));
+}
+
+export function paneDoc(id: string, doc: ArtifactDoc) {
+  paneDocs.update((docs) => ({ ...docs, [id]: doc }));
+}
+
+let paneShowedPage = false;
+/** The pane's page left the screen: its native view must go too, unless a
+ *  page tab is showing one. */
+export function notePaneView(showsPage: boolean, pageTabVisible: boolean) {
+  if (showsPage === paneShowedPage) return;
+  paneShowedPage = showsPage;
+  if (!showsPage && !pageTabVisible) api.browserHide().catch(() => {});
+}
+
+export function resizePane(width: number, info: boolean) {
+  if (info) infoWidth.set(Math.min(INFO_MAX, Math.max(INFO_MIN, Math.round(width))));
+  else paneWidth.set(Math.min(PANE_MAX, Math.max(PANE_MIN, Math.round(width))));
+}
+
+export { INFO_TAB };
