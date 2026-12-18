@@ -24,20 +24,6 @@ const EXTERNAL_EVERY: Duration = Duration::from_secs(1);
 static GEN: AtomicU64 = AtomicU64::new(0);
 static SEQ: AtomicU64 = AtomicU64::new(0);
 static TABS: Mutex<BTreeMap<String, Slot>> = Mutex::new(BTreeMap::new());
-/// Pages shown as a phone: the device each one emulates, kept so a page made
-/// later (or remade after a crash) comes up as the same phone.
-static DEVICES: Mutex<BTreeMap<String, Device>> = Mutex::new(BTreeMap::new());
-
-/// A phone a page emulates: its screen in CSS pixels, its pixel density, its
-/// browser's user agent, and how far the view is scaled down to fit.
-#[derive(Debug, Clone, PartialEq, serde::Deserialize, serde::Serialize)]
-pub struct Device {
-    pub width: u32,
-    pub height: u32,
-    pub scale: f64,
-    pub user_agent: String,
-    pub fit: f64,
-}
 static SHOWN: Mutex<String> = Mutex::new(String::new());
 static LRU: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static RESTING: Mutex<BTreeMap<String, Rest>> = Mutex::new(BTreeMap::new());
@@ -470,38 +456,6 @@ pub fn browser_show(
     Ok(())
 }
 
-/// Shows a page as a phone (its screen, pixel density, user agent and touch),
-/// or as itself again with `None`.
-#[tauri::command]
-pub fn browser_emulate(app: AppHandle, tab: String, device: Option<Device>) -> Result<(), String> {
-    let label = page_label(&tab)?;
-    let before = {
-        let mut devices = locked(&DEVICES);
-        match &device {
-            Some(d) => devices.insert(label.clone(), d.clone()),
-            None => devices.remove(&label),
-        }
-    };
-    if before == device {
-        return Ok(());
-    }
-    // A new user agent (phone to desktop, iPhone to Android) needs the page
-    // loaded again; a new size or fit does not.
-    let agent = |d: &Option<Device>| d.as_ref().map(|d| d.user_agent.clone());
-    let reload = agent(&before) != agent(&device);
-    if let Some(wv) = app.get_webview(&label) {
-        apply_device(&wv, device, reload);
-    }
-    Ok(())
-}
-
-fn apply_device(wv: &Webview, device: Option<Device>, reload: bool) {
-    #[cfg(windows)]
-    crate::dwm::emulate_page(wv, device, reload);
-    #[cfg(not(windows))]
-    let _ = (wv, device, reload);
-}
-
 #[tauri::command]
 pub fn browser_prepare(
     app: AppHandle,
@@ -654,10 +608,6 @@ fn open_page(app: &AppHandle, window: &tauri::Window, job: &Fit) -> Option<Webvi
     tell(app, BROWSER, json!({ "tab": slot.tab, "loading": true }));
     #[cfg(windows)]
     watch_page(app, &wv, slot.tab);
-    // Set before the first request, the phone applies to it: no reload.
-    if let Some(device) = locked(&DEVICES).get(&job.label).cloned() {
-        apply_device(&wv, Some(device), false);
-    }
     Some(wv)
 }
 
@@ -1172,7 +1122,6 @@ pub fn browser_recover(app: AppHandle, tab: &str) -> Result<(), String> {
 pub fn browser_close(app: AppHandle, tab: &str) -> Result<(), String> {
     let label = page_label(tab)?;
     locked(&TABS).remove(&label);
-    locked(&DEVICES).remove(&label);
     locked(&LRU).retain(|l| l != &label);
     locked(&RESTING).remove(&label);
     locked(&OFFERS).retain(|_, o| o.tab != tab);

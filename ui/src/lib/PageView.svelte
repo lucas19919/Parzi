@@ -14,57 +14,14 @@
   import { appFor } from "./pageRules";
   import { toAddress, type Tab } from "./tabs";
   import { tooltip } from "./tooltip";
-  import { PHONES, phoneFit, phoneFor, viewport, type DeviceId, type DuoPose, type PhoneId } from "./devices";
-  import PhoneFrame from "./PhoneFrame.svelte";
   import { NO_VEIL, stepVeil, type Veil } from "./veil";
 
   export let tab: Tab;
   export let immersive = false;
-  /** Full screen over a session: offer laptop, iPhone, Android and the iPhone Duo. */
-  export let devices = false;
   /** In the side pane: offer to attach a picture of the page to the chat. */
   export let attach = false;
   /** In the side pane: the bar sits at the top and the page runs edge to edge. */
   export let flush = false;
-
-  // A phone is emulated for real (screen, pixel density, user agent, touch)
-  // and drawn as the phone, scaled down to the room the page has. The page
-  // gets the screen inside its system bars and side rail.
-  let device: DeviceId = "laptop";
-  let duoPose: DuoPose = "open";
-  let duoOpenPose: "open" | "portrait" = "open";
-  const PHONE_IDS: PhoneId[] = ["iphone", "android", "duo"];
-  let roomW = 0;
-  let roomH = 0;
-  $: phone = !immersive && devices && device !== "laptop" ? phoneFor(device, duoPose) : null;
-  $: view = phone ? viewport(phone) : null;
-  $: fit = phone ? phoneFit(phone, { width: roomW, height: roomH }) : 1;
-  $: screenBg = tab.bg || "rgb(255, 255, 255)";
-  // What the page is emulating, and what was last asked for ("" is the
-  // laptop): a quick switch back cancels the switch still waiting.
-  let emulated = "";
-  let wanted = "";
-  let emulateTimer: ReturnType<typeof setTimeout> | undefined;
-  $: syncDevice(tab.id, phone && view ? { width: view.width, height: view.height, scale: phone.scale, user_agent: phone.userAgent, fit } : null);
-  function syncDevice(id: string, d: Parameters<typeof api.browserEmulate>[1]) {
-    const key = d ? `${id}:${JSON.stringify(d)}` : "";
-    if (key === wanted) return;
-    wanted = key;
-    clearTimeout(emulateTimer);
-    if (key === emulated) return;
-    emulateTimer = setTimeout(() => {
-      api
-        .browserEmulate(id, d)
-        .then(() => {
-          if (wanted === key) emulated = key;
-        })
-        .catch((e) => {
-          if (wanted === key) wanted = emulated;
-          dispatch("error", { text: String(e) });
-        });
-    }, 150);
-  }
-  onMount(() => () => clearTimeout(emulateTimer));
 
   const dispatch = createEventDispatcher<{
     navigate: { url: string };
@@ -106,7 +63,7 @@
   $: trackLoad(url, !!tab.loading);
   $: veiled = !!url && !tab.crashed && !!tab.loading && veil.fresh;
   $: secure = url.startsWith("https://");
-  $: url, immersive, $covered, slot, tab.crashed, veiled, phone, fit, schedule();
+  $: url, immersive, $covered, slot, tab.crashed, veiled, schedule();
   $: open = editing && $suggest.rows.length > 0;
   $: setOverlay(`address-${tab.id}`, open);
   $: if (open && form) listStyle = `left:${form.offsetLeft}px;width:${form.offsetWidth}px`;
@@ -326,51 +283,6 @@
         {/if}
         {#if tab.loading}<span class="progress" />{/if}
       </form>
-      {#if devices}
-        <div class="devices">
-          <button class="nav" class:on={device === "laptop"} aria-pressed={device === "laptop"} use:tooltip={"As on a laptop"} on:click={() => (device = "laptop")}>
-            <Icon name="laptop" />
-          </button>
-          {#each PHONE_IDS as id (id)}
-            <button class="nav label" class:on={device === id} aria-pressed={device === id} use:tooltip={PHONES[id].tip} on:click={() => (device = id)}>
-              <Icon name={id === "duo" ? "duo" : "phone"} />{PHONES[id].label}
-            </button>
-          {/each}
-        </div>
-        {#if device === "duo"}
-          <div class="devices" data-ui-segmented>
-            <button
-              class="nav label"
-              class:on={duoPose !== "closed"}
-              aria-pressed={duoPose !== "closed"}
-              use:tooltip={"Unfolded: 7.6-inch inner screen"}
-              on:click={() => (duoPose = duoOpenPose)}>Open</button
-            >
-            <button
-              class="nav label"
-              class:on={duoPose === "closed"}
-              aria-pressed={duoPose === "closed"}
-              use:tooltip={"Folded: 5.4-inch outer screen"}
-              on:click={() => (duoPose = "closed")}>Closed</button
-            >
-            {#if duoPose !== "closed"}
-              <button
-                class="nav"
-                class:on={duoPose === "portrait"}
-                aria-pressed={duoPose === "portrait"}
-                aria-label="Rotate inner screen"
-                use:tooltip={duoPose === "portrait" ? "Rotate to landscape (951x669)" : "Rotate to portrait (669x951)"}
-                on:click={() => {
-                  duoOpenPose = duoPose === "portrait" ? "open" : "portrait";
-                  duoPose = duoOpenPose;
-                }}
-              >
-                <Icon name="rotate" />
-              </button>
-            {/if}
-          </div>
-        {/if}
-      {/if}
       {#if attach}
         <button class="nav" use:tooltip={"Attach a screenshot to the chat"} disabled={!url || !!tab.crashed} on:click={() => dispatch("attach")}>
           <Icon name="camera" />
@@ -410,16 +322,12 @@
       <SuggestList rows={$suggest.rows} active={$suggest.active} typed={$suggest.typed} on:pick={(e) => pick(e.detail.row)} on:hover={(e) => suggest.hover(e.detail.index)} />
     </div>
   {/if}
-  <div class="stage" class:framed={!!phone} bind:this={stage} bind:clientWidth={roomW} bind:clientHeight={roomH}>
-  <PhoneFrame {phone} {fit} bg={screenBg}>
+  <div class="stage" bind:this={stage}>
   <div
     class="slot"
-    class:phone={!!phone}
-    style:width={view ? `${view.width * fit}px` : null}
-    style:height={view ? `${view.height * fit}px` : null}
-    class:empty={!url && !phone}
-    class:dark={immersive && !phone}
-    style={phone ? `background:${screenBg}` : !immersive && tab.bg && !tab.crashed ? `background:${tab.bg}` : ""}
+    class:empty={!url}
+    class:dark={immersive}
+    style={!immersive && tab.bg && !tab.crashed ? `background:${tab.bg}` : ""}
     bind:this={slot}
   >
     {#if !url}
@@ -446,7 +354,6 @@
       </div>
     {/if}
   </div>
-  </PhoneFrame>
   </div>
 </div>
 
@@ -506,9 +413,6 @@
   .nav:disabled {
     color: var(--muted);
     cursor: default;
-  }
-  .nav.on {
-    color: var(--accent);
   }
   .address {
     position: relative;
@@ -614,28 +518,6 @@
     display: flex;
     gap: var(--gap);
     margin: 0 var(--gap) var(--gap);
-  }
-  /* A phone: centred, drawn by PhoneFrame. The page is a sharp rectangle
-     exactly its viewport times the fit, since the native page view is sized
-     to it; the phone's bars hide nothing. */
-  .stage.framed {
-    align-items: center;
-    justify-content: center;
-  }
-  .slot.phone {
-    flex: none;
-    border: none;
-    border-radius: 0;
-  }
-  .nav.label {
-    width: auto;
-    gap: var(--space);
-    padding: 0 var(--space);
-    font-size: var(--fs-sm);
-  }
-  .devices {
-    display: flex;
-    gap: var(--space);
   }
   .slot {
     position: relative;

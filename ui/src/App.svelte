@@ -69,8 +69,6 @@
   import { deskRows, type DeskCmd } from "./lib/desk";
   import { attachedPaths } from "./lib/format";
 
-  // Phones are emulated through WebView2's device mode, so only on Windows.
-  const phonesWork = typeof navigator !== "undefined" && navigator.userAgent.includes("Windows");
   const reduced = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   const motion = reduced ? { duration: 0 } : { duration: 200, easing: cubicOut };
 
@@ -2151,7 +2149,6 @@
                   bind:this={page}
                   {tab}
                   {immersive}
-                  devices={phonesWork}
                   on:navigate={(e) => navigatePage(tab.id, e.detail.url)}
                   on:error={(e) => toast(e.detail.text, true)}
                   on:openTab={(e) => openPage(e.detail.url)}
