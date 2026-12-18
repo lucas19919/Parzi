@@ -1138,7 +1138,7 @@
     padding: var(--space);
     overflow-y: auto;
     background: var(--surface-raised);
-    border: 1px solid var(--edge);
+    border: 1px solid transparent;
     -webkit-backdrop-filter: var(--blur);
     backdrop-filter: var(--blur);
     border-radius: var(--radius);

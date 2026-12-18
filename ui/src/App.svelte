@@ -1933,7 +1933,7 @@
     max-width: 360px;
     padding: calc(var(--space) * 2) calc(var(--space) * 4);
     background: var(--surface-raised);
-    border: 1px solid var(--edge);
+    border: 1px solid transparent;
     -webkit-backdrop-filter: var(--blur);
     backdrop-filter: var(--blur);
     border-radius: var(--radius);
