@@ -14,6 +14,8 @@
   export let pages: Tab[] = [];
   /** A session's pane has the pinned Session tab; Home's and a file's don't. */
   export let hasInfo = true;
+  /** A page tab's pane: Session info only, no tabs of its own. */
+  export let infoOnly = false;
   export let infoCount = 0;
   export let maximized = false;
 
@@ -45,16 +47,18 @@
     {#if infoCount > 0 && !showingInfo}<span class="live-dot" aria-hidden="true" />{/if}
   </button>
   {/if}
-  <PaneTabs
-    {items}
-    active={pane.active}
-    {pages}
-    on:pick={(e) => dispatch("pick", e.detail)}
-    on:close={(e) => dispatch("close", e.detail)}
-    on:launcher={() => dispatch("launcher")}
-  />
+  {#if !infoOnly}
+    <PaneTabs
+      {items}
+      active={pane.active}
+      {pages}
+      on:pick={(e) => dispatch("pick", e.detail)}
+      on:close={(e) => dispatch("close", e.detail)}
+      on:launcher={() => dispatch("launcher")}
+    />
+  {/if}
 </div>
-{#if !showingInfo}
+{#if !showingInfo && !infoOnly}
   <button
     class="act"
     aria-label={maximized ? "Restore pane" : "Maximize pane"}

@@ -4,9 +4,10 @@ import { api } from "./api";
 import { dropTabPrompts } from "./browserState";
 import { readStore, writeStore } from "./storage";
 import { ensureComposer, hostOf, pageTab, type ArtifactDoc, type Tab } from "./tabs";
+import { bindPaneHooks, tabs } from "./tabStore";
 import { toast } from "./toast";
 import {
-  EMPTY_PANE, INFO_TAB, gainedInfo, loadPanes, opened, paneMode, settle, toggledInfo, toggledPane,
+  EMPTY_PANE, INFO_TAB, gainedInfo, loadPanes, opened, paneMode, toggledInfo, toggledPane,
   withItem, withNewTab, withoutItem, type PaneItem, type PaneMode, type PaneState,
 } from "./sidePane";
 
@@ -53,16 +54,6 @@ export const paneContext = writable<PaneContext>({ key: "", here: false, hasInfo
 /** The window is too narrow for a docked pane beside the stage. */
 export const narrow = writable(false);
 
-// The tabs behind the panes' browser pages live with the other tabs; the
-// tab list is handed in by its owner.
-interface TabsHost {
-  get(): Tab[];
-  set(list: Tab[]): void;
-}
-let host: TabsHost = { get: () => [], set: () => {} };
-export function bindTabs(h: TabsHost) {
-  host = h;
-}
 
 let focusComposer: () => void = () => {};
 /** Where focus goes when the pane it was in folds away. */
@@ -121,9 +112,13 @@ export function focusPane() {
   (field ?? card).focus();
 }
 
-/** Ctrl+B and the edge handle. */
+/** Ctrl+B and the edge handle. A pane that only holds Session info (a page tab's) toggles that. */
 export function togglePane(force?: boolean, opts: { focus?: boolean } = {}) {
-  if (!ctx().here) return;
+  const c = ctx();
+  if (!c.here) {
+    if (c.hasInfo) change((p, shown) => toggledInfo(p, shown, force), opts);
+    return;
+  }
   change((p, shown) => toggledPane(p, shown, force), opts);
 }
 
@@ -175,7 +170,7 @@ export function paneNewTab(key = ctx().key) {
 function newPanePage(key: string, url: string, id?: string, owner: string | null = null): Tab {
   const t: Tab = { ...pageTab(url, id, owner, key), pane: true };
   t.composer = ensureComposer(t.composer);
-  host.set([...host.get(), t]);
+  tabs.update((list) => [...list, t]);
   return t;
 }
 
@@ -195,9 +190,8 @@ export function paneAdd(kind: "browser" | "files" | "plan", url = "", from = "",
 /** A page in the side pane of tab `key`, made its front tab; one already
  *  there with the same id (or address) is reused. */
 export function panePage(key: string, url: string, id?: string, owner: string | null = null): string {
-  const tabs = host.get();
-  const existing = tabs.find((t) => t.pane && t.group === key && (id ? t.id === id : t.url === url));
-  if (existing && url && existing.url !== url) host.set(tabs.map((t) => (t.id === existing.id ? { ...t, url, title: hostOf(url) } : t)));
+  const existing = get(tabs).find((t) => t.pane && t.group === key && (id ? t.id === id : t.url === url));
+  if (existing && url && existing.url !== url) tabs.update((list) => list.map((t) => (t.id === existing.id ? { ...t, url, title: hostOf(url) } : t)));
   const pid = existing?.id ?? newPanePage(key, url, id, owner).id;
   update(key, (p) => withItem(p, { id: pid, kind: "browser" }));
   return pid;
@@ -207,7 +201,7 @@ export function panePage(key: string, url: string, id?: string, owner: string | 
 function closePage(id: string) {
   api.browserClose(id).catch(() => {});
   dropTabPrompts(id);
-  host.set(host.get().filter((t) => t.id !== id));
+  tabs.update((list) => list.filter((t) => t.id !== id));
 }
 
 /** Closes item `id`. The last one on a pane without Session info folds the pane away. */
@@ -273,5 +267,18 @@ export function resizePane(width: number, info: boolean) {
   if (info) infoWidth.set(Math.min(INFO_MAX, Math.max(INFO_MIN, Math.round(width))));
   else paneWidth.set(Math.min(PANE_MAX, Math.max(PANE_MIN, Math.round(width))));
 }
+
+// The tab list hands pane pages and closing tabs to the panes.
+bindPaneHooks({
+  show(page) {
+    if (!page.group) return;
+    panePage(page.group, page.url ?? "", page.id);
+    openPane(page.group);
+  },
+  closing(closed, hostHasInfo) {
+    if (closed.pane && closed.group) paneForgetPage(closed.id, closed.group, hostHasInfo);
+    dropPane(closed.id);
+  },
+});
 
 export { INFO_TAB };

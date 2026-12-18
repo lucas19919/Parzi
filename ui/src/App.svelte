@@ -15,8 +15,8 @@
   import { defineActions, describeActions, runAction, type AppAction } from "./lib/actions";
   import { click as clickControl, screen as readScreen, type as typeControl } from "./lib/appScreen";
   import { addPrompt, dropTabPrompts } from "./lib/browserState";
-  import { closedTabs, recordFavicon } from "./lib/browserData";
-  import { popReopenable, pushClosed } from "./lib/pageRules";
+  import { recordFavicon } from "./lib/browserData";
+  import { writeStore } from "./lib/storage";
   import TopBar from "./lib/TopBar.svelte";
   import DefaultArt from "./lib/DefaultArt.svelte";
   import Omnibar from "./lib/Omnibar.svelte";
@@ -28,8 +28,8 @@
   import PaneStrip from "./lib/PaneStrip.svelte";
   import { EMPTY_PANE, INFO_TAB, keepsPane, paneMode, savePanes, type PaneItem } from "./lib/sidePane";
   import {
-    bindComposerFocus, bindTabs, dropPane, infoDefault, infoWidth, narrow, notePaneView, openPane, paneAdd, paneClose,
-    paneContext, paneDoc, paneDocs, paneFile, paneForgetPage, paneLaunch, paneMeetsInfo, paneNewTab, paneOpenFile, panePage, panes,
+    bindComposerFocus, infoDefault, infoWidth, narrow, notePaneView, openPane, paneAdd, paneClose,
+    paneContext, paneDoc, paneDocs, paneFile, paneLaunch, paneMeetsInfo, paneNewTab, paneOpenFile, panePage, panes,
     paneWidth, pickPane, resizePane, setPaneMode, toggleInfo, togglePane, INFO_MAX, INFO_MIN, PANE_MAX, PANE_MIN,
   } from "./lib/paneStore";
   import FileReader, { fileDoc as diskDoc, imageDoc, isImagePath } from "./lib/FileReader.svelte";
@@ -40,7 +40,8 @@
   import ManagerView from "./lib/ManagerView.svelte";
   import ArtifactCard from "./lib/widgets/ArtifactCard.svelte";
   import Onboarding from "./lib/Onboarding.svelte";
-  import { loadTabs, onboarded, recordVisit, saveTabs, titleVisit } from "./lib/browserData";
+  import { onboarded, recordVisit, titleVisit } from "./lib/browserData";
+  import { activeId, addTab, bindTabHooks, closeTab, moveStripTab, patchTab, reopenClosed, selectTab, tabs, tabsKey } from "./lib/tabStore";
   import Settings from "./lib/Settings.svelte";
   import Icon from "./lib/Icon.svelte";
   import { board, ensureBoard, refreshUsage } from "./lib/providerStore";
@@ -73,29 +74,6 @@
   const reduced = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   const motion = reduced ? { duration: 0 } : { duration: 200, easing: cubicOut };
 
-  const isDraft = (t: Tab) => t.kind === "session" && !t.sessionId;
-  const emptyDraft = (t: Tab) => isDraft(t) && !t.composer?.input?.trim() && !t.composer?.attachments?.length;
-
-  function oneEmptyDraft(list: Tab[]): Tab[] {
-    let kept = false;
-    return list.filter((t) => {
-      if (!emptyDraft(t)) return true;
-      if (kept) return false;
-      kept = true;
-      return true;
-    });
-  }
-
-  const restored = loadTabs();
-  const restoredTabs = restored?.tabs ?? [];
-  let tabs: Tab[] = oneEmptyDraft(
-    (restoredTabs.length ? restoredTabs : [sessionTab()]).map((t) => {
-      const c = ensureComposer((t as Partial<Tab>).composer);
-      if (c.model === "auto") c.model = "";
-      return { ...t, title: displayTitle((t as Partial<Tab>).title, (t as Partial<Tab>).kind === "page" ? "New page" : "New session"), composer: c };
-    }),
-  );
-  let activeId = restored?.active && tabs.some((t) => t.id === restored.active) ? restored.active : tabs[0].id;
   let threads: SessionMeta[] = [];
   // The last wallpaper, shown at once on a reload; the backend's answer replaces it.
   let bg = (() => {
@@ -183,7 +161,7 @@
     flushReaderScroll();
   }
 
-  let comp: TabComposerState = tabs.find((t) => t.id === activeId)?.composer ?? tabs[0].composer;
+  let comp: TabComposerState = $tabs.find((t) => t.id === $activeId)?.composer ?? $tabs[0].composer;
   let compFor = "";
   let liveModel = "";
   $: if (comp.model !== liveModel) liveModel = comp.model;
@@ -220,14 +198,14 @@
   }
 
   $: keepDraft(
-    tabs.find((t) => t.id === compFor && t.composer === comp),
+    $tabs.find((t) => t.id === compFor && t.composer === comp),
     { input: comp.input, attachments: comp.attachments },
   );
 
   function hostSessionOf(id: string): string | null {
     let cur = threads.find((t) => t.id === id)?.parent_id ?? null;
     for (let guard = 0; cur && guard < 50; guard++) {
-      if (tabs.some((t) => t.kind === "session" && t.sessionId === cur)) return cur;
+      if ($tabs.some((t) => t.kind === "session" && t.sessionId === cur)) return cur;
       cur = threads.find((t) => t.id === cur)?.parent_id ?? null;
     }
     return null;
@@ -295,7 +273,7 @@
   let navSeq = 0;
   let deskRev = 0;
 
-  $: tab = tabs.find((t) => t.id === activeId) ?? tabs[0];
+  $: tab = $tabs.find((t) => t.id === $activeId) ?? $tabs[0];
   $: syncComposer(tab);
   $: model = comp.model;
   $: streaming = !!shown && (working.has(shown) || closing === shown);
@@ -324,13 +302,9 @@
     void loadBranch(folder);
     void loadProject(folder);
   }
-  $: tabsKey = JSON.stringify([activeId, tabs.map((t) => [t.id, t.kind, t.title, t.url ?? "", t.sessionId ?? "", t.owner ?? "", t.group ?? "", t.cwd ?? "", t.filePath ?? ""])]);
-  let lastTabsKey = "";
-  $: if (tabsKey !== lastTabsKey) {
-    lastTabsKey = tabsKey;
-    syncDesk(tabs, activeId);
-    saveTabs(tabs, activeId);
-  }
+  // The tab list saves itself (lib/tabStore); the desk hears of each change.
+  $: deskKey = tabsKey($tabs, $activeId);
+  $: deskKey, syncDesk($tabs, $activeId);
   $: pageVisible = tab.kind === "page";
   $: toastsUp = pageVisible && !immersive;
   const LAST_PAGE = "parzi.lastPage";
@@ -350,10 +324,6 @@
     act({ type: "seen", list: list.map(({ id, status }) => ({ id, status })) });
   }
 
-  function patchTab(id: string, patch: Partial<Tab>) {
-    tabs = tabs.map((t) => (t.id === id ? { ...t, ...patch } : t));
-  }
-
   function syncDesk(list: Tab[], active: string) {
     deskSync(deskRows(list), deskRev, active).catch(() => {});
   }
@@ -367,7 +337,7 @@
   // Settings and Sessions cover the session tab; pages and files are tabs.
   let cover: "settings" | "sessions" | null = null;
   let coverFor = "";
-  $: coverOn = cover !== null && tab.kind === "session" && activeId === coverFor;
+  $: coverOn = cover !== null && tab.kind === "session" && $activeId === coverFor;
   // Home with its side pane open is a card like a session: the picture dims behind it.
   $: showWallpaper = tab.kind === "session" && !hasSession && !coverOn && !paneShown;
   $: overArt = showWallpaper && !!bg;
@@ -402,13 +372,13 @@
 
   function sessionHost(): string {
     if (tab.kind === "session") return tab.id;
-    const home = tabs.find((t) => t.kind === "session" && !t.sessionId);
+    const home = $tabs.find((t) => t.kind === "session" && !t.sessionId);
     if (home) return home.id;
-    const any = tabs.find((t) => t.kind === "session");
+    const any = $tabs.find((t) => t.kind === "session");
     if (any) return any.id;
     const draft = sessionTab();
     draft.composer = ensureComposer(draft.composer);
-    tabs = [...tabs, draft];
+    $tabs = [...$tabs, draft];
     return draft.id;
   }
 
@@ -416,17 +386,7 @@
     const id = sessionHost();
     cover = kind;
     coverFor = id;
-    if (activeId !== id) selectTab(id);
-  }
-
-  function reopenClosed() {
-    // Sessions of another machine ("r:", "m:" ids) are not in this list, so they are taken as still there.
-    const exists = (id: string) => /^[a-z]:/.test(id) || threads.some((t) => t.id === id);
-    const [last, rest] = popReopenable($closedTabs, exists);
-    closedTabs.set(rest);
-    if (!last) return;
-    if (last.sessionId) openSession(last.sessionId);
-    else openPage(last.url);
+    if ($activeId !== id) selectTab(id);
   }
 
   $: sessionProject = (hasSession ? meta?.project : "") || sideMeta?.project || project?.slug || "";
@@ -436,7 +396,6 @@
   // of waiting for one.
   $: pageOwner = tab.kind === "page" ? (tab.owner ?? tab.group ?? null) : null;
   $: pageOwnerMeta = pageOwner ? (threads.find((t) => t.id === pageOwner) ?? null) : null;
-  $: pageInfoShown = tab.kind === "page" && pageMode === "docked" && !$narrow;
   $: sideId = pageOwner ?? shown ?? "";
   $: sideMeta = pageOwnerMeta ?? meta;
 
@@ -445,17 +404,35 @@
   // (closed, docked or maximized). Sessions, Home and an open file each
   // have one; a session's, and a page tab's, has the pinned Session info.
   let paneLoading = new Set<string>();
-  bindTabs({ get: () => tabs, set: (list) => (tabs = list) });
   bindComposerFocus(() => omnibar?.focus());
+  bindTabHooks({
+    selected(next) {
+      if (cover && next.id !== coverFor) clearCover();
+      if (next.kind === "session") {
+        if (next.sessionId) void showSession(next.sessionId);
+        else showDraft();
+      }
+      if (next.kind === "page") writeStore(LAST_PAGE, next.id);
+    },
+    // Sessions of another machine ("r:", "m:" ids) are not in this list, so they are taken as still there.
+    sessionExists: (id) => /^[a-z]:/.test(id) || threads.some((t) => t.id === id),
+    openSession: (id) => openSession(id),
+    openPage: (url) => openPage(url),
+    hasInfo: (t) => (t.id === $activeId ? paneHasInfo : t.kind === "page" || (t.kind === "session" && !!t.sessionId)),
+  });
   $: narrow.set(innerWidth < 900);
-  $: stripTabs = tabs.filter((t) => !t.pane);
+  $: stripTabs = $tabs.filter((t) => !t.pane);
   // An open file reads like a session with the composer away: the same card, the same pane.
   $: fileTab = tab.kind === "artifact" && !!tab.file && !!tab.doc;
   $: fileFolder = fileTab ? (threads.find((t) => t.id === tab.group)?.cwd ?? tab.cwd ?? (tab.filePath ?? "").replace(/[\/][^\/]*$/, "")) : "";
+  // Sessions, Home and files have a pane of tabs; a page tab's pane holds
+  // only Session info for the session behind it.
   $: paneHere = tab.kind === "session" || fileTab;
+  $: pageStage = tab.kind === "page";
   $: sessionHasInfo = tab.kind === "session" && (hasSession || coverOn);
-  $: paneKey = paneHere ? tab.id : "";
-  $: paneContext.set({ key: paneHere || tab.kind === "page" ? tab.id : "", here: paneHere, hasInfo: sessionHasInfo || tab.kind === "page" });
+  $: paneHasInfo = sessionHasInfo || pageStage;
+  $: paneKey = paneHere || pageStage ? tab.id : "";
+  $: paneContext.set({ key: paneKey, here: paneHere, hasInfo: paneHasInfo });
   // A session or page shown takes the info default as its own choice; Home
   // turning into a session drops a fold made on Home.
   let infoMet = "";
@@ -468,11 +445,10 @@
     if (has) paneMeetsInfo(key, became);
   }
   $: pane = $panes[paneKey] ?? EMPTY_PANE;
-  $: pageMode = tab.kind === "page" ? paneMode($panes[tab.id] ?? EMPTY_PANE, true, $infoDefault) : "closed";
-  $: mode = paneHere ? paneMode(pane, sessionHasInfo, $infoDefault) : "closed";
-  $: panePages = tabs.filter((t) => t.pane && t.group === paneKey);
+  $: mode = paneKey ? paneMode(pane, paneHasInfo, $infoDefault) : "closed";
+  $: panePages = $tabs.filter((t) => t.pane && t.group === paneKey);
   $: paneActive = pane.active === INFO_TAB ? null : (pane.items.find((i) => i.id === pane.active) ?? null);
-  $: paneShowingInfo = sessionHasInfo && pane.active === INFO_TAB;
+  $: paneShowingInfo = paneHasInfo && pane.active === INFO_TAB;
   // A pane filling the window shows however narrow it is.
   $: paneShown = mode === "maximized" || (mode === "docked" && !$narrow);
   $: paneMax = mode === "maximized";
@@ -482,8 +458,8 @@
   $: activePaneWidth = paneShowingInfo ? $infoWidth : $paneWidth;
   // The pane's left edge, from the window's right: its width, the card's border and margin.
   $: paneSpan = activePaneWidth + 1 + 8;
-  $: shift = Math.round(((pageInfoShown ? $infoWidth + 8 : 0) + (paneShown ? activePaneWidth : 0)) / 2);
-  $: savePanes(Object.fromEntries(Object.entries($panes).filter(([k, v]) => keepsPane(v) && tabs.some((t) => t.id === k))));
+  $: shift = Math.round((paneShown ? activePaneWidth : 0) / 2);
+  $: savePanes(Object.fromEntries(Object.entries($panes).filter(([k, v]) => keepsPane(v) && $tabs.some((t) => t.id === k))));
   $: if (paneActive?.kind === "file" && paneActive.path && !$paneDocs[paneActive.id]) void loadPaneDoc(paneActive);
   // The file in front of this tab's side pane goes with each message, as a
   // chip in the composer; its x leaves it out until another file comes up.
@@ -492,13 +468,6 @@
   $: contextFile = viewedFile && viewedFile !== contextOff && !comp.attachments.includes(viewedFile) ? viewedFile : "";
   // The pane's page leaves the screen with its PageView; the native view must go too.
   $: notePaneView(paneShown && paneActive?.kind === "browser", pageVisible);
-
-  /** Whether tab `t`'s pane has the pinned Session info. */
-  function hasInfoOf(t: Tab | undefined): boolean {
-    if (!t) return false;
-    if (t.id === activeId) return sessionHasInfo || t.kind === "page";
-    return t.kind === "page" || (t.kind === "session" && !!t.sessionId);
-  }
 
   /** A file or note shown as a tab in the session's side pane; false
    *  when there is no session pane to show it in. */
@@ -514,7 +483,7 @@
    *  window with it. Folding the pane back gives the composer beside it. */
   function openFileSession(doc: ArtifactDoc, path: string, note = false) {
     const id = `file:${path}`;
-    const host = tabs.find((t) => t.kind === "session" && !t.sessionId && t.filePath === path && $panes[t.id]?.items.some((i) => i.id === id));
+    const host = $tabs.find((t) => t.kind === "session" && !t.sessionId && t.filePath === path && $panes[t.id]?.items.some((i) => i.id === id));
     if (host) {
       paneFile(host.id, doc, path, note, { max: true });
       selectTab(host.id);
@@ -522,7 +491,7 @@
     }
     const t: Tab = { ...sessionTab(null, doc.title), filePath: path, cwd: folder || recentFolder() };
     t.composer = ensureComposer(t.composer);
-    tabs = placeTab(tabs, t, activeId, null);
+    $tabs = placeTab($tabs, t, $activeId, null);
     paneFile(t.id, doc, path, note, { max: true });
     selectTab(t.id);
   }
@@ -547,7 +516,7 @@
       const shot = await api.browserSnapshot(id);
       const b64 = shot.split(",", 2)[1] ?? "";
       if (!b64) throw new Error("no picture");
-      const host = hostOf(tabs.find((t) => t.id === id)?.url ?? "") || "page";
+      const host = hostOf($tabs.find((t) => t.id === id)?.url ?? "") || "page";
       const path = await api.stageImage(`${host}.jpg`, b64);
       comp.attachments = [...comp.attachments, path];
       comp = comp;
@@ -557,17 +526,11 @@
     }
   }
 
-  /** The top strip leaves pane pages out, so its places map back to the full list. */
-  function moveStripTab(id: string, to: number) {
-    const target = stripTabs[to];
-    moveTab(id, target ? tabs.findIndex((t) => t.id === target.id) : tabs.length);
-  }
-
   async function renamed(id: string) {
     await refreshThreads();
     const t = threads.find((x) => x.id === id);
     if (!t?.title) return;
-    tabs = tabs.map((x) => (x.sessionId === id && x.title !== t.title ? { ...x, title: t.title } : x));
+    $tabs = $tabs.map((x) => (x.sessionId === id && x.title !== t.title ? { ...x, title: t.title } : x));
     if (meta?.id === id) meta = { ...meta, title: t.title };
   }
 
@@ -685,8 +648,8 @@
     const my = ++navSeq;
     // The tab this load is for: switching to a page tab doesn't bump navSeq,
     // so a late reply must also check the tab is still the one in front.
-    const at = activeId;
-    const targetTab = tabs.find((t) => t.id === at);
+    const at = $activeId;
+    const targetTab = $tabs.find((t) => t.id === at);
     shown = id;
     if (unseen[id]) unseen = Object.fromEntries(Object.entries(unseen).filter(([k]) => k !== id));
     clearLive();
@@ -711,13 +674,13 @@
     }
     try {
       const [m, ev] = await api.getThread(id);
-      if (my !== navSeq || activeId !== at) return;
+      if (my !== navSeq || $activeId !== at) return;
       const changed = !cached || eventsDiffer(cached.events, ev);
       cacheThread(id, m, ev);
       meta = m;
       if (changed) showStored(id, ev);
       context = { used: m.context_tokens ?? 0, limit: m.context_limit ?? 0 };
-      const currentTab = tabs.find((t) => t.id === at);
+      const currentTab = $tabs.find((t) => t.id === at);
       if (currentTab && currentTab.sessionId === id && m.model) {
         currentTab.composer.model = m.model;
         comp = comp;
@@ -781,98 +744,6 @@
     await api.windowFullscreen(on).catch(() => {});
   }
 
-  function selectTab(id: string) {
-    const next = tabs.find((t) => t.id === id);
-    if (!next) return;
-    // A pane page shows in its session tab's side pane, not as a tab of its own.
-    if (next.pane && next.group && tabs.some((t) => t.id === next.group)) {
-      const key = next.group;
-      panePage(key, next.url ?? "", id);
-      openPane(key);
-      if (activeId !== key) selectTab(key);
-      return;
-    }
-    if (cover && id !== coverFor) clearCover();
-    activeId = id;
-    if (next.kind === "session") {
-      if (next.sessionId) void showSession(next.sessionId);
-      else showDraft();
-    }
-    if (next.kind === "page") {
-      try {
-        localStorage.setItem(LAST_PAGE, id);
-      } catch {}
-    }
-  }
-
-  function addTab(t: Tab) {
-    t.composer = ensureComposer(t.composer);
-    tabs = [...tabs, t];
-    selectTab(t.id);
-  }
-
-  function moveTab(id: string, to: number) {
-    const strip = [...tabs];
-    const from = strip.findIndex((t) => t.id === id);
-    if (from < 0 || from === to) return;
-    const [moved] = strip.splice(from, 1);
-    strip.splice(Math.max(0, Math.min(to, strip.length)), 0, moved);
-    tabs = strip;
-  }
-
-  function closeTab(id: string) {
-    const idx = tabs.findIndex((t) => t.id === id);
-    if (idx < 0) return;
-    const closed = tabs[idx];
-    // A page in a side pane leaves its pane too (an agent closing its page).
-    if (closed.pane && closed.group) paneForgetPage(id, closed.group, hasInfoOf(tabs.find((t) => t.id === closed.group)));
-    const under = closed.kind === "page" ? (closed.owner ?? closed.group ?? null) : null;
-    const doomed = new Set([id]);
-    const closingSession = closed.kind === "session" ? closed.sessionId : null;
-    for (const t of tabs) {
-      if (t.kind === "page" && t.owner && closingSession && t.owner === closingSession) doomed.add(t.id);
-      if (t.pane && t.group === id) doomed.add(t.id);
-    }
-    dropPane(id);
-    for (const dead of doomed) {
-      const t = tabs.find((x) => x.id === dead);
-      if (t?.kind === "page") {
-        api.browserClose(dead).catch(() => {});
-        dropTabPrompts(dead);
-        const url = t.url;
-        if (url) closedTabs.update((list) => pushClosed(list, { url, title: t.title, at: Date.now() }));
-      }
-    }
-    // Pushed last, so the tab the person closed is the first one Ctrl+Shift+T brings back.
-    if (closed.kind === "session" && closed.sessionId) {
-      const sessionId = closed.sessionId;
-      closedTabs.update((list) => pushClosed(list, { url: "", title: closed.title, at: Date.now(), sessionId }));
-    }
-    const kept = tabs.filter((t) => !doomed.has(t.id));
-    if (!kept.length) {
-      const fresh = sessionTab();
-      tabs = [fresh];
-      selectTab(tabs[0].id);
-      return;
-    }
-    tabs = kept;
-    if (!doomed.has(activeId)) return;
-    const home = under ? kept.find((t) => t.kind === "session" && t.sessionId === under) : undefined;
-    if (home) {
-      selectTab(home.id);
-      return;
-    }
-    if (closed.kind === "artifact" && closed.group) {
-      const g = closed.group as string;
-      const parent = kept.find((t) => t.id === g) ?? kept.find((t) => t.kind === "session" && t.sessionId === g);
-      if (parent) {
-        selectTab(parent.id);
-        return;
-      }
-    }
-    selectTab(kept[Math.max(0, Math.min(idx, kept.length - 1))].id);
-  }
-
   /** The folder of the session last worked on, leaving out throwaway scratch folders. */
   function recentFolder(): string | undefined {
     if (remoteOn) return undefined;
@@ -885,7 +756,7 @@
   function newSession() {
     const draft: Tab = { ...sessionTab(), cwd: folder || recentFolder() };
     draft.composer = ensureComposer(draft.composer);
-    tabs = placeTab(tabs, draft, activeId);
+    $tabs = placeTab($tabs, draft, $activeId);
     selectTab(draft.id);
     void tick().then(() => omnibar?.focus());
   }
@@ -898,16 +769,16 @@
    *  with no such tab (a page tab is open) does it get a tab of its own. */
   function openPage(url: string, id?: string, owner?: string | null, background = false) {
     if (!url) return;
-    const host = owner ? tabs.find((t) => t.kind === "session" && t.sessionId === owner && !t.pane) : paneHere ? tab : undefined;
+    const host = owner ? $tabs.find((t) => t.kind === "session" && t.sessionId === owner && !t.pane) : paneHere ? tab : undefined;
     if (host) {
       panePage(host.id, url, id, owner ?? null);
-      if (!background && host.id !== activeId) selectTab(host.id);
-      if (!background || host.id === activeId) openPane(host.id);
+      if (!background && host.id !== $activeId) selectTab(host.id);
+      if (!background || host.id === $activeId) openPane(host.id);
       return;
     }
     if (!background && coverOn) clearCover();
     const at = owner ?? group;
-    const existing = tabs.find((t) => (id ? t.id === id : t.kind === "page" && t.url === url && (t.owner ?? t.group ?? null) === at));
+    const existing = $tabs.find((t) => (id ? t.id === id : t.kind === "page" && t.url === url && (t.owner ?? t.group ?? null) === at));
     if (existing) {
       if (url && existing.url !== url) patchTab(existing.id, { url, title: hostOf(url) });
       if (owner !== undefined && existing.owner !== owner) patchTab(existing.id, { owner: owner ?? null });
@@ -916,7 +787,7 @@
     }
     const t = pageTab(url, id, owner ?? null, owner ? null : group);
     t.composer = ensureComposer(t.composer);
-    tabs = placeTab(tabs, t, activeId, at);
+    $tabs = placeTab($tabs, t, $activeId, at);
     if (!background) selectTab(t.id);
   }
 
@@ -930,8 +801,8 @@
   /** A doc in a tab stacked under `at`; an open one is refreshed, not doubled. */
   function openDocTab(doc: ArtifactDoc, at: string | null, file: boolean, background = false, hash?: string) {
     const existing =
-      tabs.find((t) => t.kind === "artifact" && sameDocId(t.doc?.id, doc.id) && (t.group ?? null) === at) ??
-      (at === null ? tabs.find((t) => t.kind === "artifact" && sameDocId(t.doc?.id, doc.id)) : undefined);
+      $tabs.find((t) => t.kind === "artifact" && sameDocId(t.doc?.id, doc.id) && (t.group ?? null) === at) ??
+      (at === null ? $tabs.find((t) => t.kind === "artifact" && sameDocId(t.doc?.id, doc.id)) : undefined);
     const nextAnchor = hash ? { hash, seq: ++anchorSeq } : undefined;
     if (existing) {
       const changed = existing.doc?.content !== doc.content;
@@ -944,7 +815,7 @@
     }
     const t = artifactTab(doc, at, file);
     if (nextAnchor) t.anchor = nextAnchor;
-    tabs = placeTab(tabs, t, activeId, at);
+    $tabs = placeTab($tabs, t, $activeId, at);
     if (!background) selectTab(t.id);
   }
 
@@ -1024,24 +895,24 @@
   const ABS_PATH = /^([a-zA-Z]:[\\/]|\/|\\\\)/;
 
   async function hydrateRestoredFiles() {
-    const pending = tabs.filter((t) => t.kind === "artifact" && t.file && t.filePath && !t.doc);
+    const pending = $tabs.filter((t) => t.kind === "artifact" && t.file && t.filePath && !t.doc);
     for (const t of pending) {
       const path = t.filePath!;
       const doc = await readDoc(path, !ABS_PATH.test(path));
-      if (!tabs.some((x) => x.id === t.id)) continue;
+      if (!$tabs.some((x) => x.id === t.id)) continue;
       if (!doc) {
         closeTab(t.id);
         continue;
       }
       // A file tab from before files opened as sessions becomes one, in place.
       const host: Tab = { ...sessionTab(null, doc.title), id: t.id, filePath: path, cwd: t.cwd ?? recentFolder(), composer: ensureComposer(t.composer) };
-      tabs = tabs.map((x) => (x.id === t.id ? host : x));
+      $tabs = $tabs.map((x) => (x.id === t.id ? host : x));
       paneFile(t.id, doc, path, !ABS_PATH.test(path), { max: true });
     }
   }
 
   function updateDocContent(tabId: string, docId: string, content: string) {
-    const t = tabs.find((x) => x.id === tabId);
+    const t = $tabs.find((x) => x.id === tabId);
     if (!t?.doc || t.doc.id !== docId || t.doc.content === content) return;
     patchTab(tabId, { doc: { ...t.doc, content } });
   }
@@ -1056,10 +927,10 @@
       throw new Error(`${path} can't be read as text.`);
     }
     // Into the session's own side pane, beside its chat, without taking focus.
-    const host = tabs.find((t) => t.kind === "session" && !t.pane && t.sessionId === session);
+    const host = $tabs.find((t) => t.kind === "session" && !t.pane && t.sessionId === session);
     if (host) {
       paneFile(host.id, doc, path, note);
-      if (host.id === activeId) openPane(host.id);
+      if (host.id === $activeId) openPane(host.id);
       return { text: `${path} is open in the session's side pane.` };
     }
     openDocTab(doc, at, true, true);
@@ -1080,13 +951,13 @@
       return;
     }
     const t = pageTab(url, undefined, owner);
-    tabs = placeTab(tabs, t, opener);
+    $tabs = placeTab($tabs, t, opener);
     if (!owner) selectTab(t.id);
     api.browserPrepare(t.id, url, owner).catch(() => {});
   }
 
   function pageById(id: string): Tab | null {
-    return tabs.find((t) => t.id === id) ?? null;
+    return $tabs.find((t) => t.id === id) ?? null;
   }
 
   async function recoverPage(id: string) {
@@ -1139,11 +1010,11 @@
       }
     }
     patchTab(e.tab, patch);
-    if (e.fullscreen !== undefined && e.tab === activeId) void setImmersive(e.fullscreen);
+    if (e.fullscreen !== undefined && e.tab === $activeId) void setImmersive(e.fullscreen);
   }
 
   function openSession(id: string) {
-    const existing = tabs.find((t) => t.sessionId === id);
+    const existing = $tabs.find((t) => t.sessionId === id);
     if (existing) {
       selectTab(existing.id);
       return;
@@ -1153,7 +1024,7 @@
     if (host) {
       const t = { ...sessionTab(id, title), group: host };
       t.composer = ensureComposer(t.composer);
-      tabs = placeTab(tabs, t, activeId, host);
+      $tabs = placeTab($tabs, t, $activeId, host);
       selectTab(t.id);
       return;
     }
@@ -1248,7 +1119,7 @@
     const plans = target.sessionId && metaOf(target.sessionId)?.proposal?.items?.length ? target.sessionId : "";
     if (plans && !(await settleProposal(plans, false))) return;
     const files = given ? given.files : [...draft.attachments];
-    if (!given && contextFile && target.id === activeId) files.push(contextFile);
+    if (!given && contextFile && target.id === $activeId) files.push(contextFile);
     const place = placeOf(target);
     const agentOf = (model: string) => model.split("/")[0];
     const sessionModel = threads.find((t) => t.id === target.sessionId)?.model ?? "";
@@ -1303,7 +1174,7 @@
       rememberModel(draft.model, draft.effort);
       if (fresh) patchTab(target.id, { sessionId: sid, title: (prompt || "New session").slice(0, 40) });
       else if (sid !== target.sessionId) patchTab(target.id, { sessionId: sid });
-      if (activeId === target.id) {
+      if ($activeId === target.id) {
         shown = sid;
         await reload();
       }
@@ -1342,13 +1213,13 @@
   }
 
   function restore(sid: string, h: HeldItem) {
-    const t = tabs.find((x) => x.id === h.tab) ?? tabs.find((x) => x.sessionId === sid);
+    const t = $tabs.find((x) => x.id === h.tab) ?? $tabs.find((x) => x.sessionId === sid);
     if (!t) return;
     t.composer = ensureComposer(t.composer);
     const c = t.composer;
     c.input = [h.text, c.input.trim()].filter(Boolean).join("\n\n");
     c.attachments = [...new Set([...h.files, ...c.attachments])];
-    if (t.id === activeId) {
+    if (t.id === $activeId) {
       syncComposer(t);
       comp = comp;
     }
@@ -1377,7 +1248,7 @@
       });
       act({ type: "started", key: sid, sid: id });
       if (id !== sid) {
-        for (const t of tabs.filter((t) => t.sessionId === sid)) patchTab(t.id, { sessionId: id });
+        for (const t of $tabs.filter((t) => t.sessionId === sid)) patchTab(t.id, { sessionId: id });
       }
       if (shown === sid) {
         shown = id;
@@ -1577,7 +1448,7 @@
     try {
       const m = await api.rewindThread(from, nth);
       patchTab(target.id, { sessionId: m.id, title: m.title });
-      if (activeId === target.id) {
+      if ($activeId === target.id) {
         clearLive();
         shown = m.id;
         await reload();
@@ -1615,10 +1486,10 @@
   // next resends the last message on the same thread, so nothing is retyped.
   let retryPick: { tab: string; from: string } | null = null;
   function pickAndRetry() {
-    retryPick = { tab: activeId, from: comp.model };
+    retryPick = { tab: $activeId, from: comp.model };
     omnibar?.openModels();
   }
-  $: if (retryPick && (retryPick.tab !== activeId || streaming)) retryPick = null;
+  $: if (retryPick && (retryPick.tab !== $activeId || streaming)) retryPick = null;
   $: if (retryPick && comp.model && comp.model !== retryPick.from) {
     retryPick = null;
     retryLast();
@@ -1650,7 +1521,7 @@
     try {
       await api.deleteThread(id);
       act({ type: "deleted", key: id });
-      const open = tabs.filter((t) => t.sessionId === id).map((t) => t.id);
+      const open = $tabs.filter((t) => t.sessionId === id).map((t) => t.id);
       for (const tid of open) closeTab(tid);
       void refreshThreads();
       toast("Session deleted");
@@ -1688,7 +1559,7 @@
       await refreshThreads();
       const kept = new Set(threads.map((t) => t.id));
       for (const t of idle.filter((t) => !kept.has(t.id))) act({ type: "deleted", key: t.id });
-      for (const t of tabs.filter((t) => t.sessionId && !kept.has(t.sessionId))) closeTab(t.id);
+      for (const t of $tabs.filter((t) => t.sessionId && !kept.has(t.sessionId))) closeTab(t.id);
       toast(count ? `Cleared ${count} sessions` : "Sessions cleared");
     } catch (e) {
       toastError(e);
@@ -1870,11 +1741,11 @@
     }
     else if (name === "ctrl+t") newSession();
     else if (name === "ctrl+w") {
-      closeTab(activeId);
+      closeTab($activeId);
     }
     else if (name === "ctrl+comma") toggleSettings();
     else if (name === "ctrl+j" || name === "ctrl+shift+a") toggleInfo(undefined, { focus: true });
-    else if (name === "ctrl+b" && paneHere) togglePane(undefined, { focus: true });
+    else if (name === "ctrl+b" && paneKey) togglePane(undefined, { focus: true });
     else if (name === "ctrl+shift+t") reopenClosed();
     else if (name === "f11") void setImmersive(!immersive);
     else if (name === "ctrl+l") {
@@ -1885,7 +1756,7 @@
     } else if (name === "ctrl+tab" || name === "ctrl+shift+tab") {
       const strip = stripTabs;
       if (strip.length) {
-        const idx = strip.findIndex((t) => t.id === activeId);
+        const idx = strip.findIndex((t) => t.id === $activeId);
         const step = name === "ctrl+tab" ? 1 : -1;
         selectTab(strip[idx < 0 ? (step > 0 ? 0 : strip.length - 1) : (idx + step + strip.length) % strip.length].id);
       }
@@ -1956,7 +1827,7 @@
       const gone = cmd.id;
       dropCachedThread(gone);
       act({ type: "deleted", key: gone });
-      for (const t of tabs.filter((x) => x.sessionId === gone)) closeTab(t.id);
+      for (const t of $tabs.filter((x) => x.sessionId === gone)) closeTab(t.id);
       void refreshThreads();
     }
   }
@@ -2008,7 +1879,7 @@
   function tabNamed(raw: unknown): Tab | undefined {
     const want = String(raw ?? "").trim().toLowerCase();
     if (!want) return tab;
-    return tabs.find((t) => t.id === want || t.sessionId === want) ?? tabs.find((t) => (t.title || "").toLowerCase() === want) ?? tabs.find((t) => (t.title || "").toLowerCase().includes(want));
+    return $tabs.find((t) => t.id === want || t.sessionId === want) ?? $tabs.find((t) => (t.title || "").toLowerCase() === want) ?? $tabs.find((t) => (t.title || "").toLowerCase().includes(want));
   }
 
   /** What Parzi can do by name. A surface that is not here an agent still
@@ -2023,7 +1894,7 @@
       document.dispatchEvent(new CustomEvent("parzi:theme"));
     };
     return [
-      { id: "tabs.list", title: "List the open tabs", run: () => tabs.map((t) => `${t.id === activeId ? "* " : ""}${t.kind} "${t.title || "New session"}" (${t.id})${t.url ? ` ${t.url}` : ""}`).join("\n") },
+      { id: "tabs.list", title: "List the open tabs", run: () => $tabs.map((t) => `${t.id === $activeId ? "* " : ""}${t.kind} "${t.title || "New session"}" (${t.id})${t.url ? ` ${t.url}` : ""}`).join("\n") },
       { id: "tabs.new", title: "Open a new session tab (Home)", run: () => void newSession() },
       { id: "page.open", title: "Open a web page in a browser tab", args: [{ name: "url", type: "string", required: true, about: "an address or words to search" }], run: (a) => { const url = toAddress(String(a.url ?? "")); if (!url) throw new Error("Say which page to open."); openPage(url); return `Opened ${url}.`; } },
       { id: "tabs.select", title: "Switch to a tab by title or id", args: [{ name: "tab", type: "string", required: true }], run: (a) => { const t = tabNamed(a.tab); if (!t) throw new Error(`No tab "${a.tab}".`); selectTab(t.id); return `Switched to "${t.title || "New session"}".`; } },
@@ -2036,7 +1907,7 @@
       { id: "session.compact", title: "Summarise the current session to free context", when: () => hasSession, run: async () => { await compact(); return "Compacting the session."; } },
       { id: "settings.open", title: "Open Settings at a page", args: [{ name: "section", type: "string", choices: ["general", "providers", "connections", "appearance"] }], run: (a) => { openSettings(String(a.section ?? "general")); return `Opened Settings, ${a.section ?? "general"}. Use app_screen to see its controls.`; } },
       { id: "settings.close", title: "Close Settings or the sessions list", when: () => coverOn, run: () => void clearCover() },
-      { id: "sidebar.toggle", title: "Show or hide the session's side column", args: [{ name: "open", type: "boolean" }], run: (a) => { const open = onOff(a.open, infoShown || pageInfoShown); toggleInfo(open); return open ? "The side column is open." : "The side column is hidden."; } },
+      { id: "sidebar.toggle", title: "Show or hide the session's side column", args: [{ name: "open", type: "boolean" }], run: (a) => { const open = onOff(a.open, infoShown); toggleInfo(open); return open ? "The side column is open." : "The side column is hidden."; } },
       { id: "files.open", title: "Open a file in a tab under the current session", args: [{ name: "path", type: "string", required: true }], run: async (a) => { await openFile(String(a.path)); return `Opened ${a.path}.`; } },
       { id: "window.fullscreen", title: "Turn full screen on or off", args: [{ name: "on", type: "boolean" }], run: async (a) => { await setImmersive(onOff(a.on, immersive)); return immersive ? "Full screen is on." : "Full screen is off."; } },
       { id: "composer.model", title: "Pick the model for the next message", args: [{ name: "model", type: "string", required: true, choices: () => $board.flatMap((b) => b.models.map((m) => `${b.provider}/${m.id}`)) }], run: (a) => { comp.model = String(a.model); comp = comp; return `The next message goes to ${a.model}.`; } },
@@ -2052,9 +1923,9 @@
     if (cmd.what === "session" && cmd.id) {
       const id = cmd.id;
       if (cmd.focus !== false) openSession(id);
-      else if (!tabs.some((t) => t.sessionId === id)) {
+      else if (!$tabs.some((t) => t.sessionId === id)) {
         const t = sessionTab(id, displayTitle(cmd.title, "Session"));
-        tabs = placeTab(tabs, t, activeId);
+        $tabs = placeTab($tabs, t, $activeId);
       }
     } else if (cmd.what === "settings") openSettings(cmd.section || "general");
     else if (cmd.what === "home") newSession();
@@ -2066,7 +1937,7 @@
     try {
       last = localStorage.getItem(LAST_PAGE) ?? "";
     } catch {}
-    const t = tabs.find((x) => x.id === last && x.kind === "page" && x.url && x.id !== activeId);
+    const t = $tabs.find((x) => x.id === last && x.kind === "page" && x.url && x.id !== $activeId);
     if (t) await api.browserPrepare(t.id, t.url ?? "", t.owner ?? null).catch(() => {});
   }
 
@@ -2093,7 +1964,7 @@
     } catch {}
     const unActivity = watchActivity();
     const unActions = defineActions(appActions());
-    selectTab(activeId);
+    selectTab($activeId);
     void hydrateRestoredFiles();
     void drainPendingFiles();
     if (!$onboarded) setupOpen = true;
@@ -2216,7 +2087,7 @@
   {#if !immersive}
     <TopBar
       tabs={stripTabs}
-      activeTabId={activeId}
+      activeTabId={$activeId}
       {threads}
       {liveModel}
       on:select={(e) => selectTab(e.detail.id)}
@@ -2226,7 +2097,7 @@
       on:manager={toggleManager}
       on:settings={toggleSettings}
       panelable={tab.kind === "page"}
-      panelOpen={pageInfoShown}
+      panelOpen={pageStage && paneShown}
       panelCount={familyActive}
       on:panel={() => toggleInfo()}
       paneSpan={paneShown ? paneSpan : 0}
@@ -2235,7 +2106,8 @@
         slot="pane"
         {pane}
         pages={panePages}
-        hasInfo={sessionHasInfo}
+        hasInfo={paneHasInfo}
+        infoOnly={pageStage}
         infoCount={familyActive}
         maximized={paneMax}
         on:pick={(e) => pickPane(e.detail.id)}
@@ -2253,56 +2125,34 @@
       <div class="fill col"></div>
     {:else if tab.kind === "artifact" && tab.doc && !tab.file}
       <div class="fill col ghost" in:fade={{ duration: 150 }}>
-        <PanelHeader title={tab.title} on:close={() => closeTab(activeId)} />
+        <PanelHeader title={tab.title} on:close={() => closeTab($activeId)} />
         {#key `${tab.id}:${tab.doc.version}`}
           <ArtifactCard data={tab.doc} reader />
         {/key}
       </div>
-    {:else if tab.kind === "page"}
-      <div class="stagerow">
-        <div class="page-card">
-          {#key tab.id}
-            <PageView
-              bind:this={page}
-              {tab}
-              {immersive}
-              devices={phonesWork}
-              on:navigate={(e) => navigatePage(tab.id, e.detail.url)}
-              on:error={(e) => toast(e.detail.text, true)}
-              on:openTab={(e) => openPage(e.detail.url)}
-              on:recover={() => recoverPage(tab.id)}
-              on:resume={() => patchTab(tab.id, { crashed: undefined })}
-            />
-          {/key}
-        </div>
-        <SessionInfo
-          session={sideId}
-          project={sessionProject}
-          {projectTitle}
-          folder={sideMeta?.cwd ?? ""}
-          branch={sideMeta?.branch ?? ""}
-          remoteHost=""
-          contextUsed={0}
-          contextLimit={0}
-          {compacting}
-          streaming={sideId ? working.has(sideId) : false}
-          {threads}
-          running={working}
-          {approvals}
-          questions={asks}
-          width={$infoWidth}
-          open={pageInfoShown}
-          on:resize={(e) => resizePane(e.detail.width, true)}
-          on:openSession={(e) => openSession(e.detail.id)}
-          on:compact={compact}
-          on:moved={(e) => relocated(e.detail.meta)}
-        />
-      </div>
     {:else}
-      {#if paneHere}
+      <!-- One stage for Home, sessions, files and pages: the card and its side
+           pane stay mounted as tabs change and the pane opens or closes. -->
+      {#if paneKey}
         <div class="stagerow" out:fade|local={{ duration: motion.duration }}>
           <div class="stage-card" class:bare={bareStage}>
-            {#if !paneMax}
+            {#if pageStage}
+            <div class="page-host">
+              {#key tab.id}
+                <PageView
+                  bind:this={page}
+                  {tab}
+                  {immersive}
+                  devices={phonesWork}
+                  on:navigate={(e) => navigatePage(tab.id, e.detail.url)}
+                  on:error={(e) => toast(e.detail.text, true)}
+                  on:openTab={(e) => openPage(e.detail.url)}
+                  on:recover={() => recoverPage(tab.id)}
+                  on:resume={() => patchTab(tab.id, { crashed: undefined })}
+                />
+              {/key}
+            </div>
+            {:else if !paneMax}
             <section class="session" out:fade|local={{ duration: motion.duration }}>
               {#if !fileTab && (coverOn || parent)}
                 <div class="stage-corner">
@@ -2348,7 +2198,7 @@
                   anchor={tab.anchor ?? null}
                   full
                   on:update={(e) => updateDocContent(tab.id, e.detail.id, e.detail.content)}
-                  on:close={() => closeTab(activeId)}
+                  on:close={() => closeTab($activeId)}
                 />
               {/key}
             {:else if hasSession}
@@ -2414,7 +2264,7 @@
               docs={$paneDocs}
               folder={fileTab ? fileFolder : folder}
               plan={sessionHasInfo ? (meta?.plan ?? null) : null}
-              hasInfo={sessionHasInfo}
+              hasInfo={paneHasInfo}
               infoCount={familyActive}
               width={activePaneWidth}
               minWidth={paneShowingInfo ? INFO_MIN : PANE_MIN}
@@ -2422,7 +2272,7 @@
               open={paneShown}
               maximized={paneMax}
               joined={!bareStage}
-              handle={!$narrow}
+              handle={!$narrow && !pageStage}
               on:reveal={() => togglePane(true)}
               on:add={(e) => paneAdd(e.detail.kind, e.detail.url, e.detail.from)}
               on:pick={(e) => pickPane(e.detail.id)}
@@ -2441,18 +2291,17 @@
             >
               <svelte:fragment slot="info">
                 <SessionInfo
-                  embedded
-                  session={shown ?? ""}
+                  session={sideId}
                   project={sessionProject}
                   {projectTitle}
-                  {folder}
-                  {branch}
-                  remoteHost={remoteOn ? ($remoteInfo?.host ?? "") : ""}
-                  remoteAvailable={$remoteInfo?.host ?? ""}
-                  contextUsed={context.used}
-                  contextLimit={context.limit}
+                  folder={pageStage ? (sideMeta?.cwd ?? "") : folder}
+                  branch={pageStage ? (sideMeta?.branch ?? "") : branch}
+                  remoteHost={!pageStage && remoteOn ? ($remoteInfo?.host ?? "") : ""}
+                  remoteAvailable={pageStage ? "" : ($remoteInfo?.host ?? "")}
+                  contextUsed={pageStage ? 0 : context.used}
+                  contextLimit={pageStage ? 0 : context.limit}
                   {compacting}
-                  {streaming}
+                  streaming={pageStage ? !!sideId && working.has(sideId) : streaming}
                   {threads}
                   running={working}
                   {approvals}
@@ -2472,7 +2321,7 @@
         </div>
       {/if}
 
-      {#if !coverOn && !paneMax && !fileTab}
+      {#if !pageStage && !coverOn && !paneMax && !fileTab}
       <div
         class="composer"
         class:docked={hasSession || coverOn}
@@ -2741,21 +2590,14 @@
     display: flex;
     overflow: hidden;
   }
-  .page-card {
+  .page-host {
     min-width: 0;
     flex: 1;
     min-height: 0;
     display: flex;
     flex-direction: column;
-    margin: 0 var(--gap);
-    overflow: hidden;
-    background: var(--surface);
-    border: 1px solid var(--edge);
-    border-bottom: none;
-    border-radius: var(--radius) var(--radius) 0 0;
-    animation: enter var(--dur-slow) var(--ease-out);
   }
-  .page-card :global(.page) {
+  .page-host :global(.page) {
     flex: 1;
     min-height: 0;
   }
