@@ -10,6 +10,9 @@
   import { INFO_TAB, leafName, underFolder, type PaneState } from "./sidePane";
   import { toAddress, type ArtifactDoc, type Tab } from "./tabs";
   import { tooltip } from "./tooltip";
+  import { fade } from "svelte/transition";
+  import { DUR } from "./motion";
+  import { DRAWER_ROOM } from "./paneStore";
 
   export let pane: PaneState;
   /** The page tabs behind the pane's browser items. */
@@ -32,6 +35,9 @@
   export let handle = false;
   /** Inside a shared session card: no outer frame or margins, just a quiet left hairline. */
   export let joined = false;
+  /** The window is too narrow to dock: the pane floats over the stage, and
+   *  a click beside it or Escape puts it away. */
+  export let drawer = false;
 
   const dispatch = createEventDispatcher<{
     /** from: the New tab the pick fills, if any. */
@@ -94,8 +100,19 @@
   $: planPct = steps.length ? Math.round((stepsDone / steps.length) * 100) : 0;
 </script>
 
-<aside class="pane" class:shut={!open} class:max={maximized} class:joined aria-label="Side pane" style={maximized ? "" : `width: ${open ? width : 0}px`}>
-  {#if !maximized && open}<ResizeGrip label="Resize side pane" min={minWidth} max={maxWidth} on:resize />{/if}
+{#if drawer && open}
+  <button class="scrim" tabindex="-1" aria-label="Close side pane" transition:fade={{ duration: DUR }} on:click={() => dispatch("dismiss")} />
+{/if}
+<aside
+  class="pane"
+  class:shut={!open}
+  class:max={maximized}
+  class:joined
+  class:drawer
+  aria-label="Side pane"
+  style={maximized ? "" : drawer ? `width: ${open ? `min(${width}px, calc(100% - ${DRAWER_ROOM}px))` : "0px"}` : `width: ${open ? width : 0}px`}
+>
+  {#if !maximized && !drawer && open}<ResizeGrip label="Resize side pane" min={minWidth} max={maxWidth} on:resize />{/if}
   {#if handle && !maximized}
     <button
       class="edge"
@@ -278,6 +295,44 @@
   }
   .card:focus {
     outline: none;
+  }
+  /* A narrow window: the pane floats over the stage's right side, the rest
+     dimmed behind a scrim that puts it away. */
+  .scrim {
+    position: absolute;
+    inset: 0;
+    z-index: 29;
+    padding: 0;
+    background: color-mix(in srgb, var(--bg) 45%, transparent);
+    border: none;
+    cursor: default;
+  }
+  .pane.drawer {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 30;
+    margin: 0;
+  }
+  .pane.drawer:not(.joined) {
+    right: var(--gap);
+  }
+  /* Solid, not glass: what is under a drawer must not read through it. */
+  .pane.drawer .card,
+  .pane.drawer.joined .card {
+    background: var(--panel);
+    border: none;
+    border-radius: var(--radius) 0 0 0;
+    box-shadow: var(--shadow-float);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .pane.drawer:not(.joined) .card {
+    border-radius: var(--radius) var(--radius) 0 0;
+  }
+  .pane.drawer.shut .card {
+    box-shadow: none;
   }
   /* A small tab hung on the pane's left edge: > folds the pane away, < brings
      it back. Always the composer's glass, at rest and under the pointer. */

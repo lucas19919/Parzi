@@ -30,7 +30,7 @@
   import {
     bindComposerFocus, infoDefault, infoWidth, narrow, notePaneView, openPane, paneAdd, paneClose,
     paneContext, paneDoc, paneDocs, paneFile, paneLaunch, paneMeetsInfo, paneNewTab, paneOpenFile, panePage, panes,
-    paneWidth, pickPane, resizePane, setPaneMode, toggleInfo, togglePane, INFO_MAX, INFO_MIN, PANE_MAX, PANE_MIN,
+    paneWidth, pickPane, resizePane, setPaneMode, toggleInfo, togglePane, DRAWER_ROOM, INFO_MAX, INFO_MIN, PANE_MAX, PANE_MIN,
   } from "./lib/paneStore";
   import FileReader, { fileDoc as diskDoc, imageDoc, isImagePath } from "./lib/FileReader.svelte";
   import FindBar from "./lib/FindBar.svelte";
@@ -62,7 +62,7 @@
   import { draftKey, flushDrafts, loadDrafts, sameDraft, saveDrafts, withDraft } from "./lib/drafts";
   import { flushHeld, heldLabel, loadHeld, MAX_HELD, saveHeld, stillWorking, type HeldItem } from "./lib/held";
   import { echoOf, initialSends, isBusy, isPaused, isWorking, phaseOf, step, tabKey, workingSet, type Effect, type Outcome, type SendEvent, type Sends, type Step } from "./lib/sendState";
-  import { covered } from "./lib/overlay";
+  import { covered, setOverlay } from "./lib/overlay";
   import { tooltip } from "./lib/tooltip";
   import type { Approval } from "./lib/live";
   import { addCall, addEvent, addReasoning, addResult, addText, emptyLive, isUnsaved, reconcile, reveal, type Live } from "./lib/liveEvents";
@@ -339,7 +339,7 @@
   let coverFor = "";
   $: coverOn = cover !== null && tab.kind === "session" && $activeId === coverFor;
   // Home with its side pane open is a card like a session: the picture dims behind it.
-  $: showWallpaper = tab.kind === "session" && !hasSession && !coverOn && !paneShown;
+  $: showWallpaper = tab.kind === "session" && !hasSession && !coverOn && (!paneShown || paneDrawer);
   $: overArt = showWallpaper && !!bg;
   $: onHome = showWallpaper;
 
@@ -420,7 +420,10 @@
     openPage: (url) => openPage(url),
     hasInfo: (t) => (t.id === $activeId ? paneHasInfo : t.kind === "page" || (t.kind === "session" && !!t.sessionId)),
   });
-  $: narrow.set(innerWidth < 900);
+  // Read here, not back from the store: a store set in a $: block reaches
+  // the blocks before it in the same update too late.
+  $: isNarrow = innerWidth < 900;
+  $: narrow.set(isNarrow);
   $: stripTabs = $tabs.filter((t) => !t.pane);
   // An open file reads like a session with the composer away: the same card, the same pane.
   $: fileTab = tab.kind === "artifact" && !!tab.file && !!tab.doc;
@@ -449,16 +452,19 @@
   $: panePages = $tabs.filter((t) => t.pane && t.group === paneKey);
   $: paneActive = pane.active === INFO_TAB ? null : (pane.items.find((i) => i.id === pane.active) ?? null);
   $: paneShowingInfo = paneHasInfo && pane.active === INFO_TAB;
-  // A pane filling the window shows however narrow it is.
-  $: paneShown = mode === "maximized" || (mode === "docked" && !$narrow);
+  $: paneShown = mode !== "closed";
+  // Too narrow to sit beside the stage, a docked pane floats over it as a
+  // drawer. Over a page tab the native page gives way to its snapshot.
+  $: paneDrawer = isNarrow && mode === "docked";
+  $: setOverlay("pane-drawer", paneDrawer && pageStage);
   $: paneMax = mode === "maximized";
   $: infoShown = paneShown && paneShowingInfo;
   // Home with the pane folded: no card, only the composer on the picture.
-  $: bareStage = tab.kind === "session" && !sessionHasInfo && !paneShown;
+  $: bareStage = tab.kind === "session" && !sessionHasInfo && (!paneShown || paneDrawer);
   $: activePaneWidth = paneShowingInfo ? $infoWidth : $paneWidth;
   // The pane's left edge, from the window's right: its width, the card's border and margin.
-  $: paneSpan = activePaneWidth + 1 + 8;
-  $: shift = Math.round((paneShown ? activePaneWidth : 0) / 2);
+  $: paneSpan = (paneDrawer ? Math.min(activePaneWidth, innerWidth - DRAWER_ROOM) : activePaneWidth) + 1 + 8;
+  $: shift = Math.round((paneShown && !paneDrawer ? activePaneWidth : 0) / 2);
   $: savePanes(Object.fromEntries(Object.entries($panes).filter(([k, v]) => keepsPane(v) && $tabs.some((t) => t.id === k))));
   $: if (paneActive?.kind === "file" && paneActive.path && !$paneDocs[paneActive.id]) void loadPaneDoc(paneActive);
   // The file in front of this tab's side pane goes with each message, as a
@@ -1785,6 +1791,8 @@
                   : "";
     if (name && shortcut(name)) {
       e.preventDefault();
+    } else if (key === "escape" && !e.defaultPrevented && paneDrawer && !findOpen) {
+      setPaneMode("closed");
     } else if (key === "escape" && !e.defaultPrevented && !$covered) {
       if (findOpen) findOpen = false;
       else if (immersive) void setImmersive(false);
@@ -2272,7 +2280,8 @@
               open={paneShown}
               maximized={paneMax}
               joined={!bareStage}
-              handle={!$narrow && !pageStage}
+              handle={!pageStage}
+              drawer={isNarrow && !paneMax}
               on:reveal={() => togglePane(true)}
               on:add={(e) => paneAdd(e.detail.kind, e.detail.url, e.detail.from)}
               on:pick={(e) => pickPane(e.detail.id)}
@@ -2562,6 +2571,7 @@
   }
   /* One big card for the session and its side pane, split inside by a quiet hairline. */
   .stage-card {
+    position: relative;
     flex: 1;
     min-width: 0;
     min-height: 0;

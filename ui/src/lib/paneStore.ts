@@ -5,7 +5,6 @@ import { dropTabPrompts } from "./browserState";
 import { readStore, writeStore } from "./storage";
 import { ensureComposer, hostOf, pageTab, type ArtifactDoc, type Tab } from "./tabs";
 import { bindPaneHooks, tabs } from "./tabStore";
-import { toast } from "./toast";
 import {
   EMPTY_PANE, INFO_TAB, gainedInfo, loadPanes, opened, paneMode, toggledInfo, toggledPane,
   withItem, withNewTab, withoutItem, type PaneItem, type PaneMode, type PaneState,
@@ -38,6 +37,8 @@ function persistedWidth(key: string, fallback: number, min: number, max: number)
 export const infoDefault = persistedFlag("parzi.info.open", true);
 export const paneWidth = persistedWidth("parzi.pane.width", 520, 300, 960);
 export const infoWidth = persistedWidth("parzi.info.width", 284, 220, 520);
+/** Room a drawer leaves at the stage's left, so the stage still shows beside it. */
+export const DRAWER_ROOM = 48;
 export const PANE_MIN = 300;
 export const PANE_MAX = 960;
 export const INFO_MIN = 220;
@@ -51,7 +52,8 @@ export interface PaneContext {
   hasInfo: boolean;
 }
 export const paneContext = writable<PaneContext>({ key: "", here: false, hasInfo: false });
-/** The window is too narrow for a docked pane beside the stage. */
+/** The window is too narrow for a pane beside the stage: a docked pane
+ *  floats over it as a drawer instead. */
 export const narrow = writable(false);
 
 
@@ -78,8 +80,7 @@ export function modeOf(key: string, hasInfo: boolean): PaneMode {
 }
 
 function visible(key: string, hasInfo: boolean): boolean {
-  const m = modeOf(key, hasInfo);
-  return m === "maximized" || (m === "docked" && !get(narrow));
+  return modeOf(key, hasInfo) !== "closed";
 }
 
 /** Runs a change to the pane in front and keeps focus where it can be used:
@@ -94,7 +95,6 @@ function change(next: (p: PaneState, shown: boolean) => PaneState, opts: { focus
   setPane(key, p);
   const now = visible(key, hasInfo);
   if (hasInfo && p.mode && p.mode !== "maximized" && p.mode !== before.mode) infoDefault.set(p.mode !== "closed");
-  if (!was && !now && p.mode !== "closed" && get(narrow)) toast("Widen the window to see the side pane");
   if (was && !now) void tick().then(restoreFocus);
   else if (now && opts.focus) void tick().then(focusPane);
 }
