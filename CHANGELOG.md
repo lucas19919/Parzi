@@ -6,6 +6,8 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+## 2.0.9 (2026-12-19)
+
 - Side chat drops its heading and blurb, and its composer sits where the session's does, the same size and colour.
 - In a narrow window the side pane is glass over a wallpaper, like every other card, instead of solid.
 
