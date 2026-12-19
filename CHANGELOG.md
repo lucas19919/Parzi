@@ -6,6 +6,9 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+- Side chat drops its heading and blurb, and its composer sits where the session's does, the same size and colour.
+- In a narrow window the side pane is glass over a wallpaper, like every other card, instead of solid.
+
 ## 2.0.8 (2026-12-19)
 
 - The send arrow sits in the middle of its button, and the stop button during a run is a clear square on the same tile.

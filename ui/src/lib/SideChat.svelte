@@ -37,6 +37,7 @@
   let chatEffort = effort;
   let attachments: string[] = [];
   let permission = get(permissionMode);
+  let askHeight = 0;
 
   $: approval = session ? ($sessionState.approvals.find((a) => a.session === session) ?? null) : null;
   $: question = session ? ($sessionState.questions.find((q) => q.session === session) ?? null) : null;
@@ -135,20 +136,16 @@
   });
 </script>
 
-<div class="chat">
-  <div class="head">
-    <span class="t-section">Side chat</span>
-    {#if parentTitle}<span class="about" title={parentTitle}>beside {parentTitle}</span>{/if}
-    {#if session}
-      <button class="icon-btn open" aria-label="Open as its own tab" use:tooltip={"Open as its own tab"} on:click={() => dispatch("open", { session })}>
-        <Icon name="external" />
-      </button>
-    {/if}
-  </div>
+<!-- The pane's tab already says Side chat: no heading, no blurb. The thread
+     scrolls under the composer, which sits where the session's does. -->
+<div class="chat" style:--ask="{askHeight}px">
+  {#if session}
+    <button class="icon-btn open" aria-label="Open as its own tab" use:tooltip={"Open as its own tab"} on:click={() => dispatch("open", { session })}>
+      <Icon name="external" />
+    </button>
+  {/if}
   <div class="scroll" bind:this={scroller}>
-    {#if !stored.length && !live.events.length}
-      <p class="empty">Ask something on the side. It knows what this session was asked and last said, and the main thread stays as it is.</p>
-    {:else}
+    {#if stored.length || live.events.length}
       <Thread
         events={stored}
         liveEvents={live.events}
@@ -165,9 +162,9 @@
       />
     {/if}
   </div>
-  {#if error}<p class="error" role="alert">{error}</p>{/if}
   <!-- The same composer as the session's, so the two read as one kind of thing. -->
-  <div class="ask">
+  <div class="ask" bind:clientHeight={askHeight}>
+    {#if error}<p class="error" role="alert">{error}</p>{/if}
     <Omnibar
       bind:this={omnibar}
       bind:input={text}
@@ -188,54 +185,43 @@
 
 <style>
   .chat {
+    position: relative;
     flex: 1;
     min-height: 0;
     display: flex;
     flex-direction: column;
   }
-  .head {
-    flex: none;
-    display: flex;
-    align-items: center;
-    gap: calc(var(--space) * 2);
-    padding: calc(var(--space) * 2) calc(var(--space) * 3) calc(var(--space) * 2) calc(var(--space) * 4);
-  }
-  .about {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--muted);
-    font-size: var(--fs-sm);
-  }
   .open {
-    margin-left: auto;
+    position: absolute;
+    top: calc(var(--space) * 2);
+    right: calc(var(--space) * 2);
+    z-index: 2;
   }
-  /* The thread is laid out for a wide column; here it gets the pane's width. */
+  /* The thread is laid out for a wide column; here it gets the pane's width.
+     Its foot clears the composer as a session's does. */
   .scroll {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
     container-name: thread-scroll;
     container-type: inline-size;
-    padding-bottom: calc(var(--space) * 4);
+    padding-bottom: calc(var(--ask) + calc(var(--space) * 8));
     user-select: text;
     --read: 100%;
-  }
-  .empty {
-    margin: calc(var(--space) * 6) calc(var(--space) * 4);
-    color: var(--muted);
-    font-size: var(--fs-sm);
-    line-height: 1.5;
+    --blur: none;
   }
   .error {
-    margin: 0 calc(var(--space) * 3) calc(var(--space) * 2);
+    margin: 0 0 calc(var(--space) * 2);
     color: var(--bad-text);
     font-size: var(--fs-sm);
   }
+  /* Where the session's composer sits on its card (App.svelte .composer.docked):
+     14px off the foot, 32px in from each side. */
   .ask {
-    flex: none;
-    margin: 0 calc(var(--space) * 3) calc(var(--space) * 3);
+    position: absolute;
+    left: 32px;
+    right: 32px;
+    bottom: 14px;
+    z-index: 1;
   }
 </style>

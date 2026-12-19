@@ -338,15 +338,19 @@
   .pane.drawer:not(.joined) {
     right: var(--gap);
   }
-  /* Solid, not glass: what is under a drawer must not read through it. */
+  /* The same card as everywhere: solid without a wallpaper, glass with one.
+     It floats over the session, so its glass is frosted: the thread under
+     it blurs away instead of reading through. */
   .pane.drawer .card,
   .pane.drawer.joined .card {
-    background: var(--panel);
-    border: none;
+    background: var(--surface);
+    border: 1px solid var(--edge);
+    border-right: none;
+    border-bottom: none;
     border-radius: var(--radius) 0 0 0;
     box-shadow: var(--shadow-float);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
+    -webkit-backdrop-filter: var(--blur);
+    backdrop-filter: var(--blur);
   }
   .pane.drawer:not(.joined) .card {
     border-radius: var(--radius) var(--radius) 0 0;
