@@ -1012,7 +1012,10 @@ mod tests {
         let dir = temp_dir("args");
         let md = dir.join("note.md");
         std::fs::write(&md, "# Hi").unwrap();
-        let uri = format!("file:///{}", md.to_string_lossy().replace('\\', "/"));
+        // file:///C:/… on Windows, file:///var/… on Unix, where the path
+        // brings its own leading slash (four would make it a network path).
+        let p = md.to_string_lossy().replace('\\', "/");
+        let uri = format!("file://{}{p}", if p.starts_with('/') { "" } else { "/" });
         let args = vec![
             "--devtools".into(),
             "note.md".into(),
