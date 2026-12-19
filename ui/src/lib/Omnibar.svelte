@@ -584,7 +584,7 @@
         <button class="icon" aria-label="Attach files" use:tooltip={"Attach files"} on:click={pickFiles}><Icon name="paperclip" /></button>
 
         {#if streaming && !canSubmit}
-          <button class="go stop" use:tooltip={"Stop"} on:click={() => dispatch("stop")}><span class="square" /></button>
+          <button class="go stop" use:tooltip={"Stop"} on:click={() => dispatch("stop")}><svg class="square" width="9" height="9" viewBox="0 0 9 9" aria-hidden="true"><rect width="9" height="9" rx="2" /></svg></button>
         {:else}
           <button class="go" class:ready={canSubmit} use:tooltip={"Send (Enter)"} disabled={!canSubmit} on:click={submit}>
             <Icon name="arrowUp" />
@@ -761,14 +761,18 @@
     color: var(--muted);
   }
 
+  /* One pixel over 24, so the arrow's line (pixel 8 of its 16) and the
+     stop square sit in the exact middle: an even button can't centre a
+     one-pixel line. The icon sits at the inset, not flex-centred, so it
+     stays on whole pixels. */
   .go {
-    width: calc(var(--space) * 6);
-    height: calc(var(--space) * 6);
+    width: calc(var(--space) * 6 + 1px);
+    height: calc(var(--space) * 6 + 1px);
     flex: none;
     display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0;
+    align-items: flex-start;
+    justify-content: flex-start;
+    padding: var(--space);
     background: none;
     border: none;
     color: var(--muted);
@@ -776,12 +780,14 @@
   }
   /* Something to send: the arrow on a control's fill, like the rest of the
      composer's buttons, not a bright disc behind it. */
-  .go.ready:not(:disabled) {
+  .go.ready:not(:disabled),
+  .go.stop {
     background: var(--selected);
     border-radius: var(--radius-ctl);
     color: var(--text);
   }
-  .go.ready:not(:disabled):hover {
+  .go.ready:not(:disabled):hover,
+  .go.stop:hover {
     background: var(--fill-hover);
   }
   .go:active:not(:disabled) {
@@ -791,17 +797,16 @@
   .go:disabled {
     cursor: default;
   }
-  .go.stop {
-    color: var(--text);
-  }
+  /* Running: the same tile, a stop square in its exact middle. */
   .go.stop:hover {
     color: var(--bad-text);
   }
+  /* A square that reads as one: a small corner, not the marks' --radius-sm,
+     which would round 9px into a dot. */
   .square {
-    width: 9px;
-    height: 9px;
-    border-radius: var(--radius-sm);
-    background: currentColor;
+    flex: none;
+    margin: var(--space);
+    fill: currentColor;
   }
 
   .tools {

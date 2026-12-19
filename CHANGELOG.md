@@ -6,6 +6,8 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+- The send arrow sits in the middle of its button, and the stop button during a run is a clear square on the same tile.
+
 ## 2.0.7 (2026-12-18)
 
 - The Mac app is back: 2.0.6 shipped without it.
