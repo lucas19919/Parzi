@@ -490,7 +490,7 @@ async function send(given?: { target: Tab; text: string; files: string[]; resend
     // The engine is still letting go of the last run: the message waits in the queue.
     const still = !fresh && stillWorking(e);
     if (act({ type: "failed", key, item: still ? item : undefined, stillWorking: still }).ok && still) {
-      console.info("queue: still workingSet(s.sends); the message stays queued", { session: key });
+      console.info("queue: still working; the message stays queued", { session: key });
       return;
     }
     // What failed goes back to the composer, unless the person is
@@ -565,8 +565,8 @@ async function sendHeld(sid: string, h: HeldItem) {
     const still = stillWorking(e);
     act({ type: "failed", key: sid, item: h, front: true, stillWorking: still });
     // The previous run may still be releasing its handle: the send state
-    // keeps it workingSet(s.sends) and tries again shortly.
-    if (still) console.info("queue: still workingSet(s.sends); scheduling retry", { session: sid });
+    // keeps it working and tries again shortly.
+    if (still) console.info("queue: still working; scheduling retry", { session: sid });
     else toastError(e);
   }
 }
@@ -739,7 +739,7 @@ function sideBrief(title: string, evs: ChatEvent[], elsewhere: string): string {
   const from = title.replace(/["<>]/g, "");
   return [
     `<side-task from="${from}">`,
-    `This is a side task, started from the session "${from}", which keeps workingSet(s.sends) on its own. Leave that session's work alone${elsewhere ? `, and work in the project ${elsewhere}` : ""}.`,
+    `This is a side task, started from the session "${from}", which keeps working on its own. Leave that session's work alone${elsewhere ? `, and work in the project ${elsewhere}` : ""}.`,
     asked ? `That session was asked: ${clip(asked, 600)}` : "",
     said ? `It last said: ${clip(said, 600)}` : "",
     "</side-task>",
@@ -934,7 +934,7 @@ function onEvent(e: UiEvent) {
       if (next) clearLive();
       else {
         // The turn on screen ends once its saved message is in place: ending
-        // it first drops the workingSet(s.sends) line and the s.live fold while the reply
+        // it first drops the working line and the s.live fold while the reply
         // still shows, then the saved message pops in.
         const id = e.session;
         if (was) s.closing = id;

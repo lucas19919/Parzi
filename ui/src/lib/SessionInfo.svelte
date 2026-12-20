@@ -5,6 +5,8 @@
   import InfoCard from "./InfoCard.svelte";
   import ContextBreakdown from "./ContextBreakdown.svelte";
   import RunningCard from "./RunningCard.svelte";
+  import SubagentsCard from "./SubagentsCard.svelte";
+  import type { SubagentRow } from "./timeline";
   import { reloadBoard } from "./providerStore";
   import { api, onRunEvent, type Question, type SessionMeta } from "./api";
   import type { Approval } from "./live";
@@ -29,6 +31,7 @@
   export let running: Set<string> = new Set();
   export let approvals: Approval[] = [];
   export let questions: Question[] = [];
+  export let subagents: SubagentRow[] = [];
 
   const dispatch = createEventDispatcher<{
     openSession: { id: string };
@@ -36,6 +39,7 @@
     moved: { meta: SessionMeta };
     branchChanged: { branch: string };
     toggleRemote: { on: boolean };
+    openSubagent: { id: string; title: string };
   }>();
 
   // Where the session runs can change while it is stopped: another project,
@@ -250,6 +254,7 @@
     </InfoCard>
   {/if}
 
+  <SubagentsCard {subagents} on:openSubagent />
   <RunningCard {session} {helpers} {running} {waiting} on:openSession />
   </div>
 </aside>

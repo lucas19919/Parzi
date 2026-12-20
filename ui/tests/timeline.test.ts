@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { ChatEvent } from "../src/lib/api.ts";
-import { buildTurns, foldTurn, headline, runFolds, workedLine } from "../src/lib/timeline.ts";
+import { buildTurns, foldTurn, headline, runFolds, seedOf, subagentsOf, workedLine } from "../src/lib/timeline.ts";
 import { describeTool, groupLine, runLine } from "../src/lib/toolWords.ts";
 import { addCall, addReasoning, addResult, addText, emptyLive, reconcile, reveal, settle } from "../src/lib/liveEvents.ts";
 
@@ -188,4 +188,30 @@ test("two whole messages in a row stay two paragraphs", () => {
   assert.equal(t.blocks.length, 1);
   const b = t.blocks[0];
   assert.equal(b.kind === "text" && b.text, "*Measured in a dev build.*\n\nHere is where it stands.\nAlready on its own line.");
+});
+
+test("subagents are listed by what they were asked, with how they went", () => {
+  const events: ChatEvent[] = [
+    { kind: "user", text: "Plan the video" },
+    call("a", "Agent", { description: "Video showcase planner", prompt: "Plan a 60s showcase." }),
+    done("a", "Agent"),
+    call("m", "SendMessage", { to: "a" }),
+    call("f", "fs.read", { path: "a.ts" }),
+    { kind: "user", text: "And the music" },
+    call("b", "Task", { description: "Pick the music" }),
+  ];
+  const live = subagentsOf(events, true);
+  assert.deepEqual(
+    live.map((s) => [s.title, s.running, s.ok]),
+    [
+      ["Video showcase planner", false, true],
+      ["Pick the music", true, false],
+    ],
+  );
+  assert.equal(live[0].prompt, "Plan a 60s showcase.");
+  assert.equal(live[0].answer, "ok");
+  // Drawn as a side chat: asked, then answered.
+  assert.deepEqual(seedOf(live[0]).map((e) => e.kind), ["user", "assistant"]);
+  // Once the session stopped, one still without an answer was cut off.
+  assert.deepEqual(subagentsOf(events, false).map((s) => s.running), [false, false]);
 });

@@ -26,7 +26,7 @@
   import { EMPTY_PANE, INFO_TAB, keepsPane, paneMode, savePanes, type PaneItem } from "./lib/sidePane";
   import {
     bindComposerFocus, infoDefault, infoWidth, narrow, notePaneView, openPane, paneAdd, paneClose,
-    paneChatStarted, paneContext, paneDoc, paneDocs, paneFile, paneMeetsInfo, paneNewTab, paneOpenFile, panePage, panes,
+    paneChatStarted, paneSubagent, paneContext, paneDoc, paneDocs, paneFile, paneMeetsInfo, paneNewTab, paneOpenFile, panePage, panes,
     paneWidth, pickPane, resizePane, setPaneMode, toggleInfo, togglePane, DRAWER_ROOM, INFO_MAX, INFO_MIN, PANE_MAX, PANE_MIN,
   } from "./lib/paneStore";
   import FileReader, { fileDoc as diskDoc, imageDoc, isImagePath } from "./lib/FileReader.svelte";
@@ -49,6 +49,7 @@
   
   import { checkForUpdatesSoon } from "./lib/updateStore";
   import { artifactTab, displayTitle, ensureComposer, hostOf, pageTab, placeTab, sessionTab, type ArtifactDoc, type Tab, type TabComposerState } from "./lib/tabs";
+  import { subagentsOf } from "./lib/timeline";
 
   import { sessionMarks, watchActivity, type SessionMark } from "./lib/activity";
   
@@ -407,6 +408,8 @@
   // The pane's page leaves the screen with its PageView; the native view must go too.
   $: notePaneView(paneShown && paneActive?.kind === "browser", pageVisible);
 
+  // The subagents the shown session started, for the pane's Subagents card.
+  $: subagents = subagentsOf(live.events.length ? [...events, ...live.events] : events, streaming);
   // Session info, as the pane shows it on a session or a page.
   $: infoProps = {
     session: sideId,
@@ -424,6 +427,7 @@
     running: working,
     approvals,
     questions: asks,
+    subagents: pageStage ? [] : subagents,
   };
   function branchChanged(name: string) {
     branch = name;
@@ -1379,6 +1383,7 @@
               docs={$paneDocs}
               folder={fileTab ? fileFolder : folder}
               plan={sessionHasInfo ? (meta?.plan ?? null) : null}
+              subagents={sessionHasInfo ? subagents : []}
               hasInfo={paneHasInfo}
               infoCount={familyActive}
               width={activePaneWidth}
@@ -1391,6 +1396,7 @@
               drawer={isNarrow && !paneMax}
               on:reveal={() => togglePane(true)}
               on:add={(e) => paneAdd(e.detail.kind, e.detail.url, e.detail.from)}
+              on:openSubagent={(e) => paneSubagent(e.detail.id, e.detail.title)}
               on:pick={(e) => pickPane(e.detail.id)}
               on:close={(e) => paneClose(e.detail.id)}
               on:launcher={() => paneNewTab()}
@@ -1416,6 +1422,7 @@
                   on:moved={(e) => relocated(e.detail.meta)}
                   on:branchChanged={(e) => branchChanged(e.detail.branch)}
                   on:toggleRemote={(e) => setRemote(e.detail.on)}
+                  on:openSubagent={(e) => paneSubagent(e.detail.id, e.detail.title)}
                 />
               </svelte:fragment>
             </SidePane>

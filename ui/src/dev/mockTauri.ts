@@ -223,6 +223,11 @@ function transcript() {
     out.push({ kind: "tool_result", id: `t${i}`, name: "fs.read", ok: true, output: "ok", ms: 12 });
     if (last) {
       const failing = params.get("tests") === "fail";
+      // Subagents: the side pane's Subagents card lists them.
+      out.push({ kind: "tool_call", id: "sub1", name: "Agent", args: { description: "Trace the composer stall", prompt: "Find where typing stalls." } });
+      out.push({ kind: "tool_result", id: "sub1", name: "Agent", ok: true, output: "The thread re-renders on every key.", ms: 41000 });
+      out.push({ kind: "tool_call", id: "sub2", name: "Agent", args: { description: "Check the thread renderer", prompt: "Profile Thread.svelte." } });
+      out.push({ kind: "tool_result", id: "sub2", name: "Agent", ok: true, output: "Fine.", ms: 23000 });
       out.push({ kind: "tool_call", id: "tests", name: "shell.exec", args: { cmd: "cargo test -p parzi-core" } });
       out.push({
         kind: "tool_result",

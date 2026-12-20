@@ -22,6 +22,11 @@
   export let model = "";
   export let effort = "";
   export let folder = "";
+  /** What the thread starts with before its own session: a subagent's
+   *  request and answer. The first message is briefed on these. */
+  export let seed: ChatEvent[] = [];
+  /** The seed is still being answered. */
+  export let seedRunning = false;
 
   const dispatch = createEventDispatcher<{ started: { session: string }; open: { session: string } }>();
 
@@ -85,7 +90,7 @@
       const id = await api.sendMessage({
         sessionId: session || null,
         model: chatModel,
-        prompt: first ? [prompt, sideBrief(parentTitle, eventsNow(), "")].join("\n\n") : prompt,
+        prompt: first ? [prompt, sideBrief(parentTitle, seed.length ? seed : eventsNow(), "")].join("\n\n") : prompt,
         cwd: folder,
         effort: chatEffort,
         attachments,
@@ -145,11 +150,11 @@
     </button>
   {/if}
   <div class="scroll" bind:this={scroller}>
-    {#if stored.length || live.events.length}
+    {#if seed.length || stored.length || live.events.length}
       <Thread
-        events={stored}
+        events={seed.length ? [...seed, ...stored] : stored}
         liveEvents={live.events}
-        streaming={working}
+        streaming={working || (!session && seedRunning)}
         {session}
         {folder}
         {approval}

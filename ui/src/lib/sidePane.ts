@@ -3,7 +3,7 @@ import { readJSON, writeJSON } from "./storage.ts";
 /** What a session's side pane holds: browser pages (page tabs kept out of
  *  the top strip), the files list, files and notes opened in it, the
  *  session's plan, and a New tab that becomes one of them when you pick. */
-export type PaneKind = "browser" | "files" | "file" | "plan" | "chat" | "new";
+export type PaneKind = "browser" | "files" | "file" | "plan" | "chat" | "agents" | "agent" | "new";
 
 export interface PaneItem {
   id: string;
@@ -14,6 +14,9 @@ export interface PaneItem {
   note?: boolean;
   /** A side chat's own session, once its first message went. */
   session?: string;
+  /** A subagent's tab: the tool call that started it, and what it was asked to do. */
+  agent?: string;
+  title?: string;
 }
 
 /** How a tab's pane shows: folded away, beside the stage, or filling it. */

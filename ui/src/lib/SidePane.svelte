@@ -6,6 +6,8 @@
   import FileReader from "./FileReader.svelte";
   import FileTree from "./FileTree.svelte";
   import SideChat from "./SideChat.svelte";
+  import SubagentsPane from "./SubagentsPane.svelte";
+  import { seedOf, type SubagentRow } from "./timeline";
   import ResizeGrip from "./ResizeGrip.svelte";
   import { api, type SessionMeta } from "./api";
   import { INFO_TAB, leafName, underFolder, type PaneState } from "./sidePane";
@@ -23,6 +25,8 @@
   export let folder = "";
   /** The session's plan, shown in a Plan tab. */
   export let plan: SessionMeta["plan"] = null;
+  /** The subagents the session started, shown in a Subagents tab. */
+  export let subagents: SubagentRow[] = [];
   /** What a side chat sits beside: the session on screen and the composer's model. Null where there is no session. */
   export let chat: { parent: string; title: string; model: string; effort: string } | null = null;
   /** Whether the pinned Session info tab is available (active session, not bare Home). */
@@ -44,7 +48,8 @@
 
   const dispatch = createEventDispatcher<{
     /** from: the New tab the pick fills, if any. */
-    add: { kind: "browser" | "files" | "plan" | "chat"; url?: string; from?: string };
+    add: { kind: "browser" | "files" | "plan" | "chat" | "agents"; url?: string; from?: string };
+    openSubagent: { id: string; title: string };
     chatStarted: { id: string; session: string };
     openSession: { id: string };
     pick: { id: string };
@@ -95,11 +100,12 @@
     }, 120);
   }
 
-  const LAUNCH: { kind: "browser" | "files" | "plan" | "chat"; icon: IconName; label: string; hint: string }[] = [
+  const LAUNCH: { kind: "browser" | "files" | "plan" | "chat" | "agents"; icon: IconName; label: string; hint: string }[] = [
     { kind: "browser", icon: "globe", label: "Browser", hint: "Open a web page" },
     { kind: "files", icon: "folder", label: "Files", hint: "Browse project files" },
     { kind: "plan", icon: "plan", label: "Plan", hint: "View session checklist" },
     { kind: "chat", icon: "chat", label: "Side chat", hint: "Ask without leaving the session" },
+    { kind: "agents", icon: "bot", label: "Subagents", hint: "What the agent handed off" },
   ];
   $: steps = plan?.items ?? [];
   $: stepsDone = steps.filter((i) => i.state === "done").length;
@@ -196,6 +202,25 @@
               on:open={(e) => dispatch("openSession", { id: e.detail.session })}
             />
           {/key}
+        {:else if current?.kind === "agents"}
+          <SubagentsPane {subagents} on:openSubagent />
+        {:else if current?.kind === "agent"}
+          {@const item = current}
+          {@const s = subagents.find((x) => x.id === item.agent)}
+          {#key item.id}
+            <SideChat
+              session={item.session ?? ""}
+              seed={s ? seedOf(s) : []}
+              seedRunning={!!s?.running}
+              parent={chat?.parent ?? ""}
+              parentTitle={item.title ?? ""}
+              model={chat?.model ?? ""}
+              effort={chat?.effort ?? ""}
+              {folder}
+              on:started={(e) => dispatch("chatStarted", { id: item.id, session: e.detail.session })}
+              on:open={(e) => dispatch("openSession", { id: e.detail.session })}
+            />
+          {/key}
         {:else if current?.kind === "plan"}
           <div class="plan">
             <div class="plan-head">
@@ -239,9 +264,9 @@
               />
             </form>
             <div class="launch-list">
-              {#each LAUNCH.filter((l) => (l.kind === "chat" || l.kind === "plan" ? !!chat : true)) as l (l.kind)}
-                {@const off = l.kind === "plan" && !steps.length}
-                <button class="go" disabled={off} use:tooltip={off ? "This session has no plan yet" : ""} on:click={() => dispatch("add", { kind: l.kind, from: fills })}>
+              {#each LAUNCH.filter((l) => (l.kind === "chat" || l.kind === "plan" || l.kind === "agents" ? !!chat : true)) as l (l.kind)}
+                {@const off = (l.kind === "plan" && !steps.length) || (l.kind === "agents" && !subagents.length)}
+                <button class="go" disabled={off} use:tooltip={off ? (l.kind === "plan" ? "This session has no plan yet" : "This session started no subagents yet") : ""} on:click={() => dispatch("add", { kind: l.kind, from: fills })}>
                   <Icon name={l.icon} />
                   <span class="go-label">{l.label}</span>
                   <span class="go-hint">{l.hint}</span>

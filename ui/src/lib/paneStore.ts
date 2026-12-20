@@ -178,11 +178,12 @@ function newPanePage(key: string, url: string, id?: string, owner: string | null
   return t;
 }
 
-/** Opens a page, the files list or the plan in the pane; picked from a New
- *  tab (from), it takes that tab's place. There is one files list and one plan. */
-export function paneAdd(kind: "browser" | "files" | "plan" | "chat", url = "", from = "", key = ctx().key) {
+/** Opens a page, the files list, the plan or the subagents in the pane;
+ *  picked from a New tab (from), it takes that tab's place. There is one
+ *  files list, one plan and one subagents list. */
+export function paneAdd(kind: "browser" | "files" | "plan" | "chat" | "agents", url = "", from = "", key = ctx().key) {
   if (!key) return;
-  if (kind === "files" || kind === "plan") {
+  if (kind === "files" || kind === "plan" || kind === "agents") {
     const have = at(key).items.find((i) => i.kind === kind);
     update(key, (p) => withItem(p, have ?? { id: `${kind}-${Date.now().toString(36)}`, kind }, { from }));
     return;
@@ -193,6 +194,13 @@ export function paneAdd(kind: "browser" | "files" | "plan" | "chat", url = "", f
   }
   const t = newPanePage(key, url);
   update(key, (p) => withItem(p, { id: t.id, kind: "browser" }, { from }));
+}
+
+/** A subagent in its own pane tab, drawn as a side chat; one already open comes to the front. */
+export function paneSubagent(agent: string, title: string, key = ctx().key) {
+  if (!key) return;
+  const have = at(key).items.find((i) => i.kind === "agent" && i.agent === agent);
+  update(key, (p) => opened(withItem(p, have ?? { id: `agent-${Date.now().toString(36)}`, kind: "agent", agent, title })));
 }
 
 /** A side chat's first message started its session: kept, so it reopens on it. */

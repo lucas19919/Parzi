@@ -249,3 +249,46 @@ export function replyOf(t: Turn): Extract<Block, { kind: "text" }> | null {
   }
   return null;
 }
+
+/** A subagent the agent started in this session, as the side pane lists it. */
+export interface SubagentRow {
+  id: string;
+  /** What it was asked to do ("Video showcase planner"), or how many. */
+  title: string;
+  running: boolean;
+  ok: boolean;
+  /** What the agent told it to do, in full. */
+  prompt: string;
+  /** What it answered, once it did. */
+  answer: string;
+  ms: number;
+}
+
+/** Every subagent the agent started, oldest first. One still without an
+ *  answer runs while the session streams; once it stopped, it was cut off. */
+export function subagentsOf(events: ChatEvent[], streaming: boolean): SubagentRow[] {
+  const results = new Map<string, Extract<ChatEvent, { kind: "tool_result" }>>();
+  for (const e of events) if (e.kind === "tool_result") results.set(e.id, e);
+  const out: SubagentRow[] = [];
+  const seen = new Set<string>();
+  for (const e of events) {
+    if (e.kind !== "tool_call" || seen.has(e.id)) continue;
+    const w = describeTool(e.name, e.args);
+    if (w.kind !== "subagent" || w.done.startsWith("Messaged")) continue;
+    seen.add(e.id);
+    const many = /^Asked (\d+) subagents$/.exec(w.done);
+    const title = w.target || (many ? `${many[1]} subagents` : "Subagent");
+    const r = results.get(e.id);
+    const args = (e.args && typeof e.args === "object" ? e.args : {}) as Record<string, unknown>;
+    const said = [args.prompt, args.Prompt, args.task, args.Task, args.message].find((v) => typeof v === "string") as string | undefined;
+    out.push({ id: e.id, title, running: !r && streaming, ok: r ? r.ok : false, prompt: said ?? "", answer: r?.output ?? "", ms: r?.ms ?? 0 });
+  }
+  return out;
+}
+
+/** A subagent as a side chat's thread: what it was asked, then its answer. */
+export function seedOf(s: SubagentRow): ChatEvent[] {
+  const out: ChatEvent[] = [{ kind: "user", text: s.prompt || s.title }];
+  if (s.answer) out.push({ kind: "assistant", text: s.answer, done: true });
+  return out;
+}

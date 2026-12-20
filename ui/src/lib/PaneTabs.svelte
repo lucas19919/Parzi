@@ -19,12 +19,14 @@
     if (item.kind === "files") return "Files";
     if (item.kind === "plan") return "Plan";
     if (item.kind === "chat") return "Side chat";
+    if (item.kind === "agents") return "Subagents";
+    if (item.kind === "agent") return item.title || "Subagent";
     if (item.kind === "new") return "New tab";
     if (item.kind === "file") return leafName(item.path ?? "");
     return pageOf(item.id)?.title || "New page";
   }
   function iconOf(item: PaneItem): IconName {
-    return item.kind === "files" ? "folder" : item.kind === "file" ? "file" : item.kind === "plan" ? "plan" : item.kind === "chat" ? "chat" : "globe";
+    return item.kind === "files" ? "folder" : item.kind === "file" ? "file" : item.kind === "plan" ? "plan" : item.kind === "chat" ? "chat" : item.kind === "agents" || item.kind === "agent" ? "bot" : "globe";
   }
   let broken = new Set<string>();
 </script>
