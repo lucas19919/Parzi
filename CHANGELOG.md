@@ -6,6 +6,8 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+## 2.0.10 (2026-12-20)
+
 - Subagents in the side pane: the Session tab lists the ones a session started, with a spinner while each runs and a check once done. Open one, from there or from Subagents in a new tab, and it reads as a side chat: what it was asked, its answer, and a composer to ask about it.
 
 ## 2.0.9 (2026-12-19)
