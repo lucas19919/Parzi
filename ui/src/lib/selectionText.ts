@@ -16,7 +16,6 @@ export function hasMath(sel: Selection | null): boolean {
 
 export function selectionText(sel: Selection | null): string {
   if (!sel?.rangeCount || sel.isCollapsed) return "";
-  if (!hasMath(sel)) return sel.toString().trim();
   const range = sel.getRangeAt(0).cloneRange();
   // Half a formula is no formula: a pick that starts or ends inside one takes all of it.
   const start = formulaOf(range.startContainer);
@@ -24,6 +23,8 @@ export function selectionText(sel: Selection | null): string {
   const end = formulaOf(range.endContainer);
   if (end) range.setEndAfter(end);
   const frag = range.cloneContents();
+  // Footnote numbers and a code block's label and Copy are not the passage.
+  for (const x of frag.querySelectorAll("a.cite, .code-tools, button")) x.parentNode?.removeChild(x);
   for (const k of frag.querySelectorAll(".katex[data-tex]")) {
     const tex = k.getAttribute("data-tex") ?? "";
     const block = !!k.closest(".md-math") || !!k.querySelector('math[display="block"]');

@@ -8,6 +8,7 @@
   import { api, onRunEvent, type ChatEvent, type UiEvent } from "./api";
   import { addCall, addEvent, addReasoning, addResult, addText, emptyLive, reconcile, reveal, type Live } from "./liveEvents";
   import { sideQuotes } from "./paneStore";
+  import { addQuote, withQuotes, type Quote } from "./quotes";
   import { nameOf } from "./providerRows";
   import { eventsNow, permissionMode, refreshThreads, session as sessionState, settle, sideBrief, threadList } from "./sessionController";
   import { tooltip } from "./tooltip";
@@ -61,6 +62,7 @@
     dispatch("model", { model: m, effort: e });
   }
   let attachments: string[] = [];
+  let quotes: Quote[] = [];
   let permission = get(permissionMode);
   let askHeight = 0;
 
@@ -95,8 +97,10 @@
   }
 
   async function send() {
-    const prompt = text.trim();
-    if (!prompt || working) return;
+    const asked = text.trim();
+    if (!asked || working) return;
+    const prompt = withQuotes(asked, quotes);
+    const held = quotes;
     if (!chatModel) {
       error = "Pick a model first.";
       omnibar?.openModels();
@@ -106,6 +110,7 @@
     const files = attachments;
     text = "";
     attachments = [];
+    quotes = [];
     error = "";
     working = true;
     stored = [...stored, { kind: "user", text: prompt } as ChatEvent];
@@ -130,25 +135,27 @@
     } catch (e) {
       error = String(e);
       working = false;
-      text = prompt;
+      text = asked;
+      quotes = held;
       attachments = files;
       stored = stored.slice(0, -1);
     }
   }
 
   /** A message of yours back in the composer, to change and send again. */
-  function edit(t: string) {
+  function edit(t: string, qs: Quote[] = []) {
     text = t;
+    quotes = qs;
     omnibar?.focus();
   }
 
   /** Takes a message back: the chat goes on from before it, its words in the
    *  composer. The first message (or a subagent's own request) has nothing
    *  before it, so taking it back starts the chat afresh. */
-  async function rewind(nth: number, t: string) {
+  async function rewind(nth: number, t: string, qs: Quote[] = []) {
     if (working) return;
     const at = nth - seed.filter((e) => e.kind === "user").length;
-    if (at < 0 || !session) return edit(t);
+    if (at < 0 || !session) return edit(t, qs);
     try {
       if (at === 0) {
         session = "";
@@ -163,7 +170,7 @@
       }
       dispatch("started", { session });
       error = "";
-      edit(t);
+      edit(t, qs);
       void refreshThreads();
     } catch (e) {
       error = String(e);
@@ -207,10 +214,10 @@
   }
 
   /** Quoted text lands in the composer, after whatever is typed there. */
-  function takeQuote(q: Record<string, string>) {
-    const quote = item ? q[item] : "";
-    if (!quote) return;
-    text = text.trim() ? `${text.trimEnd()}\n\n${quote}\n\n` : `${quote}\n\n`;
+  function takeQuote(q: Record<string, Quote[]>) {
+    const taken = item ? q[item] : undefined;
+    if (!taken?.length) return;
+    quotes = taken.reduce(addQuote, quotes);
     queueMicrotask(() =>
       sideQuotes.update((all) => {
         const { [item]: _, ...rest } = all;
@@ -254,8 +261,8 @@
         on:voted={(e) => settle(e.detail.key)}
         on:answered={(e) => settle(e.detail.key)}
         on:openSession={(e) => dispatch("open", { session: e.detail.id })}
-        on:edited={(e) => edit(e.detail.text)}
-        on:rewind={(e) => void rewind(e.detail.nth, e.detail.text)}
+        on:edited={(e) => edit(e.detail.text, e.detail.quotes)}
+        on:rewind={(e) => void rewind(e.detail.nth, e.detail.text, e.detail.quotes)}
         on:retry={() => void retry()}
         on:pickModel={() => omnibar?.openModels()}
       />
@@ -271,12 +278,14 @@
       bind:effort={chatEffort}
       bind:permission
       bind:attachments
+      {quotes}
       {folder}
       folderLocked
       started
       streaming={working}
       board={$board}
       on:send={() => void send()}
+      on:dropQuote={(e) => (quotes = quotes.filter((q) => q.text !== e.detail.text))}
       on:stop={() => void stop()}
     />
   </div>

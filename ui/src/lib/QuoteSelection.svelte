@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import Icon from "./Icon.svelte";
   import { paneQuote } from "./paneStore";
+  import type { Quote } from "./quotes";
   import { hasMath, selectionText } from "./selectionText";
 
   /** Whether this session has a side chat to quote into. */
@@ -13,7 +14,7 @@
   const THREAD = ".workarea .scroll [data-turn], aside.pane .chat [data-turn]";
 
   let at: { x: number; y: number } | null = null;
-  let picked = "";
+  let picked: Quote | null = null;
   let label = "Quote in side chat";
 
   function inThread(node: Node | null): Element | null {
@@ -39,11 +40,11 @@
       x: Math.max(8, Math.min(r.right - 24, window.innerWidth - 180)),
       y: below ? r.bottom + 6 : Math.max(8, (rects[0] ?? r).top - 38),
     };
-    picked = text;
+    picked = { text, from: inPane ? "chat" : "session", who: from.querySelector(".row.user")?.contains(sel.anchorNode) ? "you" : "agent" };
   }
 
   function quote() {
-    paneQuote(picked);
+    if (picked) paneQuote(picked);
     window.getSelection()?.removeAllRanges();
     at = null;
   }

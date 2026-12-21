@@ -1,4 +1,5 @@
 import { tick } from "svelte";
+import { addQuote, type Quote } from "./quotes";
 import { get, writable, type Writable } from "svelte/store";
 import { api } from "./api";
 import { dropTabPrompts } from "./browserState";
@@ -197,18 +198,17 @@ export function paneAdd(kind: "browser" | "files" | "plan" | "chat" | "agents", 
 }
 
 /** Text quoted into a side chat, waiting for that chat's composer, by pane item. */
-export const sideQuotes = writable<Record<string, string>>({});
+export const sideQuotes = writable<Record<string, Quote[]>>({});
 
 /** Selected text as a quote in the side chat: the one in front, else the
  *  last one opened, else a new one. The pane opens on it. */
-export function paneQuote(text: string, key = ctx().key) {
-  const said = text.trim();
+export function paneQuote(quote: Quote, key = ctx().key) {
+  const said = quote.text.trim();
   if (!key || !said) return;
   const p = at(key);
   const chats = p.items.filter((i) => i.kind === "chat");
   const item = chats.find((i) => i.id === p.active) ?? chats[chats.length - 1] ?? { id: `chat-${Date.now().toString(36)}`, kind: "chat" as const };
-  const quote = said.split("\n").map((l) => `> ${l}`.trimEnd()).join("\n");
-  sideQuotes.update((q) => ({ ...q, [item.id]: q[item.id] ? `${q[item.id]}\n\n${quote}` : quote }));
+  sideQuotes.update((q) => ({ ...q, [item.id]: addQuote(q[item.id] ?? [], { ...quote, text: said }) }));
   update(key, (s) => opened(withItem(s, item)));
 }
 

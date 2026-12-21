@@ -6,13 +6,13 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
-- The composer can fold to one line while you read a session: the chevron by the send button turns it on, and it opens again when you point at it, click into it or type.
+- The composer can fold to one line while you read a session: the chevron by the send button turns it on. It slides open when you point at it, click into it or type, and folds again a moment after you leave; the send arrow stays put. A side chat's composer folds the same way.
 - Star models in the model picker to keep them at the top, under Favorites (Ctrl+D stars the one in focus).
 - The composer keeps the model you pick: coming back to a session no longer snaps it back to the one the session last used, and a side chat keeps its own model instead of taking the session's whenever the pane redraws it.
 - Math-heavy chats are much lighter: formulas are drawn by the window itself (MathML) instead of dozens of tiny pieces each, a third of the page in a long study session. Boxed formulas and aligned equations keep the old drawing.
 - Long replies are laid out only where you are reading, and the blurred wallpaper behind a session is blurred once instead of on every scrolled frame.
 - Settings, General shows how much memory Parzi is using, and the log notes it every ten minutes.
-- Select text in a chat and pick "Quote in side chat" to ask about it beside the session; formulas come along as TeX. Copying math out of a chat gives TeX too.
+- Select text in a chat and pick "Quote in side chat": the passage goes on the side chat's composer as a quote card saying where it came from, the agent gets it as the passage you are asking about, and the card stays over your message in the thread. Formulas come along as TeX; footnote numbers stay behind. Copying math out of a chat gives TeX too.
 - A side chat knows its session better: it sees the last few exchanges and can read the rest of that session on its own.
 - A code block's label and Copy sit on a row of their own, so they no longer cover the first line.
 - Side chats drop the "Side session from" label over their first message.

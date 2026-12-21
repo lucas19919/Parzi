@@ -17,6 +17,8 @@
   import { provideSessionLinks } from "./sessionLinks";
   import type { Approval } from "./live";
   import { splitQuotes } from "./oldQuotes";
+  import QuoteCard from "./QuoteCard.svelte";
+  import { splitQuoted, type Quote } from "./quotes";
   import { toast, toastError } from "./toast";
   import { tooltip } from "./tooltip";
   import { formatTime } from "./time";
@@ -58,7 +60,7 @@
     answered: { key: string; session?: string; text?: string };
     proposal: { session: string };
     reviseProposal: void;
-    edited: { text: string };
+    edited: { text: string; quotes: Quote[] };
     forked: void;
     startDraft: void;
     removeDraft: void;
@@ -66,7 +68,7 @@
     compact: void;
     reply: { text: string };
     openSession: { id: string };
-    rewind: { nth: number; text: string };
+    rewind: { nth: number; text: string; quotes: Quote[] };
     pickModel: void;
   }>();
 
@@ -381,8 +383,14 @@
       {#if turn.user}
         {@const u = turn.user}
         {@const images = attachedImages(u.text)}
-        {@const said = splitQuotes(stripMarker(u.text))}
+        {@const asked = splitQuoted(stripMarker(u.text))}
+        {@const said = splitQuotes(asked.text)}
         <div class="row user">
+          {#if asked.quotes.length}
+            <div class="quoted">
+              {#each asked.quotes as q, i (i)}<QuoteCard quote={q} />{/each}
+            </div>
+          {/if}
           <div class="user-line">
             {#if when(u.at)}<span class="when">{when(u.at)}</span>{/if}
             {#if said.text}
@@ -390,14 +398,14 @@
                 <Icon name={copied === u.key ? "check" : "copy"} />
               </button>
             {/if}
-            <button class="copy" use:tooltip={"Edit in composer"} on:click={() => dispatch("edited", { text: said.text })}>
+            <button class="copy" use:tooltip={"Edit in composer"} on:click={() => dispatch("edited", { text: said.text, quotes: asked.quotes })}>
               <Icon name="pencil" />
             </button>
             {#if userNth.has(u.key)}
               <button
                 class="copy"
                 use:tooltip={"Rewind: go on from before this message"}
-                on:click={() => dispatch("rewind", { nth: userNth.get(u.key) ?? 0, text: said.text })}
+                on:click={() => dispatch("rewind", { nth: userNth.get(u.key) ?? 0, text: said.text, quotes: asked.quotes })}
               >
                 <Icon name="rewind" />
               </button>
@@ -665,6 +673,14 @@
     padding-left: calc(var(--space) * 6);
   }
 
+  /* Passages a side chat message asked about, over it. */
+  .quoted {
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--space) * 2);
+    width: min(85%, 520px);
+    margin-bottom: calc(var(--space) * 2);
+  }
   .quotes {
     display: flex;
     flex-wrap: wrap;

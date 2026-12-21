@@ -16,6 +16,8 @@
   import { cubicOut } from "svelte/easing";
   import { open } from "@tauri-apps/plugin-dialog";
   import Icon from "./Icon.svelte";
+  import QuoteCard from "./QuoteCard.svelte";
+  import type { Quote } from "./quotes";
   import ModelPicker from "./ModelPicker.svelte";
   import ProjectMenu from "./ProjectMenu.svelte";
   import { api, type ProviderStatus } from "./api";
@@ -37,6 +39,8 @@
   export let permission = "full";
   export let policy = "";
   export let attachments: string[] = [];
+  /** Passages quoted into a side chat: shown as cards, sent in front of the message. */
+  export let quotes: Quote[] = [];
   /** The file open beside the chat: sent with the message unless dropped. */
   export let context = "";
   export let folder = "";
@@ -59,6 +63,7 @@
 
   const dispatch = createEventDispatcher<{
     send: void;
+    dropQuote: { text: string };
     unhold: { id: string };
     side: void;
     sideHeld: { id: string };
@@ -112,9 +117,10 @@
   // Folded: one line with the send button, while nothing is going on in it.
   // Pointing at it, clicking into it or typing opens it again.
   let pointing = false;
+  let leaveTimer = 0;
   let pickerOpen = false;
   let within = false;
-  $: busy = !!input?.trim() || !!attachments?.length || pickerOpen || permOpen || effortOpen || projOpen || branchOpen || !!slashItems.length || !!atItems.length;
+  $: busy = !!input?.trim() || !!attachments?.length || !!quotes.length || pickerOpen || permOpen || effortOpen || projOpen || branchOpen || !!slashItems.length || !!atItems.length;
   $: folded = $folding && started && !hero && !pointing && !within && !busy;
   let effortStyle = "";
   let projBtn: HTMLButtonElement | null = null;
@@ -204,6 +210,8 @@
 
   $: placeholder = hint
     ? hint
+    : quotes.length
+    ? quotes.length > 1 ? "Ask about these" : "Ask about this"
     : streaming
     ? "Queue a message for when it's done"
     : folder || remoteCwd
@@ -402,8 +410,14 @@
   class:hero
   data-pop-frame
   role="presentation"
-  on:pointerenter={() => (pointing = true)}
-  on:pointerleave={() => (pointing = false)}
+  on:pointerenter={() => {
+    clearTimeout(leaveTimer);
+    pointing = true;
+  }}
+  on:pointerleave={() => {
+    clearTimeout(leaveTimer);
+    leaveTimer = window.setTimeout(() => (pointing = false), 450);
+  }}
   on:focusin={() => (within = true)}
   on:focusout={(e) => (within = !!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)))}
 >
@@ -520,6 +534,13 @@
       </div>
     {/if}
 
+    {#if quotes.length}
+      <div class="quoted" transition:slide={{ duration: SLIDE, easing: cubicOut }}>
+        {#each quotes as q (q.text)}
+          <QuoteCard quote={q} removable on:drop={() => dispatch("dropQuote", { text: q.text })} />
+        {/each}
+      </div>
+    {/if}
     {#if (attachments?.length ?? 0) || context}
       <div class="attachments" transition:slide={{ duration: SLIDE, easing: cubicOut }}>
         {#if context}
@@ -775,24 +796,57 @@
     border-radius: var(--radius);
     box-shadow: none;
   }
-  /* Folded: the message line and the send button, nothing else. */
-  .box.folded {
-    flex-direction: row;
-    align-items: center;
-    gap: calc(var(--space) * 2);
-    padding: calc(var(--space) * 2) calc(var(--space) * 2) calc(var(--space) * 2) calc(var(--space) * 3);
+  /* Folding: the tool row shrinks away and fades while the box keeps its
+     foot, so the message line glides down onto the send button, which never
+     moves: it sits in the box's corner, folded or not. */
+  .tools {
+    height: calc(var(--space) * 6);
+    overflow: clip;
+    overflow-clip-margin: calc(var(--space) * 2);
+    transition:
+      height var(--dur-slow) var(--ease-even),
+      margin var(--dur-slow) var(--ease-even);
   }
-  .box.folded .attachments,
-  .box.folded .held,
+  /* Everything on the tool row but the arrow fades as it goes. */
+  .tools > :global(:not(.acts)),
+  .acts > :not(.go) {
+    transition: opacity var(--dur) ease;
+  }
   .box.folded .tools > :global(:not(.acts)),
   .box.folded .acts > :not(.go) {
-    display: none;
+    opacity: 0;
+  }
+  .acts {
+    padding-right: calc(var(--space) * 8);
+  }
+  .go {
+    position: absolute;
+    right: calc(var(--space) * 3);
+    /* Centred on the tool row; folded, the message line comes down onto
+       that same centre, so the arrow stays where it is. */
+    bottom: calc(var(--space) * 3 - 0.5px);
   }
   .box.folded .tools {
-    flex: none;
+    height: 0;
+    /* Lifts the one line's text onto the arrow's centre. */
+    margin-top: calc(1.45 * var(--fs-base) / 2 - var(--space) * 6);
   }
+  .box.folded .tools > :global(:not(.acts)),
+  .box.folded .acts > :not(.go) {
+    pointer-events: none;
+    visibility: hidden;
+    transition: opacity var(--dur) ease, visibility 0s var(--dur);
+  }
+  .box.folded .quoted,
+  .box.folded .attachments,
+  .box.folded .held {
+    display: none;
+  }
+  /* One line when folded, whatever blank lines were left in it. */
   .box.folded textarea {
-    min-height: 0;
+    height: calc(var(--space) * 6) !important;
+    overflow: hidden;
+    padding-right: calc(var(--space) * 8);
   }
   .fold :global(svg) {
     transition: transform var(--dur) ease;
@@ -1147,6 +1201,13 @@
     display: flex;
     flex-wrap: wrap;
     gap: calc(var(--space) * 2);
+  }
+  .quoted {
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--space) * 2);
+    max-height: 40vh;
+    overflow-y: auto;
   }
   .chip {
     display: inline-flex;
