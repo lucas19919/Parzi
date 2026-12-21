@@ -39,6 +39,7 @@ const MAP = {
   panelRight: "panel-right",
   question: "message-circle-question",
   camera: "camera",
+  star: "star",
 };
 
 // Drawn here, not taken from Lucide: every icon in the top bar, and the

@@ -30,7 +30,15 @@ impl SessionStore {
         }
         let keep = keep
             .ok_or_else(|| ParziError::Validation("that message is not in this session".into()))?;
-        self.fork_as(id, Some(keep), &src.title)
+        let meta = self.fork_as(id, Some(keep), &src.title)?;
+        // A side chat taken back stays under the session it sits beside.
+        match src.parent_id.as_deref().filter(|p| !p.is_empty()) {
+            Some(parent) => {
+                self.set_parent(&meta.id, parent)?;
+                self.get(&meta.id)
+            }
+            None => Ok(meta),
+        }
     }
 
     fn fork_as(&self, id: &str, at_step: Option<usize>, title: &str) -> Result<SessionMeta> {

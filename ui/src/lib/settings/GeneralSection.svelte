@@ -16,6 +16,8 @@
   let web: BrowserPrefs | null = null;
 
   let version = "";
+  let memory = "";
+  const mb = (b: number) => `${Math.round(b / 1048576)} MB`;
 
   $: pct = $dlTotal > 0 ? Math.min(100, Math.round(($dlDone / $dlTotal) * 100)) : 0;
 
@@ -39,6 +41,13 @@
   onMount(() => {
     browserPrefs.get().then((p) => (web = p)).catch(() => {});
     api.appVersion().then((v) => (version = v)).catch(() => {});
+    api
+      .appMemory()
+      .then((m) => {
+        const parts = [m.window && `window ${mb(m.window)}`, m.agents && `agents ${mb(m.agents)}`].filter(Boolean);
+        memory = `Using ${mb(m.app + m.window + m.agents)}${parts.length ? ` (${parts.join(", ")})` : ""}`;
+      })
+      .catch(() => {});
   });
 </script>
 
@@ -47,6 +56,7 @@
     <div class="row row-title"><span>Updates</span></div>
     <div class="row">
       <span class="row-label">Parzi {version}
+        {#if memory}<small>{memory}</small>{/if}
         {#if $updateState === "error"}<small class="bad">Couldn't check for updates.</small>{/if}
       </span>
       <span class="row-ctl auto">

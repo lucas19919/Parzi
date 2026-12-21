@@ -17,6 +17,9 @@ export interface PaneItem {
   /** A subagent's tab: the tool call that started it, and what it was asked to do. */
   agent?: string;
   title?: string;
+  /** A side chat's own model and effort, kept so a redraw does not reset them. */
+  model?: string;
+  effort?: string;
 }
 
 /** How a tab's pane shows: folded away, beside the stage, or filling it. */

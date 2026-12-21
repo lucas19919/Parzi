@@ -6,6 +6,21 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+- The composer can fold to one line while you read a session: the chevron by the send button turns it on, and it opens again when you point at it, click into it or type.
+- Star models in the model picker to keep them at the top, under Favorites (Ctrl+D stars the one in focus).
+- The composer keeps the model you pick: coming back to a session no longer snaps it back to the one the session last used, and a side chat keeps its own model instead of taking the session's whenever the pane redraws it.
+- Math-heavy chats are much lighter: formulas are drawn by the window itself (MathML) instead of dozens of tiny pieces each, a third of the page in a long study session. Boxed formulas and aligned equations keep the old drawing.
+- Long replies are laid out only where you are reading, and the blurred wallpaper behind a session is blurred once instead of on every scrolled frame.
+- Settings, General shows how much memory Parzi is using, and the log notes it every ten minutes.
+- Select text in a chat and pick "Quote in side chat" to ask about it beside the session; formulas come along as TeX. Copying math out of a chat gives TeX too.
+- A side chat knows its session better: it sees the last few exchanges and can read the rest of that session on its own.
+- A code block's label and Copy sit on a row of their own, so they no longer cover the first line.
+- Side chats drop the "Side session from" label over their first message.
+- In a side chat you can take a message back: Edit puts it in the composer, Rewind goes on from before it, and Try again and Switch model work after a usage limit. A side chat taken back stays under its session.
+- When the window stops answering, the log now says which command and window event came last, to find the cause.
+- A side chat filling the window reads like a session: its messages and composer sit in the same centred column instead of stretching edge to edge.
+- Going to another tab and back keeps your place in a chat instead of jumping away; a chat you left at the bottom still follows the reply.
+
 ## 2.0.10 (2026-12-20)
 
 - Subagents in the side pane: the Session tab lists the ones a session started, with a spinner while each runs and a check once done. Open one, from there or from Subagents in a new tab, and it reads as a side chat: what it was asked, its answer, and a composer to ask about it.

@@ -415,6 +415,19 @@ fn rewind_keeps_what_came_before_the_chosen_message() {
 }
 
 #[test]
+fn a_side_chat_taken_back_stays_under_its_session() {
+    let store = open();
+    let main = store.create("Main", "t-rewind-parent", "m").unwrap();
+    let side = store.create("Side", "t-rewind-parent", "m").unwrap();
+    store.set_parent(&side.id, &main.id).unwrap();
+    for e in [user("first"), user("second")] {
+        store.append(&side.id, &e).unwrap();
+    }
+    let r = store.rewind(&side.id, 1).unwrap();
+    assert_eq!(r.parent_id.as_deref(), Some(main.id.as_str()));
+}
+
+#[test]
 fn a_plan_s_document_moves_into_the_session() {
     use parzi_core::store::{PlanStep, SessionPlan};
     let store = open();

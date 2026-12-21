@@ -20,13 +20,14 @@
   import PanelHeader from "./lib/PanelHeader.svelte";
   import SessionInfo from "./lib/SessionInfo.svelte";
   import SidePane from "./lib/SidePane.svelte";
+  import QuoteSelection from "./lib/QuoteSelection.svelte";
   import DotNav from "./lib/DotNav.svelte";
   import { activeHeadingIndex } from "./lib/headings";
   import PaneStrip from "./lib/PaneStrip.svelte";
   import { EMPTY_PANE, INFO_TAB, keepsPane, paneMode, savePanes, type PaneItem } from "./lib/sidePane";
   import {
     bindComposerFocus, infoDefault, infoWidth, narrow, notePaneView, openPane, paneAdd, paneClose,
-    paneChatStarted, paneSubagent, paneContext, paneDoc, paneDocs, paneFile, paneMeetsInfo, paneNewTab, paneOpenFile, panePage, panes,
+    paneChatStarted, paneChatModel, paneSubagent, paneContext, paneDoc, paneDocs, paneFile, paneMeetsInfo, paneNewTab, paneOpenFile, panePage, panes,
     paneWidth, pickPane, resizePane, setPaneMode, toggleInfo, togglePane, DRAWER_ROOM, INFO_MAX, INFO_MIN, PANE_MAX, PANE_MIN,
   } from "./lib/paneStore";
   import FileReader, { fileDoc as diskDoc, imageDoc, isImagePath } from "./lib/FileReader.svelte";
@@ -177,6 +178,8 @@
     focusComposer: () => omnibar?.focus(),
     openModels: () => omnibar?.openModels(),
     scrollToBottom: (smooth) => scrollToBottom(smooth),
+    keepPlace,
+    restorePlace,
     contextFile: () => contextFile,
     infoShown: () => infoShown,
     folder: () => folder,
@@ -337,6 +340,7 @@
   bindComposerFocus(() => omnibar?.focus());
   bindTabHooks({
     selected(next) {
+      keepPlace();
       if (cover && next.id !== coverFor) clearCover();
       if (next.kind === "session") {
         if (next.sessionId) void showSession(next.sessionId);
@@ -541,6 +545,23 @@
   async function scrollToBottom(smooth = false) {
     await tick();
     follow.toBottom(smooth);
+  }
+
+  // Where each chat was read to, so going elsewhere and coming back lands
+  // there again. Nothing kept: it was at the bottom, following the reply.
+  const places = new Map<string, { key: string; offset: number }>();
+  function keepPlace() {
+    if (!shown || !scrollEl || !threadRef) return;
+    const place = follow.holding() ? null : threadRef.placeOf(scrollEl);
+    if (place) places.set(shown, place);
+    else places.delete(shown);
+  }
+  async function restorePlace() {
+    await tick();
+    const place = shown ? places.get(shown) : undefined;
+    if (!place || !scrollEl || !threadRef) return follow.toBottom();
+    follow.release();
+    await threadRef.restore(scrollEl, place);
   }
 
   $: warm(model.split("/")[0]);
@@ -1412,6 +1433,7 @@
               on:attach={(e) => void attachShot(e.detail.id)}
               chat={sessionHasInfo && shown ? { parent: shown, title: meta?.title || tab.title, model: comp.model, effort: comp.effort } : null}
               on:chatStarted={(e) => paneChatStarted(e.detail.id, e.detail.session)}
+              on:chatModel={(e) => paneChatModel(e.detail.id, e.detail.model, e.detail.effort)}
               on:openSession={(e) => openSession(e.detail.id)}
             >
               <svelte:fragment slot="info">
@@ -1426,6 +1448,10 @@
                 />
               </svelte:fragment>
             </SidePane>
+            <QuoteSelection
+              enabled={sessionHasInfo && !!shown}
+              chatInFront={pane?.items.find((i) => i.id === pane?.active)?.kind === "chat"}
+            />
           </div>
         </div>
       {/if}

@@ -36,6 +36,7 @@ anyhow = "1"
 async-trait = "0.1"
 base64 = "0.22"
 ureq = "3"
+sysinfo = { version = "0.40.5", default-features = false, features = ["system"] }
 
 [target."cfg(windows)".dependencies]
 webview2-com = "0.38"

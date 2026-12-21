@@ -51,6 +51,7 @@
     add: { kind: "browser" | "files" | "plan" | "chat" | "agents"; url?: string; from?: string };
     openSubagent: { id: string; title: string };
     chatStarted: { id: string; session: string };
+    chatModel: { id: string; model: string; effort: string };
     openSession: { id: string };
     pick: { id: string };
     close: { id: string };
@@ -192,6 +193,9 @@
           {@const item = current}
           {#key item.id}
             <SideChat
+              item={item.id}
+              pickedModel={item.model ?? ""}
+              pickedEffort={item.effort ?? ""}
               session={item.session ?? ""}
               parent={chat?.parent ?? ""}
               parentTitle={chat?.title ?? ""}
@@ -199,6 +203,7 @@
               effort={chat?.effort ?? ""}
               {folder}
               on:started={(e) => dispatch("chatStarted", { id: item.id, session: e.detail.session })}
+              on:model={(e) => dispatch("chatModel", { id: item.id, ...e.detail })}
               on:open={(e) => dispatch("openSession", { id: e.detail.session })}
             />
           {/key}

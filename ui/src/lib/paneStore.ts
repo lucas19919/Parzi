@@ -196,6 +196,22 @@ export function paneAdd(kind: "browser" | "files" | "plan" | "chat" | "agents", 
   update(key, (p) => withItem(p, { id: t.id, kind: "browser" }, { from }));
 }
 
+/** Text quoted into a side chat, waiting for that chat's composer, by pane item. */
+export const sideQuotes = writable<Record<string, string>>({});
+
+/** Selected text as a quote in the side chat: the one in front, else the
+ *  last one opened, else a new one. The pane opens on it. */
+export function paneQuote(text: string, key = ctx().key) {
+  const said = text.trim();
+  if (!key || !said) return;
+  const p = at(key);
+  const chats = p.items.filter((i) => i.kind === "chat");
+  const item = chats.find((i) => i.id === p.active) ?? chats[chats.length - 1] ?? { id: `chat-${Date.now().toString(36)}`, kind: "chat" as const };
+  const quote = said.split("\n").map((l) => `> ${l}`.trimEnd()).join("\n");
+  sideQuotes.update((q) => ({ ...q, [item.id]: q[item.id] ? `${q[item.id]}\n\n${quote}` : quote }));
+  update(key, (s) => opened(withItem(s, item)));
+}
+
 /** A subagent in its own pane tab, drawn as a side chat; one already open comes to the front. */
 export function paneSubagent(agent: string, title: string, key = ctx().key) {
   if (!key) return;
@@ -206,6 +222,13 @@ export function paneSubagent(agent: string, title: string, key = ctx().key) {
 /** A side chat's first message started its session: kept, so it reopens on it. */
 export function paneChatStarted(id: string, session: string, key = ctx().key) {
   update(key, (p) => ({ ...p, items: p.items.map((i) => (i.id === id ? { ...i, session } : i)) }));
+}
+
+/** A side chat's model choice, kept on its tab. */
+export function paneChatModel(id: string, model: string, effort: string, key = ctx().key) {
+  const have = at(key).items.find((i) => i.id === id);
+  if (!have || (have.model === model && have.effort === effort)) return;
+  update(key, (p) => ({ ...p, items: p.items.map((i) => (i.id === id ? { ...i, model, effort } : i)) }));
 }
 
 /** A page in the side pane of tab `key`, made its front tab; one already

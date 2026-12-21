@@ -489,6 +489,7 @@ function startRun(sid: string, prompt: string) {
 
 const handlers: Record<string, (a: Record<string, unknown>) => unknown> = {
   app_version: () => "0.1.25-dev",
+  app_memory: () => ({ app: 27_000_000, window: 420_000_000, agents: 0 }),
   list_threads: () => sessions,
   get_thread: (a) => {
     if (a.id === "s-new") return [{ ...sessions[0], id: "s-new", title: "New session", status: "active" }, []];

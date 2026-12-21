@@ -154,6 +154,36 @@
   });
 
   let col: HTMLElement | null = null;
+
+  /** Where the reader is: the first turn still in view at the top of
+   *  `scroller`, and how far down into it the view starts. */
+  export function placeOf(scroller: HTMLElement): { key: string; offset: number } | null {
+    const top = scroller.getBoundingClientRect().top;
+    for (const el of col?.querySelectorAll<HTMLElement>("[data-turn]") ?? []) {
+      const r = el.getBoundingClientRect();
+      if (r.bottom > top && el.dataset.turn) return { key: el.dataset.turn, offset: top - r.top };
+    }
+    return null;
+  }
+
+  /** Back to a place from placeOf, first showing earlier turns if it is
+   *  among them. Set again over the next frames, as pictures and code
+   *  blocks settle. */
+  export async function restore(scroller: HTMLElement, place: { key: string; offset: number }) {
+    const at = turns.findIndex((t) => t.key === place.key);
+    if (at < 0) return;
+    if (at < firstShown) visibleTurns = turns.length - at;
+    await tick();
+    const put = () => {
+      const el = col?.querySelector<HTMLElement>(`[data-turn="${CSS.escape(place.key)}"]`);
+      if (el) scroller.scrollTop += el.getBoundingClientRect().top - scroller.getBoundingClientRect().top + place.offset;
+    };
+    put();
+    for (let i = 0; i < 3; i++) {
+      await new Promise((r) => requestAnimationFrame(() => r(null)));
+      put();
+    }
+  }
   /** Scrolls the turn with this key to the top, first showing earlier turns if it is among them. */
   export async function jumpTo(key: string) {
     const at = turns.findIndex((t) => t.key === key);
@@ -238,10 +268,6 @@
       .replace(/\n?\[attached: [^\]]+\]/, "")
       .replace(/\n*<side-task[^>]*>[\s\S]*?<\/side-task>\n*/, "")
       .trimEnd();
-  }
-
-  function sideFrom(text: string): string {
-    return /<side-task from="([^"]*)">/.exec(text)?.[1] ?? "";
   }
 
   function imageUrl(name: string): Promise<string | null> {
@@ -351,14 +377,12 @@
   {#each shownTurns as turn (turn.key)}
     {@const reply = turn === liveTurn ? null : replyOf(turn)}
     {@const folded = turn === liveTurn ? null : foldTurn(turn)}
-    <div class="turn" data-mark={turn.user ? turn.key : undefined}>
+    <div class="turn" data-turn={turn.key} data-mark={turn.user ? turn.key : undefined}>
       {#if turn.user}
         {@const u = turn.user}
         {@const images = attachedImages(u.text)}
         {@const said = splitQuotes(stripMarker(u.text))}
-        {@const from = sideFrom(u.text)}
         <div class="row user">
-          {#if from}<span class="side-from">Side session from {from}</span>{/if}
           <div class="user-line">
             {#if when(u.at)}<span class="when">{when(u.at)}</span>{/if}
             {#if said.text}
@@ -603,11 +627,6 @@
     min-height: var(--h);
     justify-content: center;
     font-size: var(--fs-md);
-    color: var(--muted);
-  }
-  .side-from {
-    margin-bottom: var(--space);
-    font-size: var(--fs-xs);
     color: var(--muted);
   }
   .user-line {

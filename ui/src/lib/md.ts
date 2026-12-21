@@ -3,7 +3,7 @@ import DOMPurify from "dompurify";
 import { writable } from "svelte/store";
 import { toast } from "./toast";
 import { reportMarkdown } from "./mdReport";
-import { mathAt, readableTex } from "./mdMath";
+import { mathAt, mathmlDraws, readableTex, webMathml } from "./mdMath";
 import { splitBlocks } from "./liveBlocks";
 import { bareWebRefs, chipLabel, fileRefHref, fileRefs, gitRefs, vaultRefs, wholeRef, wikiRefs } from "./linkRules";
 import { createSlugger } from "./headings";
@@ -174,15 +174,24 @@ md.validateLink = (url: string) => {
 function texHtml(tex: string, display: boolean): string | null {
   if (!tex.trim() || !katex) return null;
   try {
-    return katex.renderToString(readableTex(tex, display), {
+    const mathml = mathmlDraws(tex);
+    const html = katex.renderToString(readableTex(tex, display), {
       displayMode: display,
       throwOnError: false,
-      output: "html",
+      output: mathml ? "mathml" : "html",
       strict: false,
     });
+    // The TeX stays on the formula, so a copy or a quote of it reads as TeX
+    // (selectionText.ts) rather than one symbol per line.
+    const tagged = html.replace('<span class="katex">', `<span class="katex" data-tex="${escapeAttr(tex)}">`);
+    return mathml ? webMathml(tagged) : tagged;
   } catch {
     return null;
   }
+}
+
+function escapeAttr(v: string): string {
+  return v.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
 md.block.ruler.before(

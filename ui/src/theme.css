@@ -493,6 +493,15 @@ button.info-line.row:hover { background: var(--hover); }
 .msg { line-height: 1.65; user-select: text; }
 .msg p { margin: 0 0 1em; }
 .msg p:last-child { margin-bottom: 0; }
+/* A long reply (a worked solution, a derivation) is laid out only where it
+   is on screen: the thread skips turns out of view (Thread.svelte), and this
+   does the same for the paragraphs, lists and formulas of one long turn.
+   The clip margin lets tall inline math reach past its line. */
+.msg:has(> :nth-child(24)) > :is(p, ul, ol, blockquote, .md-math, h1, h2, h3, h4) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 3em;
+  overflow-clip-margin: 1em;
+}
 .msg h1, .msg h2, .msg h3, .msg h4, .msg h5, .msg h6 { font-weight: 600; letter-spacing: -0.01em; margin: 0.9em 0 0.4em; scroll-margin-top: calc(var(--space) * 3); border-radius: var(--radius-sm); }
 .msg .heading-target { animation: heading-flash 1200ms ease-out; }
 @keyframes heading-flash {
@@ -542,7 +551,10 @@ a:hover { color: var(--link); }
 /* Math a touch larger than the text around it, and room for full-size
    fractions in a line (md.ts readableTex). */
 .msg .katex { font-size: 1.12em; color: var(--text); }
-.msg p:has(.katex .mfrac), .msg li:has(.katex .mfrac) { line-height: 2; }
+.msg p:has(.katex :is(.mfrac, mfrac)), .msg li:has(.katex :is(.mfrac, mfrac)) { line-height: 2; }
+/* Formulas the webview draws itself (MathML, md.ts) use the system's math font. */
+.msg math { font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", math; }
+.md-math math[display="block"] { display: inline-block math; }
 .msg .katex-display { margin: 1em 0; font-size: 1.2em; overflow-x: auto; overflow-y: hidden; }
 .msg .katex-display > .katex { display: inline-block; }
 .md-math { margin: 1em 0; text-align: center; overflow-x: auto; overflow-y: hidden; padding: 0.2em 0; }
@@ -566,11 +578,13 @@ a:hover { color: var(--link); }
 .hljs-addition { color: var(--ok-text); }
 .hljs-deletion { color: var(--bad-text); }
 .hljs-code { color: var(--syn-str); }
+/* The label and Copy have a row of their own above the code, so a long
+   first line never runs under them. */
 .code-tools {
-  position: absolute; top: 6px; right: 6px; z-index: 1; display: flex; align-items: center; gap: calc(var(--space) * 2);
-  padding: var(--space) var(--space) var(--space) calc(var(--space) * 2); background: transparent; border-radius: var(--radius);
+  display: flex; align-items: center; gap: calc(var(--space) * 2);
+  padding: var(--space) var(--space) 0 calc(var(--space) * 4);
 }
-.code-lang { font-family: var(--mono); font-size: var(--fs-xs); color: var(--muted); opacity: 0; transition: opacity var(--dur) ease; }
+.code-lang { margin-right: auto; font-family: var(--mono); font-size: var(--fs-xs); color: var(--muted); opacity: 0; transition: opacity var(--dur) ease; }
 .codeblock:hover .code-lang, .code-tools:focus-within .code-lang { opacity: 1; }
 .code-tools button {
   padding: var(--space) calc(var(--space) * 2); background: var(--fill); border: 1px solid transparent; border-radius: var(--radius-ctl);
@@ -578,9 +592,10 @@ a:hover { color: var(--link); }
   opacity: 0; transition: opacity var(--dur) ease;
 }
 .codeblock:hover .code-tools button, .code-tools:focus-within button { opacity: 1; }
+.code-tools button[data-copy] { margin-left: auto; }
 .code-tools button:hover { background: var(--fill-hover); color: var(--text); }
 .codeblock pre {
-  margin: 0; padding: calc(var(--space) * 3) calc(var(--space) * 4); overflow-x: auto; overflow-y: hidden;
+  margin: 0; padding: var(--space) calc(var(--space) * 4) calc(var(--space) * 3); overflow-x: auto; overflow-y: hidden;
   font-family: var(--mono); font-size: var(--mono-size); line-height: 1.55; tab-size: 4;
 }
 .dl-line { display: inline-block; min-width: 100%; }
@@ -588,7 +603,7 @@ a:hover { color: var(--link); }
 .dl-del { background: color-mix(in srgb, var(--bad) 14%, transparent); }
 /* 20 lines (CLAMP_LINES in md.ts) and the padding: a block folds at the
    height it would reach, so it never grows past it and jumps back. */
-.codeblock.clamped pre { max-height: calc(var(--mono-size) * 1.55 * 20 + var(--space) * 6); position: relative; }
+.codeblock.clamped pre { max-height: calc(var(--mono-size) * 1.55 * 20 + var(--space) * 4); position: relative; }
 /* A long block still being written shows its newest lines. */
 .codeblock.writing pre { display: flex; flex-direction: column-reverse; }
 

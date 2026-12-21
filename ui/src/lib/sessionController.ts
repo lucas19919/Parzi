@@ -9,6 +9,8 @@ import type { Approval } from "./live";
 import { addCall, addEvent, addReasoning, addResult, addText, emptyLive, isUnsaved, reconcile, reveal, type Live } from "./liveEvents";
 import { freshNotice } from "./notifyPrefs";
 import { splitQuotes } from "./oldQuotes";
+import { sideBrief } from "./sideBrief";
+import { takeSessionModel } from "./composerModel";
 import { permissionFor } from "./permission";
 import { nameOf } from "./providerRows";
 import { flushReaderScroll } from "./readerScroll";
@@ -82,6 +84,10 @@ export interface SessionHost {
   focusComposer(): void;
   openModels(): void;
   scrollToBottom(smooth?: boolean): Promise<void> | void;
+  /** Notes where the chat on screen was read to, before another takes its place. */
+  keepPlace(): void;
+  /** Puts the chat back where it was read to; at the bottom if it never was, or was there. */
+  restorePlace(): Promise<void> | void;
   /** The file in front of the side pane, which goes with the next message. */
   contextFile(): string;
   infoShown(): boolean;
@@ -94,6 +100,8 @@ let host: SessionHost = {
   focusComposer: () => {},
   openModels: () => {},
   scrollToBottom: () => {},
+  keepPlace: () => {},
+  restorePlace: () => {},
   contextFile: () => "",
   infoShown: () => false,
   folder: () => "",
@@ -272,6 +280,7 @@ async function showSession(id: string) {
   // so a late reply must also check the tab() is still the one in front.
   const at = get(activeId);
   const targetTab = get(tabs).find((t) => t.id === at);
+  host.keepPlace();
   s.shown = id;
   if (s.unseen[id]) s.unseen = Object.fromEntries(Object.entries(s.unseen).filter(([k]) => k !== id));
   clearLive();
@@ -280,15 +289,14 @@ async function showSession(id: string) {
     s.meta = cached.meta;
     showStored(id, cached.events);
     s.context = { used: cached.meta.context_tokens ?? 0, limit: cached.meta.context_limit ?? 0 };
-    if (targetTab && targetTab.sessionId === id && cached.meta.model) {
-      targetTab.composer.model = cached.meta.model;
+    if (targetTab && targetTab.sessionId === id && takeSessionModel(targetTab.composer, cached.meta.model)) {
       host.composerChanged();
     }
     noteThreads([cached.meta]);
     if (targetTab && targetTab.sessionId === id && cached.meta.title) {
       patchTab(targetTab.id, { title: cached.meta.title });
     }
-    void host.scrollToBottom();
+    void host.restorePlace();
   } else {
     s.meta = null;
     showStored(id, []);
@@ -303,15 +311,14 @@ async function showSession(id: string) {
     if (changed) showStored(id, ev);
     s.context = { used: m.context_tokens ?? 0, limit: m.context_limit ?? 0 };
     const currentTab = get(tabs).find((t) => t.id === at);
-    if (currentTab && currentTab.sessionId === id && m.model) {
-      currentTab.composer.model = m.model;
+    if (currentTab && currentTab.sessionId === id && takeSessionModel(currentTab.composer, m.model)) {
       host.composerChanged();
     }
     noteThreads([m]);
     if (currentTab && currentTab.sessionId === id && m.title) {
       patchTab(currentTab.id, { title: m.title });
     }
-    if (changed) await host.scrollToBottom();
+    if (changed) await host.restorePlace();
   } catch (e) {
     if (my === navSeq) toastError(e);
   }
@@ -694,7 +701,7 @@ async function sideTask(fromHeld = false, itemId?: string) {
 async function launchSide(parent: string, text: string, files: string[]): Promise<string> {
   const aimed = await aimAt(text);
   const where = aimed.folder || (host.remoteOn() ? (s.meta?.cwd ?? "") : host.folder());
-  const prompt = [aimed.text, sideBrief(s.meta?.title || tab().title, eventsNow(), aimed.title)].filter(Boolean).join("\n\n");
+  const prompt = [aimed.text, sideBrief(s.meta?.title || tab().title, eventsNow(), aimed.title, parent)].filter(Boolean).join("\n\n");
   const id = await api.sendMessage({
     sessionId: null,
     model: tab().composer.model,
@@ -728,25 +735,6 @@ async function aimAt(text: string): Promise<{ text: string; folder: string; titl
   return { text: text.replace(m[0], m[1]).trim(), folder: p.folder, title: p.title };
 }
 
-function sideBrief(title: string, evs: ChatEvent[], elsewhere: string): string {
-  const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n).trimEnd()}…` : s);
-  const last = (kind: "user" | "assistant") => {
-    const e = [...evs].reverse().find((x) => x.kind === kind && x.text.trim());
-    return e && "text" in e ? splitQuotes(e.text).text.replace(/\n?\[attached: [^\]]+\]/, "").trim() : "";
-  };
-  const asked = last("user");
-  const said = last("assistant");
-  const from = title.replace(/["<>]/g, "");
-  return [
-    `<side-task from="${from}">`,
-    `This is a side task, started from the session "${from}", which keeps working on its own. Leave that session's work alone${elsewhere ? `, and work in the project ${elsewhere}` : ""}.`,
-    asked ? `That session was asked: ${clip(asked, 600)}` : "",
-    said ? `It last said: ${clip(said, 600)}` : "",
-    "</side-task>",
-  ]
-    .filter(Boolean)
-    .join("\n");
-}
 
 async function rewindTo(nth: number, text: string) {
   const from = s.shown;

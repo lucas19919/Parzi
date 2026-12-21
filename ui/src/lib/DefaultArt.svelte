@@ -20,6 +20,38 @@
     tile = c.toDataURL("image/png");
     return tile;
   }
+
+  /** The picture blurred once, small: shown scaled up behind a session, it
+   *  looks like the live blur it replaces, but the window no longer re-blurs
+   *  the picture under every frame the thread scrolls or streams. */
+  const soft = new Map<string, Promise<string>>();
+  export function softened(url: string): Promise<string> {
+    let hit = soft.get(url);
+    if (!hit) {
+      hit = new Promise<string>((done) => {
+        const img = new Image();
+        img.onload = () => {
+          const w = 96;
+          const h = Math.max(1, Math.round((w * img.naturalHeight) / Math.max(1, img.naturalWidth)));
+          const c = document.createElement("canvas");
+          c.width = w;
+          c.height = h;
+          const ctx = c.getContext("2d");
+          if (!ctx) return done("");
+          // Drawn sharp first, so the blur's edges fade into the picture's
+          // own colours rather than into nothing.
+          ctx.drawImage(img, 0, 0, w, h);
+          ctx.filter = "blur(1.6px) saturate(1.3)";
+          ctx.drawImage(c, 0, 0);
+          c.toBlob((b) => done(b ? URL.createObjectURL(b) : ""), "image/png");
+        };
+        img.onerror = () => done("");
+        img.src = url;
+      });
+      soft.set(url, hit);
+    }
+    return hit;
+  }
 </script>
 
 <script lang="ts">
@@ -38,6 +70,12 @@
      but over by the first frame, so the picture would vanish. A CSS
      transition starts from the first frame that shows the change. */
   let shown = bg;
+  let blurred = "";
+  $: soften(shown);
+  function soften(url: string) {
+    blurred = "";
+    if (url) void softened(url).then((u) => url === shown && (blurred = u));
+  }
   let leaving = false;
   let fallback: ReturnType<typeof setTimeout> | undefined;
   $: follow(bg);
@@ -68,7 +106,8 @@
       in:fade={{ duration: DUR }}
       on:transitionend={(e) => e.target === e.currentTarget && e.propertyName === "opacity" && gone()}
     >
-      <img src={shown} alt="" />
+      <img src={shown} alt="" class:live-blur={!blurred} />
+      {#if blurred}<img class="soft" src={blurred} alt="" />{/if}
       <div class="shade" />
       <div class="veil" />
       <div class="grain" aria-hidden="true" style:background-image={noise ? `url(${noise})` : undefined} />
@@ -132,9 +171,19 @@
     opacity: 0;
     transition: opacity var(--dur-slow) var(--ease-even);
   }
-  .dim img {
+  /* Until the blurred copy is ready, the picture is blurred live. */
+  .dim img.live-blur {
     filter: blur(24px) saturate(1.3);
     transform: scale(1.08);
+  }
+  /* The blurred copy fades in over the picture: Home to a session is one
+     motion, and behind the session nothing is blurred per frame. */
+  img.soft {
+    opacity: 0;
+    transition: opacity var(--dur-slow) var(--ease-even);
+  }
+  .dim img.soft {
+    opacity: 1;
   }
   .dim .veil {
     opacity: 1;

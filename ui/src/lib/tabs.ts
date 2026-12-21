@@ -12,6 +12,8 @@ export interface TabComposerState {
   remote?: boolean;
   remoteCwd?: string;
   worktree?: string;
+  /** The session's model when this composer last took it (composerModel.ts). */
+  seenModel?: string;
 }
 
 function defaultComposer(): TabComposerState {

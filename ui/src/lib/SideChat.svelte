@@ -7,6 +7,7 @@
   import Thread from "./Thread.svelte";
   import { api, onRunEvent, type ChatEvent, type UiEvent } from "./api";
   import { addCall, addEvent, addReasoning, addResult, addText, emptyLive, reconcile, reveal, type Live } from "./liveEvents";
+  import { sideQuotes } from "./paneStore";
   import { nameOf } from "./providerRows";
   import { eventsNow, permissionMode, refreshThreads, session as sessionState, settle, sideBrief, threadList } from "./sessionController";
   import { tooltip } from "./tooltip";
@@ -15,6 +16,8 @@
    *  a quick question that should not go into the main thread. Its first
    *  message carries a brief of what the session was asked and last said,
    *  and starts a child session of it; the rest go to that session. */
+  /** This chat's pane tab, for text quoted into it (paneQuote). */
+  export let item = "";
   export let session = "";
   /** The session this chat sits beside. */
   export let parent = "";
@@ -28,7 +31,7 @@
   /** The seed is still being answered. */
   export let seedRunning = false;
 
-  const dispatch = createEventDispatcher<{ started: { session: string }; open: { session: string } }>();
+  const dispatch = createEventDispatcher<{ started: { session: string }; open: { session: string }; model: { model: string; effort: string } }>();
 
   let stored: ChatEvent[] = [];
   let live: Live = emptyLive();
@@ -37,9 +40,26 @@
   let error = "";
   let scroller: HTMLElement | null = null;
   let omnibar: Omnibar;
-  // Its own model and effort, starting from the session's composer.
-  let chatModel = model;
-  let chatEffort = effort;
+  /** The model picked in this chat before, kept on its pane tab. */
+  export let pickedModel = "";
+  export let pickedEffort = "";
+  // Its own model and effort: the one picked here before, else the one its
+  // chat last ran on (load), else the session's composer. Never the
+  // session's composer again once it has its own: a redraw used to send the
+  // next message to whatever the session was set to.
+  let chatModel = pickedModel || model;
+  let chatEffort = pickedEffort || effort;
+  let ownModel = !!pickedModel;
+  $: keepModel(chatModel, chatEffort);
+  function keepModel(m: string, e: string) {
+    if (!m || (m === pickedModel && e === pickedEffort)) return;
+    // Still the session's composer's: not a choice made here.
+    if (!ownModel && m === model && e === effort) return;
+    pickedModel = m;
+    pickedEffort = e;
+    ownModel = true;
+    dispatch("model", { model: m, effort: e });
+  }
   let attachments: string[] = [];
   let permission = get(permissionMode);
   let askHeight = 0;
@@ -58,6 +78,10 @@
     const id = session;
     const got = await api.getThread(id).catch(() => null);
     if (!got || id !== session) return;
+    if (!ownModel && got[0].model) {
+      chatModel = got[0].model;
+      chatEffort = got[0].effort || chatEffort;
+    }
     const r = reconcile(got[1], live);
     stored = r.stored;
     live = r.live;
@@ -90,7 +114,7 @@
       const id = await api.sendMessage({
         sessionId: session || null,
         model: chatModel,
-        prompt: first ? [prompt, sideBrief(parentTitle, seed.length ? seed : eventsNow(), "")].join("\n\n") : prompt,
+        prompt: first ? [prompt, sideBrief(parentTitle, seed.length ? seed : eventsNow(), "", parent)].join("\n\n") : prompt,
         cwd: folder,
         effort: chatEffort,
         attachments,
@@ -109,6 +133,54 @@
       text = prompt;
       attachments = files;
       stored = stored.slice(0, -1);
+    }
+  }
+
+  /** A message of yours back in the composer, to change and send again. */
+  function edit(t: string) {
+    text = t;
+    omnibar?.focus();
+  }
+
+  /** Takes a message back: the chat goes on from before it, its words in the
+   *  composer. The first message (or a subagent's own request) has nothing
+   *  before it, so taking it back starts the chat afresh. */
+  async function rewind(nth: number, t: string) {
+    if (working) return;
+    const at = nth - seed.filter((e) => e.kind === "user").length;
+    if (at < 0 || !session) return edit(t);
+    try {
+      if (at === 0) {
+        session = "";
+        loadedFor = "";
+        stored = [];
+        live = emptyLive();
+      } else {
+        const m = await api.rewindThread(session, at);
+        session = m.id;
+        loadedFor = "";
+        live = emptyLive();
+      }
+      dispatch("started", { session });
+      error = "";
+      edit(t);
+      void refreshThreads();
+    } catch (e) {
+      error = String(e);
+    }
+  }
+
+  /** Sends your last message again, after a limit or a failed start, on
+   *  the model picked now; the thread keeps one copy of it. */
+  async function retry() {
+    if (!session || working) return;
+    error = "";
+    working = true;
+    try {
+      await api.resendLast({ sessionId: session, model: chatModel, cwd: folder, effort: chatEffort, attachments: [], mode: permission });
+    } catch (e) {
+      error = String(e);
+      working = false;
     }
   }
 
@@ -134,10 +206,28 @@
     void toBottom();
   }
 
+  /** Quoted text lands in the composer, after whatever is typed there. */
+  function takeQuote(q: Record<string, string>) {
+    const quote = item ? q[item] : "";
+    if (!quote) return;
+    text = text.trim() ? `${text.trimEnd()}\n\n${quote}\n\n` : `${quote}\n\n`;
+    queueMicrotask(() =>
+      sideQuotes.update((all) => {
+        const { [item]: _, ...rest } = all;
+        return rest;
+      }),
+    );
+    void tick().then(() => omnibar?.focus());
+  }
+
   onMount(() => {
+    const unQuote = sideQuotes.subscribe(takeQuote);
     const un = onRunEvent(onEvent);
     void tick().then(() => omnibar?.focus());
-    return () => void un.then((f) => f()).catch(() => {});
+    return () => {
+      unQuote();
+      void un.then((f) => f()).catch(() => {});
+    };
   });
 </script>
 
@@ -164,6 +254,10 @@
         on:voted={(e) => settle(e.detail.key)}
         on:answered={(e) => settle(e.detail.key)}
         on:openSession={(e) => dispatch("open", { session: e.detail.id })}
+        on:edited={(e) => edit(e.detail.text)}
+        on:rewind={(e) => void rewind(e.detail.nth, e.detail.text)}
+        on:retry={() => void retry()}
+        on:pickModel={() => omnibar?.openModels()}
       />
     {/if}
   </div>
@@ -202,8 +296,9 @@
     right: calc(var(--space) * 2);
     z-index: 2;
   }
-  /* The thread is laid out for a wide column; here it gets the pane's width.
-     Its foot clears the composer as a session's does. */
+  /* The thread and its composer are a session's: the same reading column,
+     centred, so a side chat filling the window reads like a session. Its
+     foot clears the composer as a session's does. */
   .scroll {
     flex: 1;
     min-height: 0;
@@ -212,7 +307,6 @@
     container-type: inline-size;
     padding-bottom: calc(var(--ask) + calc(var(--space) * 8));
     user-select: text;
-    --read: 100%;
     --blur: none;
   }
   .error {
@@ -220,13 +314,15 @@
     color: var(--bad-text);
     font-size: var(--fs-sm);
   }
-  /* Where the session's composer sits on its card (App.svelte .composer.docked):
-     14px off the foot, 32px in from each side. */
+  /* Where and how wide the session's composer sits on its card (App.svelte
+     .composer.docked): 14px off the foot, centred, the reading width at most
+     and 32px in from each side. */
   .ask {
     position: absolute;
-    left: 32px;
-    right: 32px;
+    left: 50%;
     bottom: 14px;
     z-index: 1;
+    width: min(var(--read), calc(100% - 64px));
+    transform: translateX(-50%);
   }
 </style>

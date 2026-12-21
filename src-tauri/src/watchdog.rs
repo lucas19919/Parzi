@@ -3,6 +3,7 @@
 //! and the window's UI thread (buttons, dialogs, page tabs, the wallpaper).
 
 use std::sync::mpsc::{channel, RecvTimeoutError};
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use tauri::AppHandle;
@@ -14,6 +15,43 @@ const LATE: Duration = Duration::from_millis(1500);
 const UI_GIVE_UP: Duration = Duration::from_secs(5);
 const UI_REPEAT: Duration = Duration::from_secs(10);
 const BLOCKING_TICK: Duration = Duration::from_secs(3);
+
+/// The last command the window ran and the last thing that happened to a
+/// window, with when: a stuck UI thread is most likely still in one of them.
+static LAST_CALL: Mutex<Option<(String, Instant)>> = Mutex::new(None);
+static LAST_EVENT: Mutex<Option<(String, Instant)>> = Mutex::new(None);
+
+fn note(slot: &Mutex<Option<(String, Instant)>>, what: String) {
+    *slot.lock().unwrap_or_else(PoisonError::into_inner) = Some((what, Instant::now()));
+}
+
+pub fn note_call(command: &str) {
+    note(&LAST_CALL, command.to_string());
+}
+
+pub fn note_event(label: &str, event: &tauri::WindowEvent) {
+    let kind = format!("{event:?}");
+    let kind = kind.split(['(', ' ', '{']).next().unwrap_or_default();
+    note(&LAST_EVENT, format!("{kind} on {label}"));
+}
+
+/// `last command quick_close 3 s ago, last window event Resized on main 0 s ago`.
+fn last_seen() -> String {
+    let said = |slot: &Mutex<Option<(String, Instant)>>, what: &str| {
+        slot.lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
+            .map(|(name, at)| format!("last {what} {name} {} s ago", at.elapsed().as_secs()))
+    };
+    [
+        said(&LAST_CALL, "command"),
+        said(&LAST_EVENT, "window event"),
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>()
+    .join(", ")
+}
 
 fn ms(d: Duration) -> u64 {
     u64::try_from(d.as_millis()).unwrap_or(u64::MAX)
@@ -96,8 +134,9 @@ fn ui_beat(app: AppHandle) {
                 }
                 Err(RecvTimeoutError::Timeout) => {
                     tracing::warn!(
-                        "UI thread has not answered for {} s: buttons, dialogs and page tabs are stuck",
-                        UI_GIVE_UP.as_secs()
+                        "UI thread has not answered for {} s: buttons, dialogs and page tabs are stuck ({})",
+                        UI_GIVE_UP.as_secs(),
+                        last_seen()
                     );
                     loop {
                         match rx.recv_timeout(UI_REPEAT) {
@@ -121,5 +160,25 @@ fn ui_beat(app: AppHandle) {
         });
     if let Err(e) = spawned {
         tracing::warn!("watchdog did not start: {e}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_stuck_window_says_what_it_last_did() {
+        note_call("window_fullscreen");
+        note_event("main", &tauri::WindowEvent::Focused(true));
+        let seen = last_seen();
+        assert!(
+            seen.contains("last command window_fullscreen 0 s ago"),
+            "{seen}"
+        );
+        assert!(
+            seen.contains("last window event Focused on main 0 s ago"),
+            "{seen}"
+        );
     }
 }

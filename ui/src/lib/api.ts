@@ -212,6 +212,8 @@ export type ComposerMode = "search" | "build";
 
 export const api = {
   appVersion: () => invoke<string>("app_version"),
+  /** Bytes in memory: the app, its window (the webview) and running agents. */
+  appMemory: () => invoke<{ app: number; window: number; agents: number }>("app_memory"),
   restartApp: () => invoke<void>("restart_app"),
   /** A newer build on the stable channel, or on the dev channel (pre-releases too). */
   updateCheck: (dev: boolean) => invoke<{ version: string; body?: string } | null>("update_check", { dev }),

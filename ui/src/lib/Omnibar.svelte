@@ -1,3 +1,14 @@
+<script context="module" lang="ts">
+  import { writable } from "svelte/store";
+  import { readJSON, writeJSON } from "./storage.ts";
+
+  /** Fold the composer to one line while reading a session (Settings-free:
+   *  the chevron in its tools turns it on and off, for every composer). */
+  const FOLD = "parzi.composerFold.v1";
+  export const folding = writable<boolean>(readJSON(FOLD, false, (v) => typeof v === "boolean"));
+  folding.subscribe((v) => writeJSON(FOLD, v));
+</script>
+
 <script lang="ts">
   import { DUR, SLIDE } from "./motion";
   import { createEventDispatcher, onDestroy, tick } from "svelte";
@@ -98,6 +109,13 @@
   let permStyle = "";
   let effortBtn: HTMLButtonElement | null = null;
   let effortOpen = false;
+  // Folded: one line with the send button, while nothing is going on in it.
+  // Pointing at it, clicking into it or typing opens it again.
+  let pointing = false;
+  let pickerOpen = false;
+  let within = false;
+  $: busy = !!input?.trim() || !!attachments?.length || pickerOpen || permOpen || effortOpen || projOpen || branchOpen || !!slashItems.length || !!atItems.length;
+  $: folded = $folding && started && !hero && !pointing && !within && !busy;
   let effortStyle = "";
   let projBtn: HTMLButtonElement | null = null;
   export let worktree = "";
@@ -379,7 +397,16 @@
   }
 </script>
 
-<div class="ob" class:hero data-pop-frame>
+<div
+  class="ob"
+  class:hero
+  data-pop-frame
+  role="presentation"
+  on:pointerenter={() => (pointing = true)}
+  on:pointerleave={() => (pointing = false)}
+  on:focusin={() => (within = true)}
+  on:focusout={(e) => (within = !!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)))}
+>
   {#if queue.length}
 
     <!-- One card for the queue: what waits and that it sends itself. Click a
@@ -471,7 +498,7 @@
     {/if}
   {/if}
 
-  <div class="box" role="group" aria-label="Composer" on:dragover|preventDefault on:drop|preventDefault={onDrop}>
+  <div class="box" class:folded role="group" aria-label="Composer" on:dragover|preventDefault on:drop|preventDefault={onDrop}>
     {#if slashItems.length || atItems.length}
       <div class="suggest" data-ui-list transition:fade={{ duration: DUR }}>
         {#each slashItems as cmd, i (cmd.name)}
@@ -534,7 +561,7 @@
     />
 
     <div class="tools">
-      <ModelPicker bind:this={picker} bind:value={model} {board} on:unavailable />
+      <ModelPicker bind:this={picker} bind:value={model} bind:open={pickerOpen} {board} on:unavailable />
       {#if efforts.length > 1}
         <button
           bind:this={effortBtn}
@@ -566,6 +593,16 @@
         </button>
       {/if}
       <div class="acts">
+        {#if started && !hero}
+          <button
+            class="icon fold"
+            class:on={$folding}
+            aria-pressed={$folding}
+            aria-label={$folding ? "Keep the composer open" : "Fold the composer while reading"}
+            use:tooltip={$folding ? "Keep the composer open" : "Fold the composer while reading"}
+            on:click={() => folding.update((v) => !v)}
+          ><Icon name="chevDown" /></button>
+        {/if}
         {#if ring}
           <span
             class="icon usage"
@@ -737,6 +774,31 @@
     backdrop-filter: var(--blur);
     border-radius: var(--radius);
     box-shadow: none;
+  }
+  /* Folded: the message line and the send button, nothing else. */
+  .box.folded {
+    flex-direction: row;
+    align-items: center;
+    gap: calc(var(--space) * 2);
+    padding: calc(var(--space) * 2) calc(var(--space) * 2) calc(var(--space) * 2) calc(var(--space) * 3);
+  }
+  .box.folded .attachments,
+  .box.folded .held,
+  .box.folded .tools > :global(:not(.acts)),
+  .box.folded .acts > :not(.go) {
+    display: none;
+  }
+  .box.folded .tools {
+    flex: none;
+  }
+  .box.folded textarea {
+    min-height: 0;
+  }
+  .fold :global(svg) {
+    transition: transform var(--dur) ease;
+  }
+  .fold.on :global(svg) {
+    transform: rotate(180deg);
   }
   textarea {
     width: 100%;

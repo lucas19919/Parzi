@@ -10,6 +10,7 @@
   import { ageOf, checking, refreshBoard } from "./providerStore";
   import { PROVIDER_ORDER, allRows, chipOf, isUsable, nameOf, shownOf, type PickRow } from "./providerRows";
   import { recentModels } from "./tabs";
+  import { favoriteModels, toggleFavorite } from "./favorites";
   import { popover, placeAbove } from "./popover";
   import { tooltip } from "./tooltip";
 
@@ -27,7 +28,8 @@
     rows: PickRow[];
   }
 
-  let open = false;
+  /** Whether the list is showing (the composer stays open while it is). */
+  export let open = false;
   let query = "";
   let index = 0;
   let recent: string[] = [];
@@ -39,7 +41,7 @@
 
   $: shown = shownOf(value, board);
   $: q = query.trim().toLowerCase();
-  $: groups = groupsFor(board, recent, q);
+  $: groups = groupsFor(board, recent, q, $favoriteModels);
   $: flat = groups.flatMap((g) => g.rows);
   $: offsets = groups.map((_, gi) => groups.slice(0, gi).reduce((n, g) => n + g.rows.length, 0));
   $: if (index >= flat.length) index = 0;
@@ -50,10 +52,13 @@
     return !q || `${row.label} ${row.value} ${nameOf(row.provider)}`.toLowerCase().includes(q);
   }
 
-  function groupsFor(board: ProviderStatus[], recent: string[], q: string): Group[] {
+  function groupsFor(board: ProviderStatus[], recent: string[], q: string, favs: string[]): Group[] {
     const rows = allRows(board).filter((r) => r.usable && matches(r, q));
     const out: Group[] = [];
-    const used = q ? [] : recent.map((v) => rows.find((r) => r.value === v)).filter((r): r is PickRow => !!r);
+    const find = (v: string) => rows.find((r) => r.value === v);
+    const starred = q ? [] : favs.map(find).filter((r): r is PickRow => !!r);
+    if (starred.length) out.push({ key: "favorites", label: "Favorites", rows: starred });
+    const used = q ? [] : recent.filter((v) => !favs.includes(v)).map(find).filter((r): r is PickRow => !!r);
     if (used.length) out.push({ key: "recent", label: "Recent", rows: used });
     for (const id of PROVIDER_ORDER) {
       const mine = rows.filter((r) => r.provider === id);
@@ -134,6 +139,9 @@
       e.preventDefault();
       e.stopPropagation();
       if (flat[index]) pick(flat[index]);
+    } else if (e.key.toLowerCase() === "d" && (e.ctrlKey || e.metaKey) && flat[index]) {
+      e.preventDefault();
+      toggleFavorite(flat[index].value);
     } else if (e.key === "Escape") {
       e.stopPropagation();
       open = false;
@@ -175,17 +183,30 @@
         <div class="head t-group">{g.label}</div>
         {#each g.rows as row, j (g.key + row.value)}
           {@const i = offsets[gi] + j}
-          <button
-            class="row"
-            class:active={i === index}
-            class:picked={row.value === value}
-            on:click={() => pick(row)}
-            on:mousemove={() => (index = i)}
-          >
-            <span class="logo">{#if hasMark(row.provider)}<ProviderLogo provider={row.provider} size={14} mono />{/if}</span>
-            <span class="name">{labelOf(row)}</span>
-            <span class="tick">{#if row.value === value}<Icon name="check" />{/if}</span>
-          </button>
+          {@const fav = $favoriteModels.includes(row.value)}
+          <div class="line">
+            <button
+              class="row"
+              class:active={i === index}
+              class:picked={row.value === value}
+              on:click={() => pick(row)}
+              on:mousemove={() => (index = i)}
+            >
+              <span class="logo">{#if hasMark(row.provider)}<ProviderLogo provider={row.provider} size={14} mono />{/if}</span>
+              <span class="name">{labelOf(row)}</span>
+              <span class="tick">{#if row.value === value}<Icon name="check" />{/if}</span>
+            </button>
+            <button
+              class="fav"
+              class:on={fav}
+              class:active={i === index}
+              aria-pressed={fav}
+              aria-label={fav ? `Unstar ${labelOf(row)}` : `Star ${labelOf(row)}`}
+              use:tooltip={fav ? "Remove from favorites (Ctrl+D)" : "Add to favorites (Ctrl+D)"}
+              on:click|stopPropagation={() => toggleFavorite(row.value)}
+              on:mousemove={() => (index = i)}
+            ><Icon name="star" size={12} /></button>
+          </div>
         {/each}
       {:else}
         {#if !idle.length}
@@ -294,6 +315,43 @@
   }
   .row.picked {
     background: var(--selected);
+  }
+  /* The star sits in the row, left of the tick: shown on the row in
+     focus, and always once starred. */
+  .line {
+    position: relative;
+  }
+  .line .tick {
+    margin-left: calc(var(--space) * 6);
+  }
+  .fav {
+    position: absolute;
+    top: 50%;
+    right: calc(var(--space) * 7);
+    display: inline-flex;
+    padding: var(--space);
+    background: transparent;
+    border: none;
+    border-radius: var(--radius-ctl);
+    color: var(--muted);
+    cursor: pointer;
+    opacity: 0;
+    transform: translateY(-50%);
+    transition: opacity var(--dur) ease;
+  }
+  .fav.active,
+  .fav.on,
+  .fav:focus-visible {
+    opacity: 1;
+  }
+  .fav:hover {
+    color: var(--text);
+  }
+  .fav.on {
+    color: var(--accent);
+  }
+  .fav.on :global(svg path) {
+    fill: currentColor;
   }
   .row.active {
     background: var(--hover);
