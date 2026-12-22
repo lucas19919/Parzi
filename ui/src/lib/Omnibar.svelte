@@ -120,6 +120,27 @@
   let leaveTimer = 0;
   let pickerOpen = false;
   let within = false;
+  /** Just folded with the pointer still on it: stays folded until the
+   *  pointer leaves or presses. */
+  let hushed = false;
+
+  /** Focus that keeps the composer open: a control reached by keyboard.
+   *  The message field doesn't count, as it has focus nearly all the time,
+   *  and nor does a button just clicked. */
+  function steering(t: EventTarget | null): t is HTMLElement {
+    return t instanceof HTMLElement && t.tagName !== "TEXTAREA" && t.matches(":focus-visible");
+  }
+
+  function toggleFold() {
+    folding.update((v) => !v);
+    if ($folding) {
+      hushed = true;
+      pointing = false;
+      within = false;
+    }
+    // The chevron fades out under the pointer: typing goes on in the field.
+    textarea?.focus();
+  }
   $: busy = !!input?.trim() || !!attachments?.length || !!quotes.length || pickerOpen || permOpen || effortOpen || projOpen || branchOpen || !!slashItems.length || !!atItems.length;
   $: folded = $folding && started && !hero && !pointing && !within && !busy;
   let effortStyle = "";
@@ -412,14 +433,19 @@
   role="presentation"
   on:pointerenter={() => {
     clearTimeout(leaveTimer);
-    pointing = true;
+    if (!hushed) pointing = true;
   }}
   on:pointerleave={() => {
     clearTimeout(leaveTimer);
+    hushed = false;
     leaveTimer = window.setTimeout(() => (pointing = false), 450);
   }}
-  on:focusin={() => (within = true)}
-  on:focusout={(e) => (within = !!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)))}
+  on:pointerdown={() => {
+    hushed = false;
+    pointing = true;
+  }}
+  on:focusin={(e) => (within = steering(e.target))}
+  on:focusout={(e) => (within = steering(e.relatedTarget) && e.currentTarget.contains(e.relatedTarget))}
 >
   {#if queue.length}
 
@@ -621,7 +647,7 @@
             aria-pressed={$folding}
             aria-label={$folding ? "Keep the composer open" : "Fold the composer while reading"}
             use:tooltip={$folding ? "Keep the composer open" : "Fold the composer while reading"}
-            on:click={() => folding.update((v) => !v)}
+            on:click={toggleFold}
           ><Icon name="chevDown" /></button>
         {/if}
         {#if ring}
