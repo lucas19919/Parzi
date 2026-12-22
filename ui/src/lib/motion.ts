@@ -42,3 +42,5 @@ export function bezier(x1: number, y1: number, x2: number, y2: number): (t: numb
 /** --ease-out: what everything that moves or fades in script uses, so it
  *  keeps pace with what moves in CSS. */
 export const easeOut = bezier(0.16, 1, 0.3, 1);
+/** The same curve as --ease-out, for the Web Animations API. */
+export const EASE_OUT = "cubic-bezier(0.16, 1, 0.3, 1)";

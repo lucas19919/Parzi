@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { createEventDispatcher } from "svelte";
+  import { createEventDispatcher, onDestroy, tick } from "svelte";
   import Icon from "./Icon.svelte";
   import type { IconName } from "./icons";
   import PageView from "./PageView.svelte";
@@ -14,7 +14,7 @@
   import { toAddress, type ArtifactDoc, type Tab } from "./tabs";
   import { tooltip } from "./tooltip";
   import { fade } from "svelte/transition";
-  import { DUR } from "./motion";
+  import { DUR, EASE_OUT, MOVE } from "./motion";
   import { DRAWER_ROOM } from "./paneStore";
 
   export let pane: PaneState;
@@ -45,6 +45,65 @@
   /** The window is too narrow to dock: the pane floats over the stage, and
    *  a click beside it or Escape puts it away. */
   export let drawer = false;
+  /** What the pane belongs to (a tab). Opening or closing it for the same
+   *  tab slides it; a change of tab shows it as it is, at once. */
+  export let key = "";
+
+  // Opening, the pane takes its width at once (easing the width would lay
+  // the thread out again on every frame) and slides in from the stage's
+  // edge, handle and all, on the composer's pace. Closing, it slides back
+  // out over the thread, out of the flow, before it lets go of its width.
+  let aside: HTMLElement;
+  let leaving = false;
+  let wasOpen = open;
+  let wasKey = key;
+  let slide: Animation | null = null;
+  let leaveTimer: ReturnType<typeof setTimeout> | undefined;
+  $: moved(open, key);
+  function moved(now: boolean, at: string) {
+    if (now === wasOpen && at === wasKey) return;
+    const animate = now !== wasOpen && at === wasKey && !maximized && !quiet();
+    wasOpen = now;
+    wasKey = at;
+    slide?.cancel();
+    slide = null;
+    clearTimeout(leaveTimer);
+    leaving = false;
+    if (!animate || !aside) return;
+    const away = `translateX(${aside.offsetWidth || width}px)`;
+    if (now) {
+      slide = aside.animate([{ transform: away }, { transform: "none" }], { duration: MOVE, easing: EASE_OUT });
+    } else {
+      leaving = true;
+      slide = aside.animate([{ transform: "none" }, { transform: away }], { duration: MOVE, easing: EASE_OUT, fill: "forwards" });
+      leaveTimer = setTimeout(() => {
+        leaving = false;
+        slide?.cancel();
+        slide = null;
+      }, MOVE);
+    }
+  }
+  function quiet(): boolean {
+    return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  }
+  onDestroy(() => clearTimeout(leaveTimer));
+  $: shown = open || leaving;
+
+  // Picking another tab in the open pane (the launcher giving way to a side
+  // chat, say) fades the new content in instead of swapping it in one frame.
+  // Not while the pane slides, and not on a change of tab.
+  let card: HTMLElement;
+  let activeWas = pane.active;
+  let activeFor = key;
+  $: picked(pane.active, key);
+  async function picked(active: string, at: string) {
+    const fade = active !== activeWas && at === activeFor && open && !leaving && !quiet();
+    activeWas = active;
+    activeFor = at;
+    if (!fade || (slide && slide.playState === "running")) return;
+    await tick();
+    (card?.firstElementChild as HTMLElement | null)?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: DUR, easing: EASE_OUT });
+  }
 
   const dispatch = createEventDispatcher<{
     /** from: the New tab the pick fills, if any. */
@@ -117,13 +176,15 @@
   <button class="scrim" tabindex="-1" aria-label="Close side pane" transition:fade={{ duration: DUR }} on:click={() => dispatch("dismiss")} />
 {/if}
 <aside
+  bind:this={aside}
   class="pane"
-  class:shut={!open}
+  class:shut={!shown}
+  class:leaving
   class:max={maximized}
   class:joined
   class:drawer
   aria-label="Side pane"
-  style={maximized ? "" : drawer ? `width: ${open ? `min(${width}px, calc(100% - ${DRAWER_ROOM}px))` : "0px"}` : `width: ${open ? width : 0}px`}
+  style={maximized ? "" : drawer ? `width: ${shown ? `min(${width}px, calc(100% - ${DRAWER_ROOM}px))` : "0px"}` : `width: ${shown ? width : 0}px`}
 >
   {#if !maximized && !drawer && open}<ResizeGrip label="Resize side pane" min={minWidth} max={maxWidth} on:resize />{/if}
   {#if handle && !maximized}
@@ -139,7 +200,7 @@
       {#if infoCount > 0 && !open}<span class="edge-dot" aria-hidden="true" />{/if}
     </button>
   {/if}
-  <div class="card" inert={!open} tabindex="-1" data-pane-focus>
+  <div class="card" bind:this={card} inert={!open} tabindex="-1" data-pane-focus>
     {#if showingInfo}
       <div class="body">
         <slot name="info" />
@@ -296,21 +357,15 @@
     flex-direction: column;
     margin: 0 var(--gap) 0 0;
   }
-  /* Opening, the pane takes its width at once (easing the width lays the
-     thread beside it out again on every frame) and its card slides in. */
-  .pane:not(.shut):not(.max) .card {
-    animation: pane-in var(--dur-move) var(--ease-out);
-  }
-  @keyframes pane-in {
-    from {
-      opacity: 0;
-      transform: translateX(calc(var(--space) * 6));
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .pane:not(.shut):not(.max) .card {
-      animation: none;
-    }
+  /* Sliding out: out of the flow, so the thread takes the room at once and
+     glides back while the pane leaves past the stage's right edge. */
+  .pane.leaving {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 2;
+    pointer-events: none;
   }
   .pane.shut {
     margin-right: 0;

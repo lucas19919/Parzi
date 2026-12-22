@@ -8,6 +8,8 @@
   import { startWindowDrag } from "./windowChrome";
   import { tooltip } from "./tooltip";
   import { snapIcons } from "./snapIcons";
+  import { fade } from "svelte/transition";
+  import { DUR, MOVE, easeOut } from "./motion";
 
   export let tabs: Tab[] = [];
   export let activeTabId = "";
@@ -19,8 +21,21 @@
   /** Px from the window's right edge to the side pane's left edge; the
    *  pane's tabs (slot "pane") sit over that span. 0 = no pane tabs. */
   export let paneSpan = 0;
+  /** What the pane belongs to (a tab): its tabs fade in and out as the pane
+   *  slides on the same tab, and come and go at once on a change of tab. */
+  export let paneKey = "";
 
   let endWidth = 0;
+  // Held while the strip fades out, so it keeps its place instead of folding.
+  let stripWidth = 0;
+  $: if (paneSpan > 0) stripWidth = Math.max(0, paneSpan - endWidth);
+  let fadeStrip = true;
+  let stripFor = paneKey;
+  $: stripMoved(paneKey, paneSpan > 0);
+  function stripMoved(key: string, _open: boolean) {
+    fadeStrip = key === stripFor;
+    stripFor = key;
+  }
 
   const dispatch = createEventDispatcher<{
     select: { id: string };
@@ -66,7 +81,12 @@
   </div>
 
   {#if paneSpan > 0}
-    <div class="pane-strip" style:width="{Math.max(0, paneSpan - endWidth)}px">
+    <div
+      class="pane-strip"
+      style:width="{stripWidth}px"
+      in:fade={{ duration: fadeStrip ? MOVE : 0, easing: easeOut }}
+      out:fade={{ duration: fadeStrip ? DUR : 0, easing: easeOut }}
+    >
       <slot name="pane" />
     </div>
   {/if}

@@ -11,7 +11,7 @@ use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Url, Webv
 mod policy;
 
 pub use policy::page_label;
-use policy::{app_origin, http_page, page_navigation};
+use policy::{app_origin, http_page};
 pub(crate) use policy::{classify, same_page, Target};
 
 const BROWSER: &str = "parzi://browser";

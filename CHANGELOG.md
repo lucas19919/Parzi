@@ -6,6 +6,9 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+- Opening and closing the side pane moves everything together: the thread's text slides at the same pace and on the same curve as the composer, the pane slides in from the edge and back out instead of vanishing, and its tabs in the title bar fade with it.
+- A side chat opens at its latest message instead of showing the middle of the thread and jumping down, and one you have opened before shows its messages at once. Picking another tab in the pane fades it in.
+
 - Switching tabs is much smoother. The last three sessions you read stay ready, so going back to one shows it at once, where you left it, instead of rebuilding it (a long study session took about half a second each way).
 - No more stutter when opening the side pane or moving between Home and a session. The pane opens at full width and slides its card in, instead of squeezing the thread frame by frame. Glass blur no longer animates. In a session the composers are solid rather than frosted, which spares the graphics card hundreds of milliseconds per change.
 - A custom wallpaper behind a session is blurred once, as intended: it was being blurred live on every frame, which kept the frame rate low.

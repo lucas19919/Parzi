@@ -1,3 +1,4 @@
+use super::policy::page_navigation;
 use super::*;
 
 #[test]

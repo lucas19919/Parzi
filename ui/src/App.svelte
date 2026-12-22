@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { DUR, easeOut } from "./lib/motion";
+  import { DUR, EASE_OUT, MOVE, easeOut } from "./lib/motion";
   import { onMount, tick, type ComponentProps } from "svelte";
   import { fade } from "svelte/transition";
   import { api, brain, deskSync, type ChatEvent } from "./lib/api";
@@ -353,6 +353,23 @@
   // The pane's left edge, from the window's right: its width, the card's border and margin.
   $: paneSpan = (paneDrawer ? Math.min(activePaneWidth, innerWidth - DRAWER_ROOM) : activePaneWidth) + 1 + 8;
   $: shift = Math.round((paneShown && !paneDrawer ? activePaneWidth : 0) / 2);
+  // The pane opening or closing moves the thread's column by half its width
+  // in one layout; slide it there from where it was, on the composer's pace,
+  // so the text and the composer travel together. Only the pane toggling on
+  // the same session: a tab switch or a resize drag moves at once.
+  let workareaEl: HTMLElement | null = null;
+  let glideFrom = { open: paneShown, shift, key: paneKey, id: shown };
+  $: glideThread(paneShown, shift, paneKey, shown);
+  function glideThread(open: boolean, to: number, key: string, id: string | null) {
+    const was = glideFrom;
+    glideFrom = { open, shift: to, key, id };
+    if (open === was.open || to === was.shift || was.key !== key || was.id !== id) return;
+    if (reduced || !workareaEl) return;
+    workareaEl.animate([{ transform: `translateX(${to - was.shift}px)` }, { transform: "none" }], {
+      duration: MOVE,
+      easing: EASE_OUT,
+    });
+  }
   $: savePanes(Object.fromEntries(Object.entries($panes).filter(([k, v]) => keepsPane(v) && $tabs.some((t) => t.id === k))));
   $: if (paneActive?.kind === "file" && paneActive.path && !$paneDocs[paneActive.id]) void loadPaneDoc(paneActive);
   // The file in front of this tab's side pane goes with each message, as a
@@ -774,6 +791,7 @@
       panelCount={familyActive}
       on:panel={() => toggleInfo()}
       paneSpan={paneShown ? paneSpan : 0}
+      {paneKey}
     >
       <PaneStrip
         slot="pane"
@@ -872,7 +890,7 @@
             <!-- The last few sessions read, each in its own scroll box: the
                  one in front shows, the rest wait hidden with their layout
                  kept, so going back to one is a reveal, not a rebuild. -->
-            <div class="workarea" class:away={!threadUp}>
+            <div class="workarea" class:away={!threadUp} bind:this={workareaEl}>
               {#if threadUp && threadMarks.length >= 2}
                 <DotNav
                   label="Your messages"
@@ -942,6 +960,7 @@
               joined={!bareStage}
               handle={!pageStage}
               drawer={isNarrow && !paneMax}
+              key={paneKey}
               on:reveal={() => togglePane(true)}
               on:add={(e) => paneAdd(e.detail.kind, e.detail.url, e.detail.from)}
               on:openSubagent={(e) => paneSubagent(e.detail.id, e.detail.title)}

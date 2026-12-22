@@ -1,3 +1,16 @@
+<script lang="ts" context="module">
+  import type { ChatEvent as Seen } from "./api";
+  /** The last messages each side chat showed, by session; a handful, newest last. */
+  const lastSeen = new Map<string, Seen[]>();
+  const KEEP_SEEN = 12;
+  function remember(session: string, events: Seen[]) {
+    if (!events.length) return;
+    lastSeen.delete(session);
+    lastSeen.set(session, events);
+    while (lastSeen.size > KEEP_SEEN) lastSeen.delete(lastSeen.keys().next().value as string);
+  }
+</script>
+
 <script lang="ts">
   import { createEventDispatcher, onMount, tick } from "svelte";
   import { get } from "svelte/store";
@@ -6,7 +19,8 @@
   import { board } from "./providerStore";
   import Thread from "./Thread.svelte";
   import { api, onRunEvent, type ChatEvent, type UiEvent } from "./api";
-  import { addCall, addEvent, addReasoning, addResult, addText, emptyLive, reconcile, reveal, type Live } from "./liveEvents";
+  import { addCall, addEvent, addReasoning, addResult, addText, emptyLive, reconcile, reveal, sameEvents, type Live } from "./liveEvents";
+  import { DUR, EASE_OUT } from "./motion";
   import { sideQuotes } from "./paneStore";
   import { settledHeight } from "./settledHeight";
   import { addQuote, withQuotes, type Quote } from "./quotes";
@@ -35,7 +49,9 @@
 
   const dispatch = createEventDispatcher<{ started: { session: string }; open: { session: string }; model: { model: string; effort: string } }>();
 
-  let stored: ChatEvent[] = [];
+  // What this chat showed last time, so opening it again draws its messages
+  // in the first frame instead of an empty pane that fills a moment later.
+  let stored: ChatEvent[] = (session && lastSeen.get(session)) || [];
   let live: Live = emptyLive();
   let working = false;
   let text = "";
@@ -86,15 +102,38 @@
       chatEffort = got[0].effort || chatEffort;
     }
     const r = reconcile(got[1], live);
-    stored = r.stored;
+    const arriving = !stored.length && r.stored.length > 0;
+    stored = sameEvents(stored, r.stored);
     live = r.live;
     working = got[0].status === "active" || got[0].status === "queued";
-    void toBottom();
+    remember(id, stored);
+    await toBottom();
+    if (arriving) settleAtBottom();
+    // First sight of this chat's messages: they fade in at the bottom rather
+    // than appear at the top and jump down.
+    if (arriving) scroller?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: DUR, easing: EASE_OUT });
   }
 
   async function toBottom() {
     await tick();
-    scroller?.scrollTo({ top: scroller.scrollHeight });
+    if (scroller) scroller.scrollTop = scroller.scrollHeight;
+  }
+
+  /** Just opened, a long thread draws its older turns a frame after the
+   *  newest: held at the bottom as it grows, before each paint, so the view
+   *  never shows the middle and snaps down. Reaching up lets go. */
+  function settleAtBottom(ms = 600) {
+    const node = scroller;
+    if (!node) return;
+    const ro = new ResizeObserver(() => (node.scrollTop = node.scrollHeight));
+    ro.observe(node);
+    for (const child of Array.from(node.children)) ro.observe(child);
+    const stop = () => {
+      ro.disconnect();
+      node.removeEventListener("wheel", stop);
+    };
+    node.addEventListener("wheel", stop, { passive: true });
+    setTimeout(stop, ms);
   }
 
   async function send() {
@@ -231,8 +270,14 @@
   onMount(() => {
     const unQuote = sideQuotes.subscribe(takeQuote);
     const un = onRunEvent(onEvent);
+    // Messages kept from last time: at the bottom before the first paint.
+    if (stored.length && scroller) {
+      scroller.scrollTop = scroller.scrollHeight;
+      settleAtBottom();
+    }
     void tick().then(() => omnibar?.focus());
     return () => {
+      if (session) remember(session, stored);
       unQuote();
       void un.then((f) => f()).catch(() => {});
     };
