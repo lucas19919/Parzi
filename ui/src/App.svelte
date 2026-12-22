@@ -1,19 +1,16 @@
 <script lang="ts">
-  import { DUR } from "./lib/motion";
-  import { onMount, tick } from "svelte";
-  import { fade, fly } from "svelte/transition";
-  import { cubicOut } from "svelte/easing";
-  import { ask } from "@tauri-apps/plugin-dialog";
-  import { getCurrentWebview } from "@tauri-apps/api/webview";
-  import { api, brain, deskSync, onBrowser, onBrowserKey, onBrowserOpen, onDesk, onOpenFiles, onResync, onRunEvent, type ChatEvent, type PageEvent, type SessionMeta } from "./lib/api";
-  import type { OpenFileDetail, OpenNoteDetail } from "./lib/links";
-  import { scrollKey } from "./lib/readerScroll";
-  import { deskAnswer, onBrowserAsk } from "./lib/api";
-  import { defineActions, describeActions, runAction } from "./lib/actions";
-  import { click as clickControl, screen as readScreen, type as typeControl } from "./lib/appScreen";
-  import { addPrompt, dropTabPrompts } from "./lib/browserState";
-  import { recordFavicon } from "./lib/browserData";
-  import { writeStore } from "./lib/storage";
+  import { DUR, easeOut } from "./lib/motion";
+  import { onMount, tick, type ComponentProps } from "svelte";
+  import { fade } from "svelte/transition";
+  import { api, brain, deskSync, type ChatEvent } from "./lib/api";
+  import { defineActions } from "./lib/actions";
+  import { familyActive as familyActiveOf, heldRowsOf, keepThread, problemReportUrl, recentFolderOf, settingsSectionFor, whereNow as whereNowOf } from "./lib/appRules";
+  import { runDeskCmd, type DeskHost } from "./lib/deskCommands";
+  import { createOpeners } from "./lib/openers";
+  import { navigatePage, pageEventHandler, recoverPage } from "./lib/pageEvents";
+  import { listenWindow, pollUsage, watchRemote } from "./lib/windowEvents";
+  import Toasts from "./lib/Toasts.svelte";
+  import { readStore, writeStore } from "./lib/storage";
   import TopBar from "./lib/TopBar.svelte";
   import DefaultArt from "./lib/DefaultArt.svelte";
   import Omnibar from "./lib/Omnibar.svelte";
@@ -24,65 +21,54 @@
   import DotNav from "./lib/DotNav.svelte";
   import { activeHeadingIndex } from "./lib/headings";
   import PaneStrip from "./lib/PaneStrip.svelte";
-  import { EMPTY_PANE, INFO_TAB, keepsPane, paneMode, savePanes, type PaneItem } from "./lib/sidePane";
+  import { EMPTY_PANE, INFO_TAB, keepsPane, paneMode, savePanes } from "./lib/sidePane";
   import {
-    bindComposerFocus, infoDefault, infoWidth, narrow, notePaneView, openPane, paneAdd, paneClose,
-    paneChatStarted, paneChatModel, paneSubagent, paneContext, paneDoc, paneDocs, paneFile, paneMeetsInfo, paneNewTab, paneOpenFile, panePage, panes,
+    bindComposerFocus, infoDefault, infoWidth, narrow, notePaneView, paneAdd, paneClose,
+    paneChatStarted, paneChatModel, paneSubagent, paneContext, paneDocs, paneMeetsInfo, paneNewTab, paneOpenFile, panes,
     paneWidth, pickPane, resizePane, setPaneMode, toggleInfo, togglePane, DRAWER_ROOM, INFO_MAX, INFO_MIN, PANE_MAX, PANE_MIN,
   } from "./lib/paneStore";
-  import FileReader, { fileDoc as diskDoc, imageDoc, isImagePath } from "./lib/FileReader.svelte";
+  import FileReader from "./lib/FileReader.svelte";
   import FindBar from "./lib/FindBar.svelte";
   import ImageViewer from "./lib/ImageViewer.svelte";
   import Thread from "./lib/Thread.svelte";
+  import KeptThread from "./lib/KeptThread.svelte";
+  import { settledHeight } from "./lib/settledHeight";
   import PageView from "./lib/PageView.svelte";
-  import ManagerView from "./lib/ManagerView.svelte";
+  import BackCorner from "./lib/BackCorner.svelte";
   import ArtifactCard from "./lib/widgets/ArtifactCard.svelte";
   import Onboarding from "./lib/Onboarding.svelte";
-  import { onboarded, recordVisit, titleVisit } from "./lib/browserData";
-  import { activeId, addTab, bindTabHooks, closeTab, moveStripTab, patchTab, selectTab, tabs, tabsKey } from "./lib/tabStore";
-  import Settings from "./lib/Settings.svelte";
-  import Icon from "./lib/Icon.svelte";
-  import { board, ensureBoard, refreshUsage } from "./lib/providerStore";
-  import { isRemote, loadRemoteInfo, onRemoteStatus, refreshRemoteBoard, remote, remoteBoard, remoteInfo } from "./lib/remote";
+  import { onboarded } from "./lib/browserData";
+  import { activeId, bindTabHooks, closeTab, moveStripTab, patchTab, selectTab, tabs, tabsKey } from "./lib/tabStore";
+  import StageCover from "./lib/StageCover.svelte";
+  import { board, ensureBoard } from "./lib/providerStore";
+  import { isRemote, loadRemoteInfo, refreshRemoteBoard, remote, remoteBoard, remoteInfo } from "./lib/remote";
   import { permissionFor } from "./lib/permission";
   import { provideClearSessions } from "./lib/sessions";
-  import { applyThemeCss, refreshBackground } from "./lib/theme";
-  
+  import { applyThemeCss } from "./lib/theme";
+
   import { checkForUpdatesSoon } from "./lib/updateStore";
-  import { artifactTab, displayTitle, ensureComposer, hostOf, pageTab, placeTab, sessionTab, type ArtifactDoc, type Tab, type TabComposerState } from "./lib/tabs";
+  import { ensureComposer, hostOf, placeTab, sessionTab, type Tab, type TabComposerState } from "./lib/tabs";
   import { subagentsOf } from "./lib/timeline";
 
   import { sessionMarks, watchActivity, type SessionMark } from "./lib/activity";
-  
-  import { toast, toastError, toasts, notify, chime, dismissToast } from "./lib/toast";
-  import { freshNotice } from "./lib/notifyPrefs";
+
+  import { toast, toastError } from "./lib/toast";
   import { nameOf } from "./lib/providerRows";
   import { follower } from "./lib/follow";
-  
-  import { heldLabel } from "./lib/held";
+
   import { echoOf, isPaused, phaseOf, tabKey, workingSet } from "./lib/sendState";
   import { covered, setOverlay } from "./lib/overlay";
-  import { tooltip } from "./lib/tooltip";
-  
-  import { reveal } from "./lib/liveEvents";
-  import { deskRows, type DeskCmd } from "./lib/desk";
+
+  import { deskRows } from "./lib/desk";
   import { appActions, onKey, shortcut, type CommandHost } from "./lib/commands";
-  import { act, answerProposal, bellWhenDone, bindSessionHost, clearFinishedSessions, compact, dropApproval, dropCachedThread, dropQueued, fillDraft, fork, keepDraft, moveQueued, noteBranch, noteThreads, onEvent, permissionMode, persistDrafts, pinSession, refreshThreads, relocated, reload, remove, resumeQueue, retryLast, rewindTo, send, sendHeldNow, sendReply, session, settle, showDraft, showSession, sideTask, startDraft, stop, threadList, unhold } from "./lib/sessionController";
+  import { answerProposal, bindSessionHost, clearFinishedSessions, compact, dropQueued, fillDraft, fork, keepDraft, moveQueued, noteBranch, noteThreads, permissionMode, persistDrafts, pinSession, relocated, remove, resumeQueue, retryLast, rewindTo, send, sendHeldNow, sendReply, session, settle, showDraft, showSession, sideTask, startDraft, stop, threadList, unhold } from "./lib/sessionController";
 
   const reduced = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const motion = reduced ? { duration: 0 } : { duration: 200, easing: cubicOut };
+  const motion = reduced ? { duration: 0 } : { duration: DUR, easing: easeOut };
 
   // The last wallpaper, shown at once on a reload; the backend's answer replaces it.
-  let bg = (() => {
-    try {
-      return localStorage.getItem("parzi.bg.last") ?? "";
-    } catch {
-      return "";
-    }
-  })();
-  $: try {
-    localStorage.setItem("parzi.bg.last", bg);
-  } catch {}
+  let bg = readStore("parzi.bg.last") ?? "";
+  $: writeStore("parzi.bg.last", bg);
   // Surfaces are glass over a picture and matte without one (theme.css).
   $: document.documentElement.toggleAttribute("data-wallpaper", !!bg);
 
@@ -100,11 +86,7 @@
   let policy = "";
   $: working = workingSet(sends);
   $: sending = phaseOf(sends, tab.sessionId ?? tabKey(tab.id)) === "sending";
-  $: heldRows = (tab.kind === "session" && shown ? sends.queue[shown] ?? [] : []).map((item) => ({
-    id: item.id,
-    text: heldLabel(item),
-    detail: item.files.length ? `${item.files.length} file${item.files.length === 1 ? "" : "s"}` : "",
-  }));
+  $: heldRows = heldRowsOf(tab.kind === "session" && shown ? sends.queue[shown] ?? [] : []);
   $: queueIsPaused = !!shown && isPaused(sends, shown);
   // The message just sent shows until the store has it.
   $: echoText = echoOf(sends, shown ?? (tab.kind === "session" && !tab.sessionId ? tabKey(tab.id) : ""))?.text ?? null;
@@ -127,33 +109,7 @@
     { input: comp.input, attachments: comp.attachments },
   );
 
-  function hostSessionOf(id: string): string | null {
-    let cur = threads.find((t) => t.id === id)?.parent_id ?? null;
-    for (let guard = 0; cur && guard < 50; guard++) {
-      if ($tabs.some((t) => t.kind === "session" && t.sessionId === cur)) return cur;
-      cur = threads.find((t) => t.id === cur)?.parent_id ?? null;
-    }
-    return null;
-  }
-
-  $: familyActive = (() => {
-    if (!shown) return 0;
-    const parent = new Map(threads.map((t) => [t.id, t.parent_id]));
-    let n = 0;
-    for (const t of threads) {
-      if (t.id === shown || !(t.status === "active" || t.status === "queued" || working.has(t.id))) continue;
-      let cur = t.parent_id;
-      let guard = 0;
-      while (cur && guard++ < 50) {
-        if (cur === shown) {
-          n++;
-          break;
-        }
-        cur = parent.get(cur);
-      }
-    }
-    return n;
-  })();
+  $: familyActive = familyActiveOf(threads, shown, working);
 
   let innerWidth = 1280;
   let settingsSection = "general";
@@ -195,9 +151,7 @@
     comp.remote = on;
     comp = comp;
     preferRemote = on;
-    try {
-      localStorage.setItem("parzi.remote.prefer", on ? "1" : "0");
-    } catch {}
+    writeStore("parzi.remote.prefer", on ? "1" : "0");
     if (!on) return;
     try {
       remoteInfo.set(await remote.connect());
@@ -207,9 +161,7 @@
       comp.remote = false;
       comp = comp;
       preferRemote = false;
-      try {
-        localStorage.setItem("parzi.remote.prefer", "0");
-      } catch {}
+      writeStore("parzi.remote.prefer", "0");
     }
   }
   let project: { slug: string; title: string; tokens: number } | null = null;
@@ -336,7 +288,6 @@
   // project files, opened files and the plan, and how the pane shows
   // (closed, docked or maximized). Sessions, Home and an open file each
   // have one; a session's, and a page tab's, has the pinned Session info.
-  let paneLoading = new Set<string>();
   bindComposerFocus(() => omnibar?.focus());
   bindTabHooks({
     selected(next) {
@@ -438,46 +389,22 @@
     noteBranch(name);
   }
 
-  /** A file or note shown as a tab in the session's side pane; false
-   *  when there is no session pane to show it in. */
-  function paneShowDoc(doc: ArtifactDoc, path: string, note = false): boolean {
-    const key = paneKey;
-    if (!key || !sessionHasInfo) return false;
-    paneFile(key, doc, path, note);
-    openPane(key);
-    return true;
-  }
-
-  /** A file opened on its own: a session tab whose side pane fills the
-   *  window with it. Folding the pane back gives the composer beside it. */
-  function openFileSession(doc: ArtifactDoc, path: string, note = false) {
-    const id = `file:${path}`;
-    const host = $tabs.find((t) => t.kind === "session" && !t.sessionId && t.filePath === path && $panes[t.id]?.items.some((i) => i.id === id));
-    if (host) {
-      paneFile(host.id, doc, path, note, { max: true });
-      selectTab(host.id);
-      return;
-    }
-    const t: Tab = { ...sessionTab(null, doc.title), filePath: path, cwd: folder || recentFolder() };
-    t.composer = ensureComposer(t.composer);
-    $tabs = placeTab($tabs, t, $activeId, null);
-    paneFile(t.id, doc, path, note, { max: true });
-    selectTab(t.id);
-  }
-
-  async function loadPaneDoc(item: PaneItem) {
-    if (!item.path || paneLoading.has(item.id)) return;
-    const key = paneKey;
-    const info = sessionHasInfo;
-    paneLoading.add(item.id);
-    const doc = await readDoc(item.path, !!item.note).catch(() => null);
-    paneLoading.delete(item.id);
-    if (doc) paneDoc(item.id, doc);
-    else {
-      toast(`Couldn't open ${item.path.split(/[\/]/).pop()}`, true);
-      paneClose(item.id, key, info);
-    }
-  }
+  // Pages, sessions, files and notes open through lib/openers, which reads
+  // what this window shows through these.
+  const { openPage, openFromPage, openSession, openFile, openNote, openArtifact, loadPaneDoc, drainPendingFiles, hydrateRestoredFiles, updateDocContent, showFileFor } =
+    createOpeners({
+      tab: () => tab,
+      group: () => group,
+      paneKey: () => paneKey,
+      paneHere: () => paneHere,
+      sessionHasInfo: () => sessionHasInfo,
+      folder: () => folder,
+      recentFolder: () => recentFolder(),
+      threads: () => threads,
+      hasEvents: () => events.length > 0,
+      coverOn: () => coverOn,
+      clearCover: () => clearCover(),
+    });
 
   /** A picture of the pane's page, attached to the message being written. */
   async function attachShot(id: string) {
@@ -515,8 +442,50 @@
   const follow = follower();
 
   // The dot column beside the thread: one dot per message you sent.
-  let threadRef: Thread | null = null;
-  let threadMarks: { key: string; label: string; tone: "" | "wait" | "bad" }[] = [];
+  // Sessions whose threads stay built, the one in front first; each keeps
+  // the props it last showed with, so a hidden one doesn't change.
+  const KEEP = 3;
+  type Mark = { key: string; label: string; tone: "" | "wait" | "bad" };
+  let keptIds: string[] = [];
+  let kept: Record<string, ComponentProps<Thread>> = {};
+  let scrollEls: Record<string, HTMLElement | null> = {};
+  let threadRefs: Record<string, KeptThread | null> = {};
+  let marksOf: Record<string, Mark[]> = {};
+  $: threadUp = hasSession && !coverOn && !(fileTab && tab.doc);
+  $: threadProps = {
+    sessions: threads,
+    events,
+    liveEvents: live.events,
+    draft: meta?.status === "draft" ? { title: meta.title, brief: meta.brief ?? "" } : null,
+    draftStarting: sending,
+    approval,
+    question: openQuestion,
+    proposal,
+    request: openRequest,
+    askerTitle: threads.find((t) => t.id === (openQuestion?.session ?? openRequest?.session ?? approval?.session ?? shown))?.title ?? "",
+    agentName: nameOf(threads.find((t) => t.id === shown)?.model.split("/")[0] ?? ""),
+    streaming,
+    session: shown ?? "",
+    folder,
+    provider: threads.find((t) => t.id === shown)?.model.split("/")[0] ?? "",
+  } satisfies ComponentProps<Thread>;
+  // A session still loading (nothing yet) keeps what it last showed.
+  $: if (shown && hasSession && (meta || events.length || !kept[shown])) keep(shown, threadProps);
+  function keep(id: string, props: ComponentProps<Thread>) {
+    // Only the shown one gets a new object; the rest keep theirs (KeptThread
+    // compares by identity), so a streaming reply doesn't touch them.
+    const ids = keepThread(keptIds, kept, id, props, KEEP);
+    if (ids !== keptIds) keptIds = ids;
+    kept = kept;
+  }
+  $: scrollEl = shown ? (scrollEls[shown] ?? null) : null;
+  $: threadRef = shown ? (threadRefs[shown] ?? null) : null;
+  // Gone sessions leave no thread behind.
+  $: if (keptIds.some((k) => !threads.some((t) => t.id === k)) && threads.length) {
+    keptIds = keptIds.filter((k) => k === shown || threads.some((t) => t.id === k));
+  }
+  $: threadMarks = shown ? (marksOf[shown] ?? []) : [];
+  $: if (scrollEl) follow.focus(scrollEl);
   let threadActive = -1;
   let markFrame = 0;
   /** Lights the dot of the message at the top of the view. Turns not shown yet sit above it. */
@@ -582,11 +551,7 @@
 
   /** The folder of the session last worked on, leaving out throwaway scratch folders. */
   function recentFolder(): string | undefined {
-    if (remoteOn) return undefined;
-    const recent = threads
-      .filter((t) => t.cwd && !/scratch/i.test(t.cwd) && !t.parent_id)
-      .reduce<SessionMeta | null>((a, t) => (!a || t.updated > a.updated ? t : a), null);
-    return recent?.cwd;
+    return remoteOn ? undefined : recentFolderOf(threads);
   }
 
   function newSession() {
@@ -600,280 +565,8 @@
   /** The session the current tab belongs to: its own, or the one it is stacked under. */
   $: group = tab.kind === "session" ? (tab.sessionId ?? null) : (tab.owner ?? tab.group ?? null);
 
-  /** A page opens in a side pane: an agent's own (owner) in its session
-   *  tab's, one the person opens in the pane of the tab they're on. Only
-   *  with no such tab (a page tab is open) does it get a tab of its own. */
-  function openPage(url: string, id?: string, owner?: string | null, background = false) {
-    if (!url) return;
-    const host = owner ? $tabs.find((t) => t.kind === "session" && t.sessionId === owner && !t.pane) : paneHere ? tab : undefined;
-    if (host) {
-      panePage(host.id, url, id, owner ?? null);
-      if (!background && host.id !== $activeId) selectTab(host.id);
-      if (!background || host.id === $activeId) openPane(host.id);
-      return;
-    }
-    if (!background && coverOn) clearCover();
-    const at = owner ?? group;
-    const existing = $tabs.find((t) => (id ? t.id === id : t.kind === "page" && t.url === url && (t.owner ?? t.group ?? null) === at));
-    if (existing) {
-      if (url && existing.url !== url) patchTab(existing.id, { url, title: hostOf(url) });
-      if (owner !== undefined && existing.owner !== owner) patchTab(existing.id, { owner: owner ?? null });
-      if (!background) selectTab(existing.id);
-      return;
-    }
-    const t = pageTab(url, id, owner ?? null, owner ? null : group);
-    t.composer = ensureComposer(t.composer);
-    $tabs = placeTab($tabs, t, $activeId, at);
-    if (!background) selectTab(t.id);
-  }
-
-  let anchorSeq = 0;
-  const IS_MD = /\.(md|markdown)$/i;
-
-  function sameDocId(a: string | undefined, b: string): boolean {
-    return !!a && scrollKey(a) === scrollKey(b);
-  }
-
-  /** A doc in a tab stacked under `at`; an open one is refreshed, not doubled. */
-  function openDocTab(doc: ArtifactDoc, at: string | null, file: boolean, background = false, hash?: string) {
-    const existing =
-      $tabs.find((t) => t.kind === "artifact" && sameDocId(t.doc?.id, doc.id) && (t.group ?? null) === at) ??
-      (at === null ? $tabs.find((t) => t.kind === "artifact" && sameDocId(t.doc?.id, doc.id)) : undefined);
-    const nextAnchor = hash ? { hash, seq: ++anchorSeq } : undefined;
-    if (existing) {
-      const changed = existing.doc?.content !== doc.content;
-      const nextDoc = changed ? { ...doc, version: (existing.doc?.version ?? 0) + 1 } : existing.doc;
-      const patch: Partial<Tab> = { doc: nextDoc, title: doc.title };
-      if (nextAnchor) patch.anchor = nextAnchor;
-      patchTab(existing.id, patch);
-      if (!background) selectTab(existing.id);
-      return;
-    }
-    const t = artifactTab(doc, at, file);
-    if (nextAnchor) t.anchor = nextAnchor;
-    $tabs = placeTab($tabs, t, $activeId, at);
-    if (!background) selectTab(t.id);
-  }
-
-  /** A file or brain note as a doc; `null` when it can't be read as text. */
-  async function readDoc(path: string, note: boolean): Promise<ArtifactDoc | null> {
-    if (note) {
-      const content = await brain.read(path).catch(() => null);
-      if (content == null) return null;
-      const title = path.split("/").pop()?.replace(/\.md$/i, "") || path;
-      return { id: path, title, kind: "markdown", content, version: 1 };
-    }
-    if (isImagePath(path)) return imageDoc(path);
-    const content = await api.readTextFile(path).catch(() => null);
-    return content == null ? null : diskDoc(path, content);
-  }
-
-  /** A linked file opens in a tab stacked under the session; one that isn't
-   *  text opens outside Parzi. */
-  async function openFile(path: string, opts: { hash?: string; standalone?: boolean; fallbackNote?: string } = {}) {
-    const at = opts.standalone ? null : group;
-    if (isImagePath(path)) {
-      openDocTab(imageDoc(path), at, true, false, opts.hash);
-      return;
-    }
-    let content: string | null = null;
-    let readErr: unknown = null;
-    try {
-      content = await api.readTextFile(path);
-    } catch (e) {
-      readErr = e;
-    }
-    if (content !== null) {
-      // Markdown opens in the browser side bar on a session, beside the chat.
-      if (!opts.standalone && IS_MD.test(path) && paneShowDoc(diskDoc(path, content), path)) return;
-      openFileSession(diskDoc(path, content), path);
-      return;
-    }
-    if (opts.fallbackNote) {
-      const noteDoc = await readDoc(opts.fallbackNote, true);
-      if (noteDoc) {
-        if (!opts.standalone && paneShowDoc(noteDoc, opts.fallbackNote, true)) return;
-        openFileSession(noteDoc, opts.fallbackNote, true);
-        return;
-      }
-    }
-    if (IS_MD.test(path)) {
-      const leaf = path.split(/[\\/]/).pop() || path;
-      const msg = String(readErr ?? "");
-      toast(/too large/i.test(msg) ? msg : `Couldn't find ${leaf}`, true);
-      return;
-    }
-    await api.openFilePath(path).catch(toastError);
-  }
-
-  async function openNote(path: string, opts: { hash?: string; fallbackDisk?: string } = {}) {
-    const at = group;
-    const doc = await readDoc(path, true);
-    if (doc) {
-      if (paneShowDoc(doc, path, true)) return;
-      openFileSession(doc, path, true);
-      return;
-    }
-    if (opts.fallbackDisk) {
-      await openFile(opts.fallbackDisk, { hash: opts.hash });
-      return;
-    }
-    toast("That note can't be read.", true);
-  }
-
-  async function drainPendingFiles() {
-    const paths = await api.takePendingFiles().catch(() => [] as string[]);
-    for (const p of paths) {
-      if (p) await openFile(p, { standalone: true });
-    }
-  }
-
-  const ABS_PATH = /^([a-zA-Z]:[\\/]|\/|\\\\)/;
-
-  async function hydrateRestoredFiles() {
-    const pending = $tabs.filter((t) => t.kind === "artifact" && t.file && t.filePath && !t.doc);
-    for (const t of pending) {
-      const path = t.filePath!;
-      const doc = await readDoc(path, !ABS_PATH.test(path));
-      if (!$tabs.some((x) => x.id === t.id)) continue;
-      if (!doc) {
-        closeTab(t.id);
-        continue;
-      }
-      // A file tab from before files opened as sessions becomes one, in place.
-      const host: Tab = { ...sessionTab(null, doc.title), id: t.id, filePath: path, cwd: t.cwd ?? recentFolder(), composer: ensureComposer(t.composer) };
-      $tabs = $tabs.map((x) => (x.id === t.id ? host : x));
-      paneFile(t.id, doc, path, !ABS_PATH.test(path), { max: true });
-    }
-  }
-
-  function updateDocContent(tabId: string, docId: string, content: string) {
-    const t = $tabs.find((x) => x.id === tabId);
-    if (!t?.doc || t.doc.id !== docId || t.doc.content === content) return;
-    patchTab(tabId, { doc: { ...t.doc, content } });
-  }
-
-  /** An agent's ui.show_file: the file or note opens in a tab under its
-   *  session, in the background. Errors go back to the agent. */
-  async function showFileFor(session: string, path: string, note: boolean): Promise<{ text: string }> {
-    const at = session || group;
-    const doc = await readDoc(path, note);
-    if (!doc) {
-      if (note) throw new Error(`There is no note ${path} in the brain, and no file of that name in the session's folder.`);
-      throw new Error(`${path} can't be read as text.`);
-    }
-    // Into the session's own side pane, beside its chat, without taking focus.
-    const host = $tabs.find((t) => t.kind === "session" && !t.pane && t.sessionId === session);
-    if (host) {
-      paneFile(host.id, doc, path, note);
-      if (host.id === $activeId) openPane(host.id);
-      return { text: `${path} is open in the session's side pane.` };
-    }
-    openDocTab(doc, at, true, true);
-    return { text: `${path} is open in a tab under the session.` };
-  }
-
-  function openArtifact(doc: ArtifactDoc) {
-    openDocTab(doc, group, doc.kind === "markdown" || doc.kind === "md");
-  }
-
-  function openFromPage(opener: string, url: string) {
-    const from = pageById(opener);
-    const owner = from?.owner ?? null;
-    // A page in a side pane opens its new windows beside it, in the same pane.
-    if (from?.pane && from.group) {
-      const pid = panePage(from.group, url, undefined, owner);
-      api.browserPrepare(pid, url, owner).catch(() => {});
-      return;
-    }
-    const t = pageTab(url, undefined, owner);
-    $tabs = placeTab($tabs, t, opener);
-    if (!owner) selectTab(t.id);
-    api.browserPrepare(t.id, url, owner).catch(() => {});
-  }
-
-  function pageById(id: string): Tab | null {
-    return $tabs.find((t) => t.id === id) ?? null;
-  }
-
-  async function recoverPage(id: string) {
-    try {
-      await api.browserRecover(id);
-    } catch (e) {
-      toastError(e);
-    }
-    await new Promise((r) => setTimeout(r, 250));
-    patchTab(id, { crashed: undefined, loading: false });
-  }
-
-  function navigatePage(id: string, url: string) {
-    patchTab(id, { url, title: hostOf(url) });
-    api.browserNavigate(id, url).catch(toastError);
-  }
-
-  const pendingTitles = new Map<string, string>();
-
-  function onPage(e: PageEvent) {
-    const t = pageById(e.tab);
-    if (!t) return;
-    const patch: Partial<Tab> = {};
-    if (e.loading !== undefined) patch.loading = e.loading;
-    if (e.canGoBack !== undefined) patch.canGoBack = e.canGoBack;
-    if (e.canGoForward !== undefined) patch.canGoForward = e.canGoForward;
-    if (e.zoom !== undefined) patch.zoom = Math.abs(e.zoom - 1) < 0.005 ? undefined : e.zoom;
-    if (e.bg) patch.bg = e.bg;
-    if (e.crashed) patch.crashed = e.crashed;
-    if (e.favicon) {
-      patch.favicon = e.favicon;
-      const at = e.url ?? t.url;
-      if (at) recordFavicon(at, e.favicon);
-    }
-    if (e.loading === true && t.favicon) patch.favicon = undefined;
-    if (e.loading === true) dropTabPrompts(e.tab);
-    if (e.popupBlocked) addPrompt({ id: `popup-${e.tab}-${Date.now()}`, tab: e.tab, kind: "popup", url: e.popupBlocked });
-    if (e.title) {
-      patch.title = e.title.slice(0, 80);
-      if (t.loading) pendingTitles.set(e.tab, e.title);
-      else if (t.url) titleVisit(t.url, e.title);
-    }
-    if (e.url) {
-      const pending = pendingTitles.get(e.tab);
-      patch.url = e.url;
-      if (e.url !== t.url && !e.title) patch.title = (pending ?? hostOf(e.url)).slice(0, 80);
-      if (e.loading === false) {
-        if (e.ok !== false) recordVisit(e.url, pending ?? "");
-        pendingTitles.delete(e.tab);
-      }
-    }
-    patchTab(e.tab, patch);
-    if (e.fullscreen !== undefined && e.tab === $activeId) void setImmersive(e.fullscreen);
-  }
-
-  function openSession(id: string) {
-    const existing = $tabs.find((t) => t.sessionId === id);
-    if (existing) {
-      selectTab(existing.id);
-      return;
-    }
-    const title = displayTitle(threads.find((t) => t.id === id)?.title, "Session");
-    const host = hostSessionOf(id);
-    if (host) {
-      const t = { ...sessionTab(id, title), group: host };
-      t.composer = ensureComposer(t.composer);
-      $tabs = placeTab($tabs, t, $activeId, host);
-      selectTab(t.id);
-      return;
-    }
-    if (tab.kind === "session" && !tab.sessionId && !events.length) {
-      patchTab(tab.id, { sessionId: id, title });
-      selectTab(tab.id);
-    } else {
-      addTab(sessionTab(id, title));
-    }
-  }
-
   function openSettings(section = "general") {
-    settingsSection = section === "system" || section === "remote" || section === "skills" ? "general" : section;
+    settingsSection = settingsSectionFor(section);
     showCover("settings");
   }
 
@@ -890,21 +583,7 @@
 
   async function reportProblem() {
     const version = await api.appVersion().catch(() => "");
-    const body = [
-      "**What happened**",
-      "",
-      "",
-      "**What you did just before**",
-      "",
-      "",
-      "**What you expected**",
-      "",
-      "",
-      "---",
-      `Parzi ${version || "?"} · ${navigator.userAgent.includes("Windows") ? "Windows" : navigator.userAgent.includes("Mac") ? "macOS" : "Linux"}`,
-    ].join("\n");
-    const url = `https://github.com/lucas19919/Parzi/issues/new?body=${encodeURIComponent(body)}`;
-    await api.openConfirmedUrl(url).catch(toastError);
+    await api.openConfirmedUrl(problemReportUrl(version, navigator.userAgent)).catch(toastError);
   }
 
   // "Change model" on a failed turn (a usage limit, say): the model picked
@@ -976,133 +655,54 @@
     composerChanged: () => (comp = comp),
   };
 
-  function onDeskCmd(cmd: DeskCmd) {
-    if (cmd.op === "open" && cmd.url) {
-      openPage(cmd.url, cmd.id, cmd.owner ?? null, !cmd.focus);
-    }
-    else if (cmd.op === "navigate" && cmd.id && cmd.url) patchTab(cmd.id, { url: cmd.url, title: hostOf(cmd.url) });
-    else if (cmd.op === "focus" && cmd.id) selectTab(cmd.id);
-    else if (cmd.op === "close" && cmd.id) closeTab(cmd.id);
-    else if (cmd.op === "show") showFromDesk(cmd);
-    else if (cmd.op === "call" && cmd.id) void answerCall(cmd.id, cmd.call ?? {});
-    else if (cmd.op === "theme") {
-      // An agent changed the look: load it, and the wallpaper a pack may bring.
-      void api
-        .getThemeCss()
-        .then(applyThemeCss)
-        .then(() => refreshBackground())
-        .then(() => document.dispatchEvent(new CustomEvent("parzi:theme")))
-        .catch((e) => toast(`Couldn't load the new theme: ${e}`, true));
-    }
-    else if (cmd.op === "notify" && cmd.text) {
-      // An agent's own heads-up: at most one a minute per session, and no
-      // tone while the person is looking at that session.
-      const sid = cmd.session ?? "";
-      if (freshNotice(`notify:${sid}`, "", Date.now(), 60_000)) {
-        notify(cmd.text, sid);
-        const watching = document.hasFocus() && sid === shown && tab.kind === "session";
-        if (!watching) chime(true);
-      }
-    } else if (cmd.op === "approval" && cmd.key) {
-      dropApproval(cmd.key);
-      if (cmd.label) toast(`${cmd.allow ? "Allowed" : "Denied"} from the command line: ${cmd.label}`);
-    } else if (cmd.op === "deleted" && cmd.id) {
-      const gone = cmd.id;
-      dropCachedThread(gone);
-      act({ type: "deleted", key: gone });
-      for (const t of $tabs.filter((x) => x.sessionId === gone)) closeTab(t.id);
-      void refreshThreads();
-    }
-  }
-
   /** Where the window is, in a line, for an agent looking at it. */
   function whereNow(): string {
-    const page = coverOn && cover ? (cover === "settings" ? `Settings, ${settingsSection}` : "Sessions") : "";
-    const kind = tab.kind === "page" ? "web page" : tab.kind === "session" ? (hasSession ? "session" : "Home") : tab.file ? "file" : tab.kind;
-    return `Window: ${kind} tab "${tab.title || "New session"}"${page ? `, showing ${page}` : ""}${infoShown ? ", side column open" : ""}.`;
+    return whereNowOf({ tab, cover: coverOn ? cover : null, settingsSection, hasSession, infoShown });
   }
 
-  /** Answers the desk: an agent listing or running Parzi's actions, or
-   *  looking at and using its controls (control.rs app_call). */
-  async function answerCall(id: string, call: Record<string, unknown>) {
-    const n = (k: string) => Number(call[k]);
-    const str = (k: string) => (typeof call[k] === "string" ? (call[k] as string) : "");
-    let result: unknown;
-    try {
-      switch (call.kind) {
-        case "actions":
-          result = { text: `${whereNow()}\n${describeActions(str("query"))}` };
-          break;
-        case "do":
-          result = await runAction(str("action"), (call.args as Record<string, unknown>) ?? {}, call.confirmed === true);
-          await tick();
-          break;
-        case "screen":
-          result = { text: readScreen(str("query"), whereNow()) };
-          break;
-        case "click":
-          result = clickControl(n("ref"), call.confirmed === true);
-          await tick();
-          break;
-        case "type":
-          result = typeControl(n("ref"), str("text"), call.enter === true);
-          break;
-        case "show_file":
-          result = await showFileFor(str("session"), str("path"), call.note === true);
-          break;
-        default:
-          result = { ok: false, error: `unknown call ${String(call.kind)}` };
-      }
-    } catch (e) {
-      result = { ok: false, error: e instanceof Error ? e.message : String(e) };
-    }
-    await deskAnswer(id, result).catch(() => {});
-  }
-
-  function showFromDesk(cmd: DeskCmd) {
-    if (cmd.what === "session" && cmd.id) {
-      const id = cmd.id;
-      if (cmd.quick) bellWhenDone(id);
-      if (cmd.focus !== false) openSession(id);
-      else if (!$tabs.some((t) => t.sessionId === id)) {
-        const t = sessionTab(id, displayTitle(cmd.title, "Session"));
-        $tabs = placeTab($tabs, t, $activeId);
-      }
-    } else if (cmd.what === "settings") openSettings(cmd.section || "general");
-    else if (cmd.what === "home") newSession();
-  }
+  // What the desk asks of this window (lib/deskCommands).
+  const deskHost: DeskHost = {
+    openPage,
+    openSession,
+    openSettings: (section) => openSettings(section),
+    newSession: () => newSession(),
+    inFront: (id) => id === shown && tab.kind === "session",
+    whereNow,
+    showFile: showFileFor,
+  };
+  // Page events from the native browser (lib/pageEvents).
+  const onPage = pageEventHandler((on) => setImmersive(on));
 
   async function warmPages() {
     await new Promise((r) => setTimeout(r, 1500));
-    let last = "";
-    try {
-      last = localStorage.getItem(LAST_PAGE) ?? "";
-    } catch {}
-    const t = $tabs.find((x) => x.id === last && x.kind === "page" && x.url && x.id !== $activeId);
+    const last = readStore(LAST_PAGE) ?? "";
+    const t =$tabs.find((x) => x.id === last && x.kind === "page" && x.url && x.id !== $activeId);
     if (t) await api.browserPrepare(t.id, t.url ?? "", t.owner ?? null).catch(() => {});
   }
 
+  /** The tool policy from the config: the default permission mode. */
+  function applyPolicy(cfg: Awaited<ReturnType<typeof api.getConfig>>) {
+    policy = cfg.lanes?.default_mode ?? "";
+    $permissionMode = permissionFor(policy);
+  }
+
   onMount(() => {
-    const unRun = onRunEvent(onEvent);
-    const unResync = onResync(() => void refreshThreads());
-    const unDesk = onDesk((cmd) => {
-      if (typeof cmd.rev === "number") deskRev = Math.max(deskRev, cmd.rev);
-      onDeskCmd(cmd);
+    // The backend's, the browser's and the document's events (lib/windowEvents).
+    const unListen = listenWindow({
+      desk: (cmd) => {
+        if (typeof cmd.rev === "number") deskRev = Math.max(deskRev, cmd.rev);
+        runDeskCmd(cmd, deskHost);
+      },
+      page: onPage,
+      openFromPage: (opener, url) => openFromPage(opener, url),
+      shortcut: (name) => void shortcut(name, commands),
+      pendingFiles: () => void drainPendingFiles(),
+      background: (url) => (bg = url),
+      openPage: (url) => openPage(url),
+      openArtifact: (doc) => openArtifact(doc),
+      openNote: (path, opts) => void openNote(path, opts),
+      openFile: (path, opts) => void openFile(path, opts),
     });
-    const unPage = onBrowser(onPage);
-    const unOpen = onBrowserOpen((e) => openFromPage(e.tab, e.url));
-    const unKey = onBrowserKey((name) => void shortcut(name, commands));
-    const unAsk = onBrowserAsk((a) => addPrompt({ ...a }));
-    const unOpenFiles = onOpenFiles(() => void drainPendingFiles());
-    let unDrop: Promise<() => void> | null = null;
-    try {
-      unDrop = getCurrentWebview().onDragDropEvent((ev) => {
-        if (ev.payload.type !== "drop") return;
-        for (const p of ev.payload.paths) {
-          if (IS_MD.test(p)) void openFile(p, { standalone: true });
-        }
-      });
-    } catch {}
     const unActivity = watchActivity();
     const unActions = defineActions(appActions(commands));
     selectTab($activeId);
@@ -1110,49 +710,11 @@
     void drainPendingFiles();
     if (!$onboarded) setupOpen = true;
     void warmPages();
-    const onBg = (e: Event) => (bg = (e as CustomEvent<string>).detail);
-    document.addEventListener("parzi:bg", onBg);
-    const onOpenPage = (e: Event) => {
-      const url = (e as CustomEvent<string>).detail ?? "";
-      if (!url) return;
-      openPage(url);
-    };
-    document.addEventListener("parzi:open-page", onOpenPage);
-    const onOpenArtifact = (e: Event) => {
-      const doc = (e as CustomEvent<ArtifactDoc>).detail;
-      if (doc?.content) openArtifact(doc);
-    };
-    document.addEventListener("parzi:open-artifact", onOpenArtifact);
-    const onOpenNote = (e: Event) => {
-      const detail = (e as CustomEvent<string | OpenNoteDetail>).detail;
-      if (typeof detail === "string") {
-        if (detail) void openNote(detail);
-      } else if (detail?.path) {
-        void openNote(detail.path, { hash: detail.hash, fallbackDisk: detail.fallbackDisk });
-      }
-    };
-    document.addEventListener("parzi:open-note", onOpenNote);
-    const onOpenFile = (e: Event) => {
-      const detail = (e as CustomEvent<string | OpenFileDetail>).detail;
-      if (typeof detail === "string") {
-        if (detail) void openFile(detail);
-      } else if (detail?.path) {
-        void openFile(detail.path, { hash: detail.hash, fallbackNote: detail.fallbackNote });
-      }
-    };
-    document.addEventListener("parzi:open-file", onOpenFile);
     const unClear = provideClearSessions(clearFinishedSessions);
-    // Plan limits for the composer's ring: read now, then every 5 minutes.
-    void refreshUsage();
-    const usageEvery = setInterval(() => {
-      if (!document.hidden) void refreshUsage();
-    }, 5 * 60_000);
+    const unUsage = pollUsage();
     api
       .getConfig()
-      .then((cfg) => {
-        policy = cfg.lanes?.default_mode ?? "";
-        $permissionMode = permissionFor(policy);
-      })
+      .then(applyPolicy)
       .catch((e) => toast(`Couldn't read the tool policy, so agents will ask first: ${e}`, true));
     api
       .listThreads()
@@ -1162,31 +724,10 @@
       })
       .catch((e) => toast(`Couldn't load sessions: ${e}`, true));
     void loadRemoteInfo().catch(() => {});
-    let remoteDown = false;
-    const unRemote = onRemoteStatus((s) => {
-      if (s.state === "updating" || s.state === "ready") toast(s.detail);
-      // Sync retries every two minutes and after each run: say a failure
-      // once, until the remote comes back.
-      else if (s.state === "error") {
-        if (!remoteDown) toast(s.detail, true);
-        remoteDown = true;
-      }
-      if (s.state === "up" || s.state === "synced" || s.state === "ready") remoteDown = false;
-      if (s.state === "up" || s.state === "resync" || s.state === "ready") {
-        void refreshThreads();
-        if (remoteOn) void refreshRemoteBoard().catch(() => {});
-        if (isRemote(shown)) void reload();
-      }
-      if (s.state === "synced") void refreshThreads();
-      if (s.state === "settings") {
-        void api
-          .getConfig()
-          .then((cfg) => {
-            policy = cfg.lanes?.default_mode ?? "";
-            $permissionMode = permissionFor(policy);
-          })
-          .catch(() => {});
-      }
+    const unRemote = watchRemote({
+      remoteOn: () => remoteOn,
+      shown: () => shown,
+      settingsChanged: () => void api.getConfig().then(applyPolicy).catch(() => {}),
     });
     // Each load stands alone: one failing must not leave the others undone.
     void api
@@ -1203,18 +744,9 @@
       unActivity();
       unActions();
       unClear();
-      clearInterval(usageEvery);
-      document.removeEventListener("parzi:open-page", onOpenPage);
-      document.removeEventListener("parzi:open-artifact", onOpenArtifact);
-      document.removeEventListener("parzi:open-note", onOpenNote);
-      document.removeEventListener("parzi:open-file", onOpenFile);
-      unRun.then((f) => f()).catch(() => {});
-      unDesk.then((f) => f()).catch(() => {});
-      unResync.then((f) => f()).catch(() => {});
-      unRemote.then((f) => f()).catch(() => {});
-      for (const un of [unPage, unOpen, unKey, unAsk, unOpenFiles]) un.then((f) => f()).catch(() => {});
-      if (unDrop) unDrop.then((f) => f()).catch(() => {});
-      document.removeEventListener("parzi:bg", onBg);
+      unUsage();
+      unListen();
+      unRemote();
     };
   });
 </script>
@@ -1265,7 +797,7 @@
     {#if tab.kind === "artifact" && tab.file && !tab.doc}
       <div class="fill col"></div>
     {:else if tab.kind === "artifact" && tab.doc && !tab.file}
-      <div class="fill col ghost" in:fade={{ duration: 150 }}>
+      <div class="fill col ghost" in:fade={{ duration: DUR }}>
         <PanelHeader title={tab.title} on:close={() => closeTab($activeId)} />
         {#key `${tab.id}:${tab.doc.version}`}
           <ArtifactCard data={tab.doc} reader />
@@ -1292,43 +824,37 @@
                 />
               {/key}
             </div>
-            {:else if !paneMax}
-            <section class="session" out:fade|local={{ duration: motion.duration }}>
+            {/if}
+            <!-- Stays mounted on a page or a maximized pane, hidden, so the
+                 threads kept in it come back as they were. -->
+            <section class="session" class:away={pageStage || paneMax}>
               {#if !fileTab && (coverOn || parent)}
-                <div class="stage-corner">
-                  {#if coverOn || parent}
-                    <button
-                      class="icon-btn corner-btn"
-                      aria-label={coverOn ? "Back" : `Back to ${parent?.title || "Untitled"}`}
-                      use:tooltip={coverOn ? "Back" : `Back to ${parent?.title || "Untitled"}`}
-                      transition:fly|global={{ x: 28, ...motion }}
-                      on:click={() => (coverOn ? clearCover() : parent && openSession(parent.id))}
-                    >
-                      <Icon name="arrowLeft" />
-                    </button>
-                  {/if}
-                </div>
-              {/if}
-            {#if coverOn && cover === "settings"}
-              <div class="cover" transition:fade|global={motion}>
-                <Settings bind:section={settingsSection} on:setupRemote={openRemoteSetup} onSetup={openSetup} onReport={reportProblem} />
-              </div>
-            {:else if coverOn && cover === "sessions"}
-              <div class="cover" transition:fade|global={motion}>
-                <ManagerView
-                  {threads}
-                  on:openSession={(e) => {
-                    clearCover();
-                    openSession(e.detail.id);
-                  }}
-                  on:deleteSession={(e) => remove(e.detail.id)}
-                  on:pinSession={(e) => void pinSession(e.detail.id, e.detail.pinned)}
-                  on:newSession={() => {
-                    clearCover();
-                    newSession();
-                  }}
+                <BackCorner
+                  label={coverOn ? "Back" : `Back to ${parent?.title || "Untitled"}`}
+                  {motion}
+                  on:back={() => (coverOn ? clearCover() : parent && openSession(parent.id))}
                 />
-              </div>
+              {/if}
+            {#if coverOn && cover}
+              <StageCover
+                kind={cover}
+                {threads}
+                {motion}
+                bind:section={settingsSection}
+                on:setupRemote={openRemoteSetup}
+                onSetup={openSetup}
+                onReport={reportProblem}
+                on:openSession={(e) => {
+                  clearCover();
+                  openSession(e.detail.id);
+                }}
+                on:deleteSession={(e) => remove(e.detail.id)}
+                on:pinSession={(e) => void pinSession(e.detail.id, e.detail.pinned)}
+                on:newSession={() => {
+                  clearCover();
+                  newSession();
+                }}
+              />
             {:else if fileTab && tab.doc}
               {#key `${tab.id}:${tab.doc.version}`}
                 <FileReader
@@ -1341,9 +867,13 @@
                   on:close={() => closeTab($activeId)}
                 />
               {/key}
-            {:else if hasSession}
-            <div class="workarea">
-              {#if threadMarks.length >= 2}
+            {/if}
+            {#if keptIds.length}
+            <!-- The last few sessions read, each in its own scroll box: the
+                 one in front shows, the rest wait hidden with their layout
+                 kept, so going back to one is a reveal, not a rebuild. -->
+            <div class="workarea" class:away={!threadUp}>
+              {#if threadUp && threadMarks.length >= 2}
                 <DotNav
                   label="Your messages"
                   items={threadMarks}
@@ -1351,27 +881,23 @@
                   on:jump={(e) => jumpToMark(e.detail.index)}
                 />
               {/if}
-              <div class="scroll" style:--dock="{dockHeight}px" bind:this={scrollEl} use:follow.attach on:scroll={updateThreadActive}>
-                <Thread
-                  bind:this={threadRef}
-                  bind:marks={threadMarks}
-                  sessions={threads}
-                  {events}
-                  liveEvents={live.events}
-                  draft={meta?.status === "draft" ? { title: meta.title, brief: meta.brief ?? "" } : null}
-                  draftStarting={sending}
+              {#each keptIds as id (id)}
+                {#if kept[id]}
+              <div
+                class="scroll"
+                class:asleep={id !== shown}
+                inert={id !== shown || undefined}
+                style:--dock="{dockHeight}px"
+                bind:this={scrollEls[id]}
+                use:follow.attach
+                on:scroll={() => id === shown && updateThreadActive()}
+              >
+                <KeptThread
+                  bind:this={threadRefs[id]}
+                  bind:marks={marksOf[id]}
+                  props={kept[id]}
                   on:startDraft={startDraft}
                   on:removeDraft={() => shown && void remove(shown)}
-                  {approval}
-                  question={openQuestion}
-                  {proposal}
-                  request={openRequest}
-                  askerTitle={threads.find((t) => t.id === (openQuestion?.session ?? openRequest?.session ?? approval?.session ?? shown))?.title ?? ""}
-                  agentName={nameOf(threads.find((t) => t.id === shown)?.model.split("/")[0] ?? "")}
-                  {streaming}
-                  session={shown ?? ""}
-                  {folder}
-                  provider={threads.find((t) => t.id === shown)?.model.split("/")[0] ?? ""}
                   on:voted={(e) => settle(e.detail.key)}
                   on:answered={(e) => settle(e.detail.key)}
                   on:proposal={(e) => void answerProposal(e.detail.session)}
@@ -1394,10 +920,11 @@
                   on:openSession={(e) => openSession(e.detail.id)}
                 />
               </div>
+                {/if}
+              {/each}
             </div>
             {/if}
             </section>
-            {/if}
             <SidePane
               {pane}
               pages={panePages}
@@ -1461,7 +988,7 @@
         class="composer"
         class:docked={hasSession || coverOn}
         style:--shift="{shift}px"
-        bind:clientHeight={dockHeight}
+        use:settledHeight={{ set: (h) => (dockHeight = h) }}
       >
         <Omnibar
           bind:this={omnibar}
@@ -1521,35 +1048,13 @@
     <Onboarding startStep={setupStep} server={setupServer} on:close={() => (setupOpen = false)} />
   {/if}
 
-  <div class="toasts" class:chrome={toastsUp} aria-live="polite">
-    {#each toastsUp ? $toasts.slice(-1) : $toasts as t (t.id)}
-      {#if t.session}
-        <button
-          class="toast go"
-          transition:fade={{ duration: DUR }}
-          on:click={() => {
-            dismissToast(t.id);
-            if (immersive) void setImmersive(false);
-            openSession(t.session ?? "");
-          }}>{t.text}</button
-        >
-      {:else}
-        <div class="toast" class:err={t.err} class:acts={!!t.action} transition:fade={{ duration: DUR }}>
-          <span class="toast-text">{t.text}</span>
-          {#if t.action}
-            {@const act = t.action}
-            <button
-              class="toast-act"
-              on:click={() => {
-                dismissToast(t.id);
-                act.run();
-              }}>{act.label}</button
-            >
-          {/if}
-        </div>
-      {/if}
-    {/each}
-  </div>
+  <Toasts
+    chrome={toastsUp}
+    on:open={(e) => {
+      if (immersive) void setImmersive(false);
+      openSession(e.detail.session);
+    }}
+  />
 </div>
 
 <style>
@@ -1572,18 +1077,17 @@
   .on-home :global(:is(.info .card, .pane .card, .reader .card, .ob .box)) {
     transition:
       background var(--dur) ease,
-      border-color var(--dur) ease,
-      backdrop-filter var(--dur) ease;
+      border-color var(--dur) ease;
   }
-  /* Onto or off the wallpaper: the change eases over about the picture's
-     fade, so glass turns solid and outlines come in rather than snap. */
+  /* Onto or off the wallpaper: colours ease over about the picture's fade,
+     so glass turns solid and outlines come in rather than snap. The blur
+     behind the glass switches at once: easing it re-blurs the window under
+     every card on every frame, which is what made switching stutter. */
   .art-shift :global(:is(.info .card, .pane .card, .reader .card, .ob .box, .tabs .tab, .panel-btn, .info .card .btn)) {
     transition:
       background var(--dur-slow) var(--ease-even),
       border-color var(--dur-slow) var(--ease-even),
       color var(--dur-slow) var(--ease-even),
-      backdrop-filter var(--dur-slow) var(--ease-even),
-      -webkit-backdrop-filter var(--dur-slow) var(--ease-even),
       transform var(--dur) ease;
   }
   /* On Home the open tab is the composer's glass, blur included;
@@ -1667,7 +1171,9 @@
     border-bottom: none;
     border-radius: var(--radius) var(--radius) 0 0;
     animation: enter var(--dur-slow) var(--ease-out);
-    transition: background var(--dur-move) var(--ease-out), border-color var(--dur-move) var(--ease-out), margin var(--dur-move) var(--ease-out);
+    /* Colours ease; the margins snap, as easing them lays the whole thread
+       out again on every frame. */
+    transition: background var(--dur-move) var(--ease-out), border-color var(--dur-move) var(--ease-out);
   }
   /* Home: no card behind the composer, only the pane's own glass on the right. */
   .stage-card.bare {
@@ -1715,47 +1221,28 @@
     }
   }
 
-  /* The other corner of the page bar: a pill's height, 12px from the top
-     and the side like the first tab, so both corners read the same. */
-  .stage-corner {
-    position: absolute;
-    top: calc(var(--space) * 3);
-    right: calc(var(--space) * 3);
-    z-index: 6;
-    display: flex;
-    align-items: center;
-    gap: var(--space);
+  /* In a session the composers and the pane's handle sit on the session's
+     card, over a picture that is blurred already: solid there, not frosted.
+     Frosting them made the GPU redraw and re-blur everything behind them on
+     each change of layout (a pane opening, a tab switch): a few hundred ms
+     a time. Home keeps its frost over the sharp picture. */
+  .composer.docked :global(.ob .box),
+  .stagerow :global(aside.pane .ob .box),
+  .stagerow :global(aside.pane .edge) {
+    background: var(--raised);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
-  .corner-btn {
-    width: var(--h);
-    height: var(--h);
-    border-radius: 50%;
-  }
-  .cover :global(nav),
-  .cover :global(header),
-  .cover :global(.bar),
-  .cover :global(.toolbar),
-  .cover :global(.page-bar) {
-    anchor-name: --cover-bar;
-  }
-  /* Room for the corner actions. A bar on the page's tracks already stays clear of them. */
-  .cover :global(nav:not(.tracks)),
-  .cover :global(header),
-  .cover :global(.bar),
-  .cover :global(.toolbar) {
-    --corner-room: calc(var(--space) * 18);
-    padding-right: var(--corner-room);
-  }
-  /* Out of flow: while one cover fades into another, neither takes space from the other. */
-  .cover {
+  /* Kept but not in front: out of the flow, not drawn, its layout and
+     scroll place held for when it comes back. */
+  .session.away,
+  .workarea.away,
+  .scroll.asleep {
     position: absolute;
     inset: 0;
-    display: flex;
-    flex-direction: column;
-  }
-  .cover :global(.page) {
-    flex: 1;
-    min-height: 0;
+    visibility: hidden;
+    pointer-events: none;
+    content-visibility: hidden;
   }
   .scroll {
     flex: 1;
@@ -1800,83 +1287,5 @@
     .composer.docked {
       animation: none;
     }
-  }
-  .toasts {
-    position: fixed;
-    right: 16px;
-    bottom: 16px;
-    z-index: 1200;
-    display: flex;
-    flex-direction: column;
-    gap: calc(var(--space) * 2);
-    pointer-events: none;
-  }
-  .toast {
-    max-width: 360px;
-    padding: calc(var(--space) * 2) calc(var(--space) * 4);
-    background: var(--surface-raised);
-    border: 1px solid transparent;
-    -webkit-backdrop-filter: var(--blur);
-    backdrop-filter: var(--blur);
-    border-radius: var(--radius);
-    box-shadow: var(--shadow-float);
-    color: var(--text);
-    font: inherit;
-    font-size: var(--fs-sm);
-    text-align: left;
-  }
-  .toast.go {
-    border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
-    cursor: pointer;
-    pointer-events: auto;
-  }
-  .toast.go:hover {
-    background: color-mix(in srgb, var(--text) 6%, var(--panel));
-  }
-  .toast.err {
-    border-color: var(--bad);
-    color: var(--bad-text);
-  }
-  .toast.acts {
-    display: flex;
-    align-items: center;
-    gap: calc(var(--space) * 2);
-    pointer-events: auto;
-  }
-  .toast-text {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .toast-act {
-    flex: none;
-    min-height: var(--h-sm);
-    padding: var(--space) calc(var(--space) * 3);
-    background: var(--hover);
-    border: 1px solid transparent;
-    border-radius: var(--radius-ctl);
-    color: var(--text);
-    font: inherit;
-    font-size: var(--fs-sm);
-    cursor: pointer;
-  }
-  .toast-act:hover {
-    background: var(--selected);
-  }
-  .toasts.chrome {
-    top: 5px;
-    right: 150px;
-    bottom: auto;
-  }
-  .toasts.chrome .toast {
-    display: flex;
-    align-items: center;
-    max-width: min(440px, 45vw);
-    min-height: var(--h);
-    padding: var(--space) calc(var(--space) * 2) var(--space) calc(var(--space) * 3);
-    white-space: nowrap;
-  }
-  .toasts.chrome .toast:not(.acts) {
-    padding-right: calc(var(--space) * 3);
   }
 </style>

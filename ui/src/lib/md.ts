@@ -517,7 +517,8 @@ md.core.ruler.push("parzi-heading-ids", (state) => {
 });
 
 const mdCache = new Map<string, string>();
-const MD_CACHE_MAX = 400;
+// Replies are cached block by block: room for a long thread's worth.
+const MD_CACHE_MAX = 3000;
 
 const LOCAL_IMAGE = /^(data:image\/|asset:|https?:\/\/asset\.localhost\/)/i;
 
@@ -575,6 +576,26 @@ export function mdHtml(src: string, _rev: unknown, cache = true): string {
   return renderMarkdown(src, cache);
 }
 
+/** A reply in a thread as HTML, put together from its top-level blocks, each
+ *  rendered on its own and cached. Streaming drew it the same way, so the
+ *  saved reply reuses those blocks: the end of a turn renders nothing again
+ *  and shows exactly what streamed. (A reply with link references keeps one
+ *  render: a reference can point across blocks.) */
+export function replyHtml(src: string, _rev: unknown): string {
+  if (src.length < 600 || /^ {0,3}\[[^\]]+\]:/m.test(src)) return renderMarkdown(src);
+  const key = "\u0002" + src;
+  const hit = mdCache.get(key);
+  if (hit !== undefined) return hit;
+  const blocks = splitBlocks(src, md.parse(src, {}));
+  const html = blocks.length < 2 ? renderMarkdown(src) : blocks.map((b) => renderMarkdown(b)).join("");
+  if (mdCache.size >= MD_CACHE_MAX) {
+    const first = mdCache.keys().next().value;
+    if (first !== undefined) mdCache.delete(first);
+  }
+  mdCache.set(key, html);
+  return html;
+}
+
 export { splitSegments } from "./segments";
 
 /** True while the fence being rendered is still open: it stays plain and
@@ -592,7 +613,28 @@ function fenceOpen(text: string): boolean {
 
 /** The streaming reply's top-level blocks, as this renderer parses it. */
 export function liveBlocks(text: string): string[] {
-  return splitBlocks(text, md.parse(text, {}));
+  const lines = text.split("\n");
+  // The reply only grows, and a block two back from the end is finished:
+  // parse again from there, not from the top, so each frame costs the size
+  // of the newest blocks rather than of the whole reply.
+  const from = text.startsWith(livePrev.text) && livePrev.starts.length > 2 ? livePrev.starts[livePrev.starts.length - 2] : 0;
+  const tokens = md.parse(from ? lines.slice(from).join("\n") : text, {});
+  const starts = [...livePrev.starts.slice(0, from ? livePrev.starts.length - 2 : 0), ...blockStarts(tokens, from)];
+  livePrev = { text, starts };
+  return splitBlocks(text, starts.map((s) => ({ level: 0, nesting: 1, map: [s, s] as [number, number] })), lines);
+}
+
+/** Where the last streamed reply's blocks start, by line. */
+let livePrev: { text: string; starts: number[] } = { text: "\u0000", starts: [] };
+
+/** The lines top-level blocks start on, shifted by `base`. */
+function blockStarts(tokens: { level: number; nesting: number; map: [number, number] | null }[], base: number): number[] {
+  const out: number[] = [];
+  for (const t of tokens) {
+    if (t.level === 0 && t.map && t.nesting !== -1 && t.map[0] + base !== out[out.length - 1]) out.push(t.map[0] + base);
+  }
+  if (out.length) out[0] = base;
+  return out;
 }
 
 /** The live reply as HTML, one string per block. Every block but the last

@@ -79,15 +79,36 @@ pub async fn update_download(app: AppHandle, state: State<'_, Updates>) -> Resul
         .map_err(|e| e.to_string())?
         .clone()
         .ok_or("no update to download")?;
+    // The download hands over every network chunk (thousands): the window
+    // hears the sum about ten times a second, and the rest at the end.
+    let mut held = 0usize;
+    let mut told = std::time::Instant::now();
+    let tail = app.clone();
+    let left = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let rest = left.clone();
     let bytes = update
         .download(
             move |chunk, total| {
-                let _ = app.emit(
-                    "parzi://update-progress",
-                    serde_json::json!({ "chunk": chunk, "total": total }),
-                );
+                held += chunk;
+                if told.elapsed() >= std::time::Duration::from_millis(100) {
+                    let _ = app.emit(
+                        "parzi://update-progress",
+                        serde_json::json!({ "chunk": held, "total": total }),
+                    );
+                    held = 0;
+                    told = std::time::Instant::now();
+                }
+                rest.store(held, std::sync::atomic::Ordering::Relaxed);
             },
-            || {},
+            move || {
+                let held = left.load(std::sync::atomic::Ordering::Relaxed);
+                if held > 0 {
+                    let _ = tail.emit(
+                        "parzi://update-progress",
+                        serde_json::json!({ "chunk": held, "total": null }),
+                    );
+                }
+            },
         )
         .await
         .map_err(|e| e.to_string())?;

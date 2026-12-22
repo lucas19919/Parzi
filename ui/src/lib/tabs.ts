@@ -73,6 +73,8 @@ export interface Tab {
   owner?: string | null;
   group?: string | null;
   loading?: boolean;
+  /** A page loading but already readable (its document is parsed). */
+  ready?: boolean;
   canGoBack?: boolean;
   canGoForward?: boolean;
   bg?: string;

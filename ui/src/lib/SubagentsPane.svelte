@@ -63,11 +63,6 @@
     stroke-dasharray: 18 10;
     stroke-linecap: round;
   }
-  @keyframes spin {
-    to {
-      transform: rotate(360deg);
-    }
-  }
   @media (prefers-reduced-motion: reduce) {
     .spin {
       animation: none;

@@ -1,0 +1,205 @@
+//! Agents kept running between turns: warm ones no turn has used yet, and
+//! live ones that still hold a conversation.
+
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use serde_json::Value;
+use tokio::sync::mpsc;
+
+use crate::jsonrpc::{Incoming, Peer};
+use crate::process::Proc;
+
+const WARM_FOR: Duration = Duration::from_secs(15 * 60);
+
+pub(super) static WARMING: AtomicBool = AtomicBool::new(false);
+
+pub(super) struct Conn {
+    pub(super) proc: Proc,
+    pub(super) peer: Arc<Peer>,
+    pub(super) incoming: mpsc::UnboundedReceiver<Incoming>,
+    pub(super) init: Value,
+}
+
+static WARM: Mutex<Vec<(u64, PathBuf, Conn)>> = Mutex::new(Vec::new());
+static WARM_ID: AtomicU64 = AtomicU64::new(0);
+
+pub(super) fn is_warm(program: &Path) -> bool {
+    WARM.lock()
+        .is_ok_and(|warm| warm.iter().any(|(_, p, _)| p == program))
+}
+
+pub(super) fn take_warm(program: &Path) -> Option<Conn> {
+    let mut warm = WARM.lock().ok()?;
+    while let Some(i) = warm.iter().position(|(_, p, _)| p == program) {
+        let (_, _, mut conn) = warm.remove(i);
+        if !matches!(conn.proc.child.try_wait(), Ok(None)) {
+            continue;
+        }
+        if conn.incoming.is_closed() {
+            continue;
+        }
+        let mut asked = false;
+        while let Ok(msg) = conn.incoming.try_recv() {
+            asked |= matches!(msg, Incoming::Request { .. });
+        }
+        if !asked {
+            return Some(conn);
+        }
+    }
+    None
+}
+
+pub(super) struct Live {
+    pub(super) id: u64,
+    pub(super) program: PathBuf,
+    pub(super) sid: String,
+    pub(super) cwd: PathBuf,
+    pub(super) tools: Option<String>,
+    pub(super) model: Option<String>,
+    pub(super) session: Value,
+    pub(super) commands: Vec<String>,
+    pub(super) conn: Conn,
+}
+
+#[derive(Default)]
+pub(super) struct Opened {
+    pub(super) sid: String,
+    pub(super) session: Value,
+    pub(super) commands: Vec<String>,
+    pub(super) stalled: bool,
+    /// The turn was stopped and the agent answered the cancel: it is idle and
+    /// still holds the conversation, so the next turn can use it as it is.
+    pub(super) stop_answered: bool,
+}
+
+pub(super) struct Reused {
+    pub(super) sid: String,
+    pub(super) session: Value,
+    pub(super) model: Option<String>,
+    pub(super) commands: Vec<String>,
+}
+
+pub(super) static LIVE: Mutex<Vec<Live>> = Mutex::new(Vec::new());
+const LIVE_FOR: Duration = Duration::from_secs(10 * 60);
+const LIVE_MAX: usize = 4;
+
+pub(super) fn take_live(
+    program: &Path,
+    sid: &str,
+    cwd: &Path,
+    tools: Option<&str>,
+) -> Option<Live> {
+    let mut live = LIVE.lock().ok()?;
+    let i = live.iter().position(|l| {
+        l.program == program && l.sid == sid && l.cwd == cwd && l.tools.as_deref() == tools
+    })?;
+    let mut l = live.remove(i);
+    drop(live);
+    if !matches!(l.conn.proc.child.try_wait(), Ok(None)) {
+        return None;
+    }
+    if l.conn.incoming.is_closed() {
+        return None;
+    }
+    let mut asked = false;
+    while let Ok(msg) = l.conn.incoming.try_recv() {
+        asked |= matches!(msg, Incoming::Request { .. });
+    }
+    (!asked).then_some(l)
+}
+
+/// Parked agents keep the environment they started with, so they go when what
+/// an agent may bill changes.
+pub fn drop_parked() {
+    if let Ok(mut live) = LIVE.lock() {
+        live.clear();
+    }
+    if let Ok(mut warm) = WARM.lock() {
+        warm.clear();
+    }
+}
+
+pub fn drop_live_in(cwd: &Path) -> usize {
+    let Ok(mut live) = LIVE.lock() else {
+        return 0;
+    };
+    let before = live.len();
+    live.retain(|l| l.cwd != cwd);
+    before - live.len()
+}
+
+pub(super) fn park_live(mut l: Live) {
+    l.id = WARM_ID.fetch_add(1, Ordering::Relaxed);
+    let id = l.id;
+    let Ok(mut live) = LIVE.lock() else {
+        return;
+    };
+    live.push(l);
+    while live.len() > LIVE_MAX {
+        live.remove(0);
+    }
+    drop(live);
+    tokio::spawn(async move {
+        tokio::time::sleep(LIVE_FOR).await;
+        let stale = LIVE.lock().ok().and_then(|mut live| {
+            let i = live.iter().position(|l| l.id == id)?;
+            Some(live.remove(i))
+        });
+        if let Some(mut l) = stale {
+            l.conn.proc.kill().await;
+        }
+    });
+}
+
+pub(super) fn can_resume(init: &Value) -> bool {
+    init.pointer("/agentCapabilities/sessionCapabilities/resume")
+        .is_some_and(|v| !v.is_null())
+        || init
+            .pointer("/agentCapabilities/loadSession")
+            .and_then(Value::as_bool)
+            == Some(true)
+}
+
+/// A conversation update replayed by session/load: what was said and done
+/// before. The commands list and the like still count.
+pub(super) fn is_replay(m: &Incoming) -> bool {
+    let Incoming::Notification { method, params } = m else {
+        return false;
+    };
+    method == "session/update"
+        && matches!(
+            params
+                .pointer("/update/sessionUpdate")
+                .and_then(Value::as_str),
+            Some(
+                "user_message_chunk"
+                    | "agent_message_chunk"
+                    | "agent_thought_chunk"
+                    | "tool_call"
+                    | "tool_call_update"
+                    | "plan"
+            )
+        )
+}
+
+pub(super) fn park(program: PathBuf, conn: Conn) {
+    let id = WARM_ID.fetch_add(1, Ordering::Relaxed);
+    let Ok(mut warm) = WARM.lock() else {
+        return;
+    };
+    warm.push((id, program, conn));
+    drop(warm);
+    tokio::spawn(async move {
+        tokio::time::sleep(WARM_FOR).await;
+        let stale = WARM.lock().ok().and_then(|mut warm| {
+            let i = warm.iter().position(|(n, ..)| *n == id)?;
+            Some(warm.remove(i).2)
+        });
+        if let Some(mut conn) = stale {
+            conn.proc.kill().await;
+        }
+    });
+}

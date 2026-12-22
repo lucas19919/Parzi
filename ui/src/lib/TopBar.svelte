@@ -137,7 +137,6 @@
     align-items: center;
     gap: var(--space);
     padding: 0 var(--space) 0 calc(var(--space) * 2);
-    transition: width var(--dur-move) var(--ease-out);
   }
   /* The divider, on the pane's own left hairline. */
   .pane-strip::before {

@@ -295,7 +295,22 @@
     display: flex;
     flex-direction: column;
     margin: 0 var(--gap) 0 0;
-    transition: width var(--dur-move) var(--ease-out), margin-right var(--dur-move) var(--ease-out);
+  }
+  /* Opening, the pane takes its width at once (easing the width lays the
+     thread beside it out again on every frame) and its card slides in. */
+  .pane:not(.shut):not(.max) .card {
+    animation: pane-in var(--dur-move) var(--ease-out);
+  }
+  @keyframes pane-in {
+    from {
+      opacity: 0;
+      transform: translateX(calc(var(--space) * 6));
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pane:not(.shut):not(.max) .card {
+      animation: none;
+    }
   }
   .pane.shut {
     margin-right: 0;

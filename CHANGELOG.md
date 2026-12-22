@@ -6,6 +6,15 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+- Switching tabs is much smoother. The last three sessions you read stay ready, so going back to one shows it at once, where you left it, instead of rebuilding it (a long study session took about half a second each way).
+- No more stutter when opening the side pane or moving between Home and a session. The pane opens at full width and slides its card in, instead of squeezing the thread frame by frame. Glass blur no longer animates. In a session the composers are solid rather than frosted, which spares the graphics card hundreds of milliseconds per change.
+- A custom wallpaper behind a session is blurred once, as intended: it was being blurred live on every frame, which kept the frame rate low.
+- Everything that slides or fades moves at the same pace and on the same curve, the folding composer included.
+- Long replies stream smoothly to the end. Only the newest part of a reply is re-read as it arrives, instead of the whole reply on every frame, which cost up to 9 ms a frame on long answers.
+- The end of a reply no longer freezes the window for a moment (about 0.4 s in a long, maths-heavy session). The finished reply reuses what streamed instead of being drawn again, and the session's earlier messages are left as they are.
+- A note under a table keeps its style while the reply streams, so it no longer changes look when the reply finishes.
+- Stopping a background command, and reading the session list with a slow remote machine connected, no longer hold up the window.
+- Web pages show as soon as they can be read instead of waiting for every picture and script. The bar at the top keeps running until they finish, and the loading shimmer no longer repaints the pane each frame.
 - The composer can fold to one line while you read a session: the chevron by the send button turns it on and folds it straight away. It slides open when you point at it, click into it or type, and folds again a moment after you leave; the send arrow stays put. A side chat's composer folds the same way.
 - Star models in the model picker to keep them at the top, under Favorites (Ctrl+D stars the one in focus).
 - The composer keeps the model you pick: coming back to a session no longer snaps it back to the one the session last used, and a side chat keeps its own model instead of taking the session's whenever the pane redraws it.

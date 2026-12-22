@@ -1,8 +1,7 @@
 <script lang="ts">
-  import { DUR } from "./motion";
+  import { DUR, easeOut } from "./motion";
   import { createEventDispatcher, tick } from "svelte";
   import { fly } from "svelte/transition";
-  import { cubicOut } from "svelte/easing";
   import Icon from "./Icon.svelte";
   import ProviderLogo from "./ProviderLogo.svelte";
   import { hasMark } from "./providerMarks";
@@ -171,7 +170,7 @@
     aria-label="Model"
     {style}
     use:popover={{ anchor: trigger, close: () => (open = false) }}
-    transition:fly={{ y: above ? 6 : -6, duration: DUR, easing: cubicOut }}
+    transition:fly={{ y: above ? 6 : -6, duration: DUR, easing: easeOut }}
   >
     <div class="search">
       <Icon name="search" size={12} />

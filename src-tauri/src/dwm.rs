@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use webview2_com::Microsoft::Web::WebView2::Win32::{
     ICoreWebView2, ICoreWebView2AcceleratorKeyPressedEventArgs, ICoreWebView2Controller,
-    ICoreWebView2Environment, ICoreWebView2_15, ICoreWebView2_19, ICoreWebView2_3,
+    ICoreWebView2Environment, ICoreWebView2_15, ICoreWebView2_19, ICoreWebView2_2, ICoreWebView2_3,
     COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_JPEG, COREWEBVIEW2_FAVICON_IMAGE_FORMAT_PNG,
     COREWEBVIEW2_KEY_EVENT_KIND, COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN,
     COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
@@ -18,9 +18,9 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
 use webview2_com::{
     take_pwstr, AcceleratorKeyPressedEventHandler,
     AddScriptToExecuteOnDocumentCreatedCompletedHandler, CapturePreviewCompletedHandler,
-    ContainsFullScreenElementChangedEventHandler, ExecuteScriptCompletedHandler,
-    FaviconChangedEventHandler, GetFaviconCompletedHandler, HistoryChangedEventHandler,
-    NavigationCompletedEventHandler, NavigationStartingEventHandler,
+    ContainsFullScreenElementChangedEventHandler, DOMContentLoadedEventHandler,
+    ExecuteScriptCompletedHandler, FaviconChangedEventHandler, GetFaviconCompletedHandler,
+    HistoryChangedEventHandler, NavigationCompletedEventHandler, NavigationStartingEventHandler,
     NewWindowRequestedEventHandler, ProcessFailedEventHandler, TrySuspendCompletedHandler,
     WebMessageReceivedEventHandler, WindowCloseRequestedEventHandler,
     ZoomFactorChangedEventHandler,
@@ -308,6 +308,9 @@ pub fn user_opened(url: &str) -> bool {
 
 pub enum PageSignal {
     Loading,
+    /// The page's document is parsed (DOMContentLoaded): it can be shown,
+    /// though pictures and scripts may still be coming.
+    Ready,
     Loaded {
         url: String,
         back: bool,
@@ -480,6 +483,24 @@ fn hook_page(
             })),
             &raw mut token,
         )?;
+        if page {
+            if let Ok(core2) = core.cast::<ICoreWebView2_2>() {
+                let (s, n) = (signal.clone(), nav.clone());
+                core2.add_DOMContentLoaded(
+                    &DOMContentLoadedEventHandler::create(Box::new(move |_, args| {
+                        let mut id = ANY_NAV;
+                        if let Some(args) = &args {
+                            args.NavigationId(&raw mut id)?;
+                        }
+                        if matches!(n.get(), Some(cur) if cur == id || cur == ANY_NAV) {
+                            s(PageSignal::Ready);
+                        }
+                        Ok(())
+                    })),
+                    &raw mut token,
+                )?;
+            }
+        }
         core.add_NewWindowRequested(
             &NewWindowRequestedEventHandler::create(Box::new(|_, args| {
                 let Some(args) = args else { return Ok(()) };

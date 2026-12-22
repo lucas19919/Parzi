@@ -477,6 +477,8 @@ export interface PageEvent {
   url?: string;
   title?: string;
   loading?: boolean;
+  /** The document is parsed: it can be shown while the rest still loads. */
+  ready?: boolean;
   canGoBack?: boolean;
   canGoForward?: boolean;
   fullscreen?: boolean;

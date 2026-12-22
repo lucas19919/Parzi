@@ -35,3 +35,10 @@ test("finished blocks keep the same text as the reply grows", () => {
   assert.deepEqual(liveBlocks(""), []);
   assert.deepEqual(liveBlocks("   \n"), []);
 });
+
+test("an italic note under a table stays with the table", () => {
+  const text = "| a | b |\n| - | - |\n| 1 | 2 |\n\n*Measured on a dev build.*\n\nThen more.";
+  assert.deepEqual(liveBlocks(text), ["| a | b |\n| - | - |\n| 1 | 2 |\n\n*Measured on a dev build.*\n", "Then more."]);
+  const plain = "Words.\n\n*Not a note.*";
+  assert.deepEqual(liveBlocks(plain), ["Words.\n", "*Not a note.*"]);
+});

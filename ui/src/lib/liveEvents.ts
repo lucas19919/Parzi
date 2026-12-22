@@ -119,3 +119,32 @@ export function reconcile(read: ChatEvent[], s: Live): { stored: ChatEvent[]; li
   }
   return { stored, live };
 }
+
+/** `next`, with each event equal to the one at its place in `prev` swapped
+ *  for that one, so what did not change keeps its identity. `prev` itself
+ *  when nothing changed. */
+export function sameEvents(prev: ChatEvent[], next: ChatEvent[]): ChatEvent[] {
+  let same = prev.length === next.length;
+  const out = next.map((e, i) => {
+    const p = prev[i];
+    if (p && sameEvent(p, e)) return p;
+    same = false;
+    return e;
+  });
+  return same ? prev : out;
+}
+
+function sameEvent(a: ChatEvent, b: ChatEvent): boolean {
+  if (a === b) return true;
+  if (a.kind !== b.kind) return false;
+  const ak = Object.keys(a);
+  if (ak.length !== Object.keys(b).length) return false;
+  for (const k of ak) {
+    const x = (a as Record<string, unknown>)[k];
+    const y = (b as Record<string, unknown>)[k];
+    if (x === y) continue;
+    if (typeof x !== "object" || typeof y !== "object" || x === null || y === null) return false;
+    if (JSON.stringify(x) !== JSON.stringify(y)) return false;
+  }
+  return true;
+}

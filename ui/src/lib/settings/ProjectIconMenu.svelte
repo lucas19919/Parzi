@@ -1,8 +1,7 @@
 <script lang="ts">
   import { createEventDispatcher } from "svelte";
   import { fly } from "svelte/transition";
-  import { cubicOut } from "svelte/easing";
-  import { DUR } from "../motion";
+  import { DUR, easeOut } from "../motion";
   import { placeAbove, popover } from "../popover";
   import ProjectIcon from "../ProjectIcon.svelte";
   import { PROJECT_COLORS } from "../projectLook";
@@ -34,7 +33,7 @@
   }
 </script>
 
-<div class="icon-menu" {style} use:popover={{ anchor, close: () => dispatch("close") }} transition:fly={{ y: style.includes("bottom:") ? 6 : -6, duration: DUR, easing: cubicOut }}>
+<div class="icon-menu" {style} use:popover={{ anchor, close: () => dispatch("close") }} transition:fly={{ y: style.includes("bottom:") ? 6 : -6, duration: DUR, easing: easeOut }}>
   <div class="preview">
     <ProjectIcon {title} {color} icon={letters.trim() || null} />
     <span class="truncate">{title}</span>

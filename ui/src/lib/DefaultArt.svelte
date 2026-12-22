@@ -30,6 +30,10 @@
     if (!hit) {
       hit = new Promise<string>((done) => {
         const img = new Image();
+        // A picture from disk comes from Tauri's asset origin: without CORS
+        // it taints the canvas, toBlob throws, and the window was left
+        // blurring the full-size picture live on every frame.
+        img.crossOrigin = "anonymous";
         img.onload = () => {
           const w = 96;
           const h = Math.max(1, Math.round((w * img.naturalHeight) / Math.max(1, img.naturalWidth)));
@@ -43,7 +47,11 @@
           ctx.drawImage(img, 0, 0, w, h);
           ctx.filter = "blur(1.6px) saturate(1.3)";
           ctx.drawImage(c, 0, 0);
-          c.toBlob((b) => done(b ? URL.createObjectURL(b) : ""), "image/png");
+          try {
+            c.toBlob((b) => done(b ? URL.createObjectURL(b) : ""), "image/png");
+          } catch {
+            done("");
+          }
         };
         img.onerror = () => done("");
         img.src = url;

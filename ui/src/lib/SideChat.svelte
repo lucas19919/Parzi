@@ -8,6 +8,7 @@
   import { api, onRunEvent, type ChatEvent, type UiEvent } from "./api";
   import { addCall, addEvent, addReasoning, addResult, addText, emptyLive, reconcile, reveal, type Live } from "./liveEvents";
   import { sideQuotes } from "./paneStore";
+  import { settledHeight } from "./settledHeight";
   import { addQuote, withQuotes, type Quote } from "./quotes";
   import { nameOf } from "./providerRows";
   import { eventsNow, permissionMode, refreshThreads, session as sessionState, settle, sideBrief, threadList } from "./sessionController";
@@ -269,7 +270,7 @@
     {/if}
   </div>
   <!-- The same composer as the session's, so the two read as one kind of thing. -->
-  <div class="ask" bind:clientHeight={askHeight}>
+  <div class="ask" use:settledHeight={{ set: (h) => (askHeight = h) }}>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     <Omnibar
       bind:this={omnibar}

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { mdHtml, richReady, splitSegments } from "./md";
+  import { replyHtml, richReady, splitSegments } from "./md";
   import Widget from "./widgets/Widget.svelte";
   import ArtifactCard from "./widgets/ArtifactCard.svelte";
   import Viz from "./viz/Viz.svelte";
@@ -10,7 +10,7 @@
 
 {#each splitSegments(text) as seg}
   {#if seg.kind === "md"}
-    <div class="msg">{@html mdHtml(seg.body, $richReady)}</div>
+    <div class="msg">{@html replyHtml(seg.body, $richReady)}</div>
   {:else if seg.kind === "widget"}
     <Widget data={seg.body} />
   {:else if seg.kind === "artifact"}

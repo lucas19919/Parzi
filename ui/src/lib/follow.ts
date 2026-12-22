@@ -1,5 +1,7 @@
 export interface Follower {
   attach: (node: HTMLElement) => { destroy: () => void };
+  /** Follows in this one of the attached boxes (the thread in front). */
+  focus: (node: HTMLElement) => void;
   toBottom: (smooth?: boolean) => void;
   /** Stops following, as reaching up does: for a jump back in the thread. */
   release: () => void;
@@ -85,11 +87,21 @@ export function follower(onChange?: (holding: boolean) => void): Follower {
     glide = requestAnimationFrame(step);
   }
 
+  function focus(node: HTMLElement) {
+    if (el === node) return;
+    cancelAnimationFrame(glide);
+    glide = 0;
+    cancelAnimationFrame(chase);
+    chase = 0;
+    el = node;
+    lastTop = node.scrollTop;
+  }
+
   function attach(node: HTMLElement) {
     el = node;
     lastTop = node.scrollTop;
     const onScroll = () => {
-      if (glide) return;
+      if (glide || el !== node) return;
       const top = node.scrollTop;
       if (top < lastTop - 1 && gap() > NEAR) set(false);
       else if (gap() <= NEAR) set(true);
@@ -100,6 +112,7 @@ export function follower(onChange?: (holding: boolean) => void): Follower {
     // and swallows the first notches of the wheel.
     const UP_KEYS = new Set(["ArrowUp", "PageUp", "Home"]);
     const takeOver = (e: Event) => {
+      if (el !== node) return;
       const up = e instanceof WheelEvent ? e.deltaY < 0 : e instanceof KeyboardEvent && UP_KEYS.has(e.key);
       if (!up) return;
       if (glide) {
@@ -111,7 +124,7 @@ export function follower(onChange?: (holding: boolean) => void): Follower {
       if (gap() > 0 || el?.scrollTop) set(false);
     };
     const grew = () => {
-      if (hold && !glide) follow();
+      if (el === node && hold && !glide) follow();
     };
     const ro = new ResizeObserver(grew);
     ro.observe(node);
@@ -146,5 +159,5 @@ export function follower(onChange?: (holding: boolean) => void): Follower {
     set(false);
   }
 
-  return { attach, toBottom, release, holding: () => hold };
+  return { attach, focus, toBottom, release, holding: () => hold };
 }

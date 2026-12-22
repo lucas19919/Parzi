@@ -1,11 +1,10 @@
 <script lang="ts">
-  import { SLIDE } from "./motion";
+  import { SLIDE, easeOut } from "./motion";
   import { createEventDispatcher, tick } from "svelte";
   import { open } from "@tauri-apps/plugin-dialog";
   import { fade } from "svelte/transition";
-  import { cubicOut } from "svelte/easing";
   import { handleLinkClick } from "./links";
-  import { codeBlockClick, fenced, htmlBlocks, liveHtml, mdHtml, richReady, splitSegments } from "./md";
+  import { codeBlockClick, fenced, htmlBlocks, liveHtml, mdHtml, replyHtml, richReady, splitSegments } from "./md";
   import Widget from "./widgets/Widget.svelte";
   import ArtifactCard from "./widgets/ArtifactCard.svelte";
   import Viz from "./viz/Viz.svelte";
@@ -112,7 +111,7 @@
   }
 
   const IMAGE = /\.(png|jpe?g|gif|webp|bmp|svg|avif)$/i;
-  const spring = { duration: SLIDE, easing: cubicOut };
+  const spring = { duration: SLIDE, easing: easeOut };
 
   let copied = "";
   let saved = "";
@@ -123,10 +122,16 @@
   // Keys are event indexes, so a live block keeps its key once saved.
   let headFor: ChatEvent[] | null = null;
   let headTurns: Turn[] = [];
+  let headCut = -1;
   $: cut = lastTurnStart(events);
   $: if (events !== headFor) {
+    // A new read with the same earlier turns (the same event objects, see
+    // sameEvents) keeps them as they were built.
+    if (!headFor || headFor.length < cut || headCut !== cut || events.slice(0, cut).some((e, i) => e !== headFor?.[i])) {
+      headTurns = buildTurns(events.slice(0, cut), 0);
+    }
     headFor = events;
-    headTurns = buildTurns(events.slice(0, cut), 0);
+    headCut = cut;
   }
   $: tailTurns = buildTurns(liveEvents.length ? [...events.slice(cut), ...liveEvents] : events.slice(cut), cut);
   $: turns = [...headTurns, ...tailTurns];
@@ -147,13 +152,22 @@
   export let marks: { key: string; label: string; tone: "" | "wait" | "bad" }[] = [];
   const mine = (x: { session?: string } | null) => !!x && (!x.session || x.session === session);
   $: waitsOnYou = !!proposal || mine(question) || mine(approval) || mine(request);
-  $: marks = turns.flatMap((t, i) => {
-    if (!t.user) return [];
-    const line = stripMarker(t.user.text).trim().split("\n")[0].trim();
-    const label = line.length > 80 ? `${line.slice(0, 79)}…` : line || "Your message";
-    const tone = t.blocks.some((b) => b.kind === "error") ? "bad" : waitsOnYou && i === turns.length - 1 ? "wait" : "";
-    return [{ key: t.key, label, tone } as (typeof marks)[number]];
-  });
+  // Turns are built again with each streamed frame; the marks hardly ever
+  // change, and a new list would make the dot column re-measure the thread.
+  $: marks = sameMarks(
+    marks,
+    turns.flatMap((t, i) => {
+      if (!t.user) return [];
+      const line = stripMarker(t.user.text).trim().split("\n")[0].trim();
+      const label = line.length > 80 ? `${line.slice(0, 79)}…` : line || "Your message";
+      const tone = t.blocks.some((b) => b.kind === "error") ? "bad" : waitsOnYou && i === turns.length - 1 ? "wait" : "";
+      return [{ key: t.key, label, tone } as (typeof marks)[number]];
+    }),
+  );
+  function sameMarks(prev: typeof marks, next: typeof marks): typeof marks {
+    const same = prev.length === next.length && next.every((m, i) => m.key === prev[i].key && m.label === prev[i].label && m.tone === prev[i].tone);
+    return same ? prev : next;
+  }
 
   let col: HTMLElement | null = null;
 
@@ -445,7 +459,7 @@
                   {#if seg.kind === "md" && n === tailIdx}
                     <div class="msg" use:htmlBlocks={liveBlockHtml}></div>
                   {:else if seg.kind === "md"}
-                    <div class="msg">{@html mdHtml(seg.body, $richReady)}</div>
+                    <div class="msg">{@html replyHtml(seg.body, $richReady)}</div>
                   {:else if seg.kind === "widget"}
                     <Widget data={seg.body} />
                   {:else if seg.kind === "artifact"}

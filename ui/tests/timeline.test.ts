@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import type { ChatEvent } from "../src/lib/api.ts";
 import { buildTurns, foldTurn, headline, runFolds, seedOf, subagentsOf, workedLine } from "../src/lib/timeline.ts";
 import { describeTool, groupLine, runLine } from "../src/lib/toolWords.ts";
-import { addCall, addReasoning, addResult, addText, emptyLive, reconcile, reveal, settle } from "../src/lib/liveEvents.ts";
+import { addCall, addReasoning, addResult, addText, emptyLive, reconcile, reveal, sameEvents, settle } from "../src/lib/liveEvents.ts";
 
 const call = (id: string, name: string, args: unknown = {}): ChatEvent => ({ kind: "tool_call", id, name, args });
 const done = (id: string, name: string, output = "ok"): ChatEvent => ({ kind: "tool_result", id, name, ok: true, ms: 10, output });
@@ -214,4 +214,24 @@ test("subagents are listed by what they were asked, with how they went", () => {
   assert.deepEqual(seedOf(live[0]).map((e) => e.kind), ["user", "assistant"]);
   // Once the session stopped, one still without an answer was cut off.
   assert.deepEqual(subagentsOf(events, false).map((s) => s.running), [false, false]);
+});
+
+test("a read of the same history keeps its events, a new turn adds only itself", () => {
+  const prev: ChatEvent[] = [
+    { kind: "user", text: "Look" },
+    { kind: "tool_call", id: "t1", name: "Read", args: { path: "a.ts" }, at: 1 },
+    { kind: "assistant", text: "Done.", done: true, at: 2 },
+  ];
+  const copy = JSON.parse(JSON.stringify(prev)) as ChatEvent[];
+  assert.equal(sameEvents(prev, copy), prev);
+  const grown = [...copy, { kind: "user", text: "Again" } as ChatEvent];
+  const out = sameEvents(prev, grown);
+  assert.notEqual(out, prev);
+  assert.ok(out.slice(0, 3).every((e, i) => e === prev[i]));
+  assert.equal(out[3], grown[3]);
+  const edited = JSON.parse(JSON.stringify(prev)) as ChatEvent[];
+  (edited[1] as { args: unknown }).args = { path: "b.ts" };
+  const o2 = sameEvents(prev, edited);
+  assert.equal(o2[0], prev[0]);
+  assert.notEqual(o2[1], prev[1]);
 });

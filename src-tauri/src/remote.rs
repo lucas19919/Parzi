@@ -271,6 +271,37 @@ pub(crate) async fn sessions(app: &AppHandle, state: &RemoteState) -> Vec<Sessio
             .unwrap_or_else(|p| p.into_inner())
             .clone();
     };
+    // The list is read after every reply: a slow remote must not hold the
+    // sidebar. Past a short wait the rows it had last time go back now, and
+    // the window is told to read again once the fresh ones are in.
+    let task = {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            let st = app.state::<RemoteState>();
+            refresh_rows(&st, link).await;
+        })
+    };
+    let mut task = task;
+    if tokio::time::timeout(Duration::from_millis(400), &mut task)
+        .await
+        .is_err()
+    {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            if task.await.is_ok() {
+                let _ = app.emit("parzi://resync", ());
+            }
+        });
+    }
+    state
+        .sessions
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .clone()
+}
+
+/// Reads the remote's sessions and the devices mirrored there into the cache.
+async fn refresh_rows(state: &RemoteState, link: Arc<Link>) {
     let fresh = tokio::time::timeout(
         Duration::from_secs(4),
         link.call("session.list", json!({}), Duration::from_secs(4)),
@@ -306,11 +337,6 @@ pub(crate) async fn sessions(app: &AppHandle, state: &RemoteState) -> Vec<Sessio
         }
         *state.sessions.lock().unwrap_or_else(|p| p.into_inner()) = rows;
     }
-    state
-        .sessions
-        .lock()
-        .unwrap_or_else(|p| p.into_inner())
-        .clone()
 }
 
 fn connect_in_background(app: &AppHandle, state: &RemoteState) {

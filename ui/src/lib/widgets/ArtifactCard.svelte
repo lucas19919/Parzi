@@ -1,8 +1,7 @@
 <script lang="ts">
-  import { DUR } from "../motion";
+  import { DUR, easeOut } from "../motion";
   import { onMount, tick } from "svelte";
   import { fly } from "svelte/transition";
-  import { cubicOut } from "svelte/easing";
   import { convertFileSrc } from "@tauri-apps/api/core";
   import { api } from "../api";
   import { codeBlockClick, fenced, mdHtml, richReady } from "../md";
@@ -209,7 +208,7 @@
   </div>
   {/if}
   {#if menuOpen}
-    <div class="menu-pop" data-ui-list style={menuStyle} use:popover={{ anchor: menuBtn, close: () => (menuOpen = false) }} transition:fly={{ y: 6, duration: DUR, easing: cubicOut }}>
+    <div class="menu-pop" data-ui-list style={menuStyle} use:popover={{ anchor: menuBtn, close: () => (menuOpen = false) }} transition:fly={{ y: 6, duration: DUR, easing: easeOut }}>
       {#if canRender}
         <button class="opt" on:click={() => act(() => (showCode = !showCode))}><Icon name="file" size={12} /><span class="name">{showCode ? "Preview" : "Source"}</span></button>
       {/if}

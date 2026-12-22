@@ -8,6 +8,12 @@ use serde_json::json;
 use tauri::webview::{NewWindowFeatures, NewWindowResponse, WebviewBuilder};
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Url, Webview, WebviewUrl};
 
+mod policy;
+
+pub use policy::page_label;
+use policy::{app_origin, http_page, page_navigation};
+pub(crate) use policy::{classify, same_page, Target};
+
 const BROWSER: &str = "parzi://browser";
 const ASK: &str = "parzi://browser-ask";
 const PAGE_PREFIX: &str = "page-";
@@ -139,133 +145,6 @@ fn run_worker(rx: &Receiver<Work>) {
             }
         }
     }
-}
-
-pub fn page_label(tab: &str) -> Result<String, String> {
-    if tab.is_empty() {
-        return Err("no tab".into());
-    }
-    let safe: String = tab
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
-                c
-            } else {
-                '_'
-            }
-        })
-        .collect();
-    Ok(format!("{PAGE_PREFIX}{safe}"))
-}
-
-fn http_page(raw: &str) -> Result<Url, String> {
-    let url = Url::parse(raw).map_err(|e| e.to_string())?;
-    if !(url.scheme() == "http" || url.scheme() == "https") {
-        return Err("only http and https".into());
-    }
-    if app_origin(&url) {
-        return Err("that address belongs to Parzi itself".into());
-    }
-    Ok(url)
-}
-
-fn app_origin(url: &Url) -> bool {
-    const OWN: &[&str] = &["tauri", "ipc", "asset", "isolation"];
-    if OWN.contains(&url.scheme()) {
-        return true;
-    }
-    let host = url
-        .host_str()
-        .unwrap_or("")
-        .trim_end_matches('.')
-        .to_ascii_lowercase();
-    host.strip_suffix(".localhost").is_some_and(|sub| {
-        OWN.iter()
-            .any(|own| sub == *own || sub.ends_with(&format!(".{own}")))
-    })
-}
-
-fn page_navigation(url: &Url) -> bool {
-    matches!(url.scheme(), "http" | "https" | "about" | "blob" | "data") && !app_origin(url) && {
-        url.scheme() != "blob" || Url::parse(url.path()).map_or(true, |inner| !app_origin(&inner))
-    }
-}
-
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) enum Target {
-    Page,
-    External,
-    Refuse,
-}
-
-const NEVER: &[&str] = &[
-    "file",
-    "javascript",
-    "vbscript",
-    "view-source",
-    "ms-msdt",
-    "search-ms",
-    "search",
-    "ms-search",
-    "ms-officecmd",
-    "ms-appinstaller",
-    "ms-cxh",
-    "ms-cxh-full",
-    "ms-settings",
-    "hcp",
-    "its",
-    "ms-its",
-    "mk",
-    "mhtml",
-    "res",
-    "shell",
-    "jar",
-    "chrome",
-    "chrome-extension",
-    "edge",
-    "devtools",
-    "intent",
-    "parzi",
-    "tauri",
-    "ipc",
-    "asset",
-    "isolation",
-];
-
-pub(crate) fn classify(url: &Url) -> Target {
-    let scheme = url.scheme();
-    if matches!(scheme, "http" | "https" | "about" | "blob" | "data") {
-        return if page_navigation(url) {
-            Target::Page
-        } else {
-            Target::Refuse
-        };
-    }
-    let plain = scheme.len() <= 32
-        && scheme
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c));
-    let tidy = url.as_str().len() <= 2048
-        && !url
-            .as_str()
-            .chars()
-            .any(|c| c.is_whitespace() || c.is_control() || c == '"');
-    if plain && tidy && !NEVER.contains(&scheme) {
-        Target::External
-    } else {
-        Target::Refuse
-    }
-}
-
-pub(crate) fn same_page(a: &str, b: &str) -> bool {
-    let bare = |raw: &str| match Url::parse(raw) {
-        Ok(mut url) => {
-            url.set_fragment(None);
-            url.to_string()
-        }
-        Err(_) => raw.split('#').next().unwrap_or(raw).to_string(),
-    };
-    bare(a) == bare(b)
 }
 
 fn page_bounds(
@@ -870,6 +749,7 @@ fn on_signal(app: &AppHandle, label: &str, tab: &str, signal: crate::dwm::PageSi
     use crate::dwm::PageSignal;
     match signal {
         PageSignal::Loading => tell(app, BROWSER, json!({ "tab": tab, "loading": true })),
+        PageSignal::Ready => tell(app, BROWSER, json!({ "tab": tab, "ready": true })),
         PageSignal::Background(color) => tell(app, BROWSER, json!({ "tab": tab, "bg": color })),
         PageSignal::Loaded {
             url,
@@ -1176,130 +1056,4 @@ pub fn browser_nav(app: AppHandle, tab: &str, action: String) -> Result<(), Stri
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn tabs_never_load_the_app_origin() {
-        for bad in [
-            "http://tauri.localhost/",
-            "https://tauri.localhost/index.html",
-            "http://TAURI.localhost./",
-            "http://ipc.localhost/browser_show",
-            "http://asset.localhost/C:/x.png",
-            "http://x.tauri.localhost/",
-            "tauri://localhost/",
-            "asset://localhost/x",
-            "ipc://localhost/x",
-        ] {
-            let url = Url::parse(bad).unwrap();
-            assert!(app_origin(&url), "{bad}");
-            assert!(http_page(bad).is_err(), "{bad}");
-            assert!(!page_navigation(&url), "{bad}");
-            assert_eq!(classify(&url), Target::Refuse, "{bad}");
-        }
-        let blob = Url::parse("blob:http://tauri.localhost/0b6c").unwrap();
-        assert!(!page_navigation(&blob));
-        for ok in [
-            "https://example.com/",
-            "http://localhost:3000/",
-            "http://app.localhost/",
-            "http://tauri.example.com/",
-            "about:blank",
-            "blob:https://example.com/0b6c",
-        ] {
-            let url = Url::parse(ok).unwrap();
-            assert!(!app_origin(&url), "{ok}");
-            assert!(page_navigation(&url), "{ok}");
-            assert_eq!(classify(&url), Target::Page, "{ok}");
-        }
-        assert!(http_page("file:///C:/x").is_err());
-    }
-
-    #[test]
-    fn other_apps_links_ask_and_dangerous_ones_never_run() {
-        for external in [
-            "mailto:someone@example.com?subject=Hi",
-            "tel:+4930123456",
-            "zoommtg://zoom.us/join?confno=123",
-            "vscode://file/c:/x.rs",
-            "ms-windows-store://pdp/?productid=9NBLGGH4NNS1",
-            "slack://open",
-        ] {
-            let url = Url::parse(external).unwrap();
-            assert_eq!(classify(&url), Target::External, "{external}");
-        }
-        for refused in [
-            "file:///C:/Windows/System32/calc.exe",
-            "javascript:alert(1)",
-            "vbscript:msgbox",
-            "ms-msdt:/id PCWDiagnostic",
-            "search-ms:query=x&crumb=location:\\\\evil\\share",
-            "ms-officecmd:{}",
-            "ms-appinstaller:?source=https://evil/x.msix",
-            "view-source:https://example.com",
-            "parzi://anything",
-            "chrome://settings",
-        ] {
-            let url = Url::parse(refused).unwrap();
-            assert_eq!(classify(&url), Target::Refuse, "{refused}");
-        }
-        let long = Url::parse(&format!("mailto:{}@x.com", "a".repeat(3000))).unwrap();
-        assert_eq!(classify(&long), Target::Refuse);
-    }
-
-    #[test]
-    fn fragments_do_not_make_another_page() {
-        assert!(same_page(
-            "https://example.com/docs#intro",
-            "https://example.com/docs"
-        ));
-        assert!(same_page("https://example.com", "https://example.com/#top"));
-        assert!(!same_page(
-            "https://example.com/docs?a=1",
-            "https://example.com/docs?a=2"
-        ));
-        assert!(!same_page("https://example.com/a", "https://example.com/b"));
-        assert!(same_page("not a url#x", "not a url"));
-    }
-
-    #[test]
-    fn history_guess_follows_loads_and_steps() {
-        let mut g = NavGuess::default();
-        assert_eq!(g.loaded("https://a.com/"), (false, false));
-        assert_eq!(
-            g.loaded("https://a.com/"),
-            (false, false),
-            "same page again"
-        );
-        assert_eq!(g.loaded("https://a.com/1"), (true, false));
-        assert_eq!(g.loaded("https://a.com/2"), (true, false));
-        g.step("back");
-        assert_eq!(g.loaded("https://a.com/1"), (true, true));
-        g.step("back");
-        assert_eq!(g.loaded("https://a.com/"), (false, true));
-        g.step("forward");
-        assert_eq!(g.loaded("https://a.com/1"), (true, true));
-        g.step("reload");
-        assert_eq!(g.loaded("https://a.com/1"), (true, true));
-        assert_eq!(
-            g.loaded("https://b.com/"),
-            (true, false),
-            "a new load drops forward"
-        );
-        g.step("back");
-        g.step("back");
-        assert_eq!(
-            g.loaded("https://a.com/1"),
-            (true, true),
-            "one step per load"
-        );
-    }
-
-    #[test]
-    fn labels_are_safe_window_labels() {
-        assert_eq!(page_label("tab-1").unwrap(), "page-tab-1");
-        assert_eq!(page_label("a/b c").unwrap(), "page-a_b_c");
-        assert!(page_label("").is_err());
-    }
-}
+mod tests;

@@ -61,7 +61,9 @@
   // flashes in. Keep this above `veiled`: the order of these statements is
   // the order Svelte runs them in.
   $: trackLoad(url, !!tab.loading);
-  $: veiled = !!url && !tab.crashed && !!tab.loading && veil.fresh;
+  // Lifted as soon as the new page's document is parsed: what it has drawn
+  // shows while its pictures and scripts finish (the bar keeps running).
+  $: veiled = !!url && !tab.crashed && !!tab.loading && !tab.ready && veil.fresh;
   $: secure = url.startsWith("https://");
   $: url, immersive, $covered, slot, tab.crashed, veiled, schedule();
   $: open = editing && $suggest.rows.length > 0;
@@ -551,21 +553,23 @@
     transform: scale(1.06);
     opacity: 0.75;
   }
+  /* The sheen moves by transform, so the compositor slides it without
+     repainting the pane each frame. */
   .loading::after {
     content: "";
     position: absolute;
     inset: 0;
     background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--text) 5%, transparent) 50%, transparent 70%);
-    background-size: 200% 100%;
     animation: load-sweep 1.4s ease-in-out infinite;
     pointer-events: none;
+    will-change: transform;
   }
   @keyframes load-sweep {
     from {
-      background-position: 180% 0;
+      transform: translateX(-100%);
     }
     to {
-      background-position: -80% 0;
+      transform: translateX(100%);
     }
   }
   @media (prefers-reduced-motion: reduce) {

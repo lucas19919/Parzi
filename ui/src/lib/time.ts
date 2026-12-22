@@ -1,9 +1,14 @@
 export const DAY_MS = 86_400_000;
 
+// One formatter each, made once: toLocale…String with options builds a new
+// one per call, which a thread paid for every message on every update.
+const clockFmt = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
+const dayFmt = new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric" });
+
 export function formatTime(at: string | number): string {
   const ms = typeof at === "string" ? (at ? Date.parse(at) : NaN) : at;
   if (!Number.isFinite(ms)) return "";
-  return new Date(ms).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  return clockFmt.format(ms);
 }
 
 export function dayLabel(at: number): string {
@@ -11,7 +16,7 @@ export function dayLabel(at: number): string {
   start.setHours(0, 0, 0, 0);
   if (at >= start.getTime()) return "Today";
   if (at >= start.getTime() - DAY_MS) return "Yesterday";
-  return new Date(at).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
+  return dayFmt.format(at);
 }
 
 export function byDay<T extends { at: number }>(list: T[]): { label: string; items: T[] }[] {

@@ -1,10 +1,9 @@
 <script lang="ts">
   import { createEventDispatcher, onMount, tick } from "svelte";
   import { fly } from "svelte/transition";
-  import { cubicOut } from "svelte/easing";
   import Icon from "./Icon.svelte";
   import { api } from "./api";
-  import { DUR } from "./motion";
+  import { DUR, easeOut } from "./motion";
   import { folderName } from "./tabs";
   import { placeAbove, popover } from "./popover";
 
@@ -101,7 +100,7 @@
   aria-label="Branch and worktree"
   {style}
   use:popover={{ anchor, close }}
-  transition:fly={{ y: 6, duration: DUR, easing: cubicOut }}
+  transition:fly={{ y: 6, duration: DUR, easing: easeOut }}
 >
   {#if loading}
     <div class="empty">Loading branches…</div>

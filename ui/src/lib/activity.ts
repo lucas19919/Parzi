@@ -1,4 +1,4 @@
-import { writable } from "svelte/store";
+import { writable, get } from "svelte/store";
 import { onRunEvent, type UiEvent } from "./api";
 import { stepLog, type RunLog } from "./runLog";
 
@@ -36,14 +36,16 @@ export const runLogs = writable<Map<string, RunLog>>(new Map());
 
 function trackLog(e: UiEvent) {
   if (!("session" in e) || !e.session) return;
-  runLogs.update((all) => {
-    const before = all.get(e.session);
-    const after = stepLog(before, e);
-    if (after === before || !after) return all;
-    const next = new Map(all);
-    next.set(e.session, after);
-    return next;
-  });
+  // Most events (each piece of streamed text) change no step: those leave
+  // the store alone, since `update` would wake every reader of a Map even
+  // when it hands the same one back.
+  const all = get(runLogs);
+  const before = all.get(e.session);
+  const after = stepLog(before, e);
+  if (after === before || !after) return;
+  const next = new Map(all);
+  next.set(e.session, after);
+  runLogs.set(next);
 }
 
 export function trackActivity(e: UiEvent) {

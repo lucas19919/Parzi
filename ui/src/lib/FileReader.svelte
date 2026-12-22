@@ -1,5 +1,5 @@
 <script lang="ts" context="module">
-  import { MOVE } from "./motion";
+  import { MOVE, easeOut } from "./motion";
   import type { ArtifactDoc } from "./tabs";
 
   export const FILE_MIN = 220;
@@ -65,7 +65,6 @@
 
 <script lang="ts">
   import { createEventDispatcher, onDestroy, onMount, tick } from "svelte";
-  import { cubicOut } from "svelte/easing";
   import Icon from "./Icon.svelte";
   import ResizeGrip from "./ResizeGrip.svelte";
   import { api, brain } from "./api";
@@ -133,7 +132,7 @@
     const gap = parseFloat(getComputedStyle(node).marginRight) || 0;
     return {
       duration: MOVE,
-      easing: cubicOut,
+      easing: easeOut,
       css: (t: number) => `width: ${t * w}px; margin-right: ${t * gap}px; opacity: ${t}; overflow: hidden;`,
     };
   }

@@ -278,17 +278,29 @@ pub fn shell_jobs(
     state.orch.shell_jobs(&session)
 }
 
+// These two can read a file or wait on taskkill: off the main thread, which
+// would otherwise freeze the window meanwhile.
 #[tauri::command]
-pub fn shell_hosts(
+pub async fn shell_hosts(
     state: State<'_, AppState>,
     session: String,
-) -> Vec<parzi_runtime::shell::HostJob> {
-    state.orch.shell_hosts(&session)
+) -> Result<Vec<parzi_runtime::shell::HostJob>, String> {
+    let orch = state.orch.clone();
+    tauri::async_runtime::spawn_blocking(move || orch.shell_hosts(&session))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-pub fn shell_kill(state: State<'_, AppState>, session: String, id: String) -> bool {
-    state.orch.shell_kill(&session, &id)
+pub async fn shell_kill(
+    state: State<'_, AppState>,
+    session: String,
+    id: String,
+) -> Result<bool, String> {
+    let orch = state.orch.clone();
+    tauri::async_runtime::spawn_blocking(move || orch.shell_kill(&session, &id))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]

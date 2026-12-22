@@ -6,7 +6,7 @@ import { draftKey, flushDrafts, loadDrafts, sameDraft, saveDrafts, withDraft } f
 import { attachedPaths } from "./format";
 import { flushHeld, loadHeld, MAX_HELD, saveHeld, stillWorking, type HeldItem } from "./held";
 import type { Approval } from "./live";
-import { addCall, addEvent, addReasoning, addResult, addText, emptyLive, isUnsaved, reconcile, reveal, type Live } from "./liveEvents";
+import { addCall, addEvent, addReasoning, addResult, addText, emptyLive, isUnsaved, reconcile, reveal, sameEvents, type Live } from "./liveEvents";
 import { freshNotice } from "./notifyPrefs";
 import { splitQuotes } from "./oldQuotes";
 import { sideBrief } from "./sideBrief";
@@ -329,12 +329,18 @@ async function showSession(id: string) {
 // still starting, a queued run); without this the bubble vanished and only
 // "Thinking" showed.
 const usersIn = (ev: ChatEvent[]) => ev.filter((e) => e.kind === "user").length;
+/** Whose history `s.stored` holds. */
+let storedFor = "";
 function showStored(id: string, ev: ChatEvent[]) {
   // A read while a turn runs: what it saved leaves the s.live turn, and the
   // reply it was writing (the store does not have it yet) carries on s.live.
   const r = reconcile(ev, id === s.shown ? s.live : emptyLive());
   act({ type: "stored", key: id, users: usersIn(r.stored) });
-  s.stored = r.stored;
+  // A read of the session on screen hands back the same history plus the
+  // new turn: keep the events it already shows, so only the new turn is
+  // built again (all of them were, a long hitch as each reply ended).
+  s.stored = id === s.shown && storedFor === id ? sameEvents(s.stored, r.stored) : r.stored;
+  storedFor = id;
   if (id === s.shown) {
     s.live = r.live;
     if (s.live.pending && !revealing) revealing = requestAnimationFrame(revealLive);

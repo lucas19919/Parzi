@@ -1,8 +1,7 @@
 <script lang="ts">
-  import { DUR } from "./motion";
+  import { DUR, easeOut } from "./motion";
   import { createEventDispatcher, onMount } from "svelte";
   import { fly } from "svelte/transition";
-  import { cubicOut } from "svelte/easing";
   import Icon from "./Icon.svelte";
   import { api, brain, type Project } from "./api";
   import { remote as server } from "./remote";
@@ -130,7 +129,7 @@
   }
 </script>
 
-<div class="menu-pop" data-ui-list {style} use:popover={{ anchor, close }} transition:fly={{ y: style.includes("bottom:") ? 6 : -6, duration: DUR, easing: cubicOut }}>
+<div class="menu-pop" data-ui-list {style} use:popover={{ anchor, close }} transition:fly={{ y: style.includes("bottom:") ? 6 : -6, duration: DUR, easing: easeOut }}>
   {#each projects as p (p.slug)}
     <div class="opt-row" class:on={remote ? !!p.folder && p.folder === remoteCwd : project?.slug === p.slug}>
       <button class="opt grow" on:click={() => chooseProject(p)}>
