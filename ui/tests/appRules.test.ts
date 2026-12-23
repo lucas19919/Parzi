@@ -10,6 +10,7 @@ import {
   pagePatch,
   problemReportUrl,
   recentFolderOf,
+  restedThreads,
   sameDocId,
   settingsSectionFor,
   whereNow,
@@ -159,4 +160,12 @@ test("keepThread keeps a few threads, the one in front first, and quiets the one
   assert.deepEqual(ids, ["b", "c"]);
   assert.deepEqual(Object.keys(kept).sort(), ["b", "c"]);
   assert.notEqual(kept.c, cProps);
+});
+
+test("restedThreads lets go of threads hidden long enough, never the shown one", () => {
+  const left = new Map([["a", 100], ["b", 500], ["c", 50]]);
+  assert.deepEqual(restedThreads(["a", "b", "c"], left, "c", 200), ["a"]);
+  assert.deepEqual(restedThreads(["a", "b", "c"], left, null, 500), ["a", "b", "c"]);
+  // One that was never in front has no time to count from.
+  assert.deepEqual(restedThreads(["d"], left, null, 1000), []);
 });

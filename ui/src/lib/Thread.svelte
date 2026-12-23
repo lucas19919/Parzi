@@ -3,6 +3,7 @@
   import { createEventDispatcher, tick } from "svelte";
   import { open } from "@tauri-apps/plugin-dialog";
   import { fade } from "svelte/transition";
+  import type { Place } from "./follow";
   import { handleLinkClick } from "./links";
   import { codeBlockClick, fenced, htmlBlocks, liveHtml, mdHtml, replyHtml, richReady, splitSegments } from "./md";
   import Widget from "./widgets/Widget.svelte";
@@ -171,34 +172,68 @@
 
   let col: HTMLElement | null = null;
 
+  // A place counts as settled once it held for this many frames.
+  const SETTLED = 12;
+  const SETTLE_MS = 800;
+  /** The paragraphs, lists and formulas of one turn. */
+  const blocksOf = (turn: Element) => turn.querySelectorAll<HTMLElement>(".msg > *");
+  const opening = (el: Element) => (el.textContent ?? "").slice(0, 60);
+
   /** Where the reader is: the first turn still in view at the top of
-   *  `scroller`, and how far down into it the view starts. */
-  export function placeOf(scroller: HTMLElement): { key: string; offset: number } | null {
+   *  `scroller`, and how far down into it the view starts. Inside a turn,
+   *  the paragraph there too: those above it only have a guessed height
+   *  until they are drawn, so a rebuilt turn is not as tall as it was. */
+  export function placeOf(scroller: HTMLElement): Place | null {
     const top = scroller.getBoundingClientRect().top;
     for (const el of col?.querySelectorAll<HTMLElement>("[data-turn]") ?? []) {
       const r = el.getBoundingClientRect();
-      if (r.bottom > top && el.dataset.turn) return { key: el.dataset.turn, offset: top - r.top };
+      if (r.bottom <= top || !el.dataset.turn) continue;
+      const place: Place = { key: el.dataset.turn, offset: top - r.top };
+      const blocks = blocksOf(el);
+      for (let i = 0; i < blocks.length; i++) {
+        const b = blocks[i].getBoundingClientRect();
+        if (b.bottom <= top) continue;
+        place.block = { at: i, opening: opening(blocks[i]), offset: top - b.top };
+        break;
+      }
+      return place;
     }
     return null;
   }
 
   /** Back to a place from placeOf, first showing earlier turns if it is
-   *  among them. Set again over the next frames, as pictures and code
-   *  blocks settle. */
-  export async function restore(scroller: HTMLElement, place: { key: string; offset: number }) {
+   *  among them. Held there until what is around it has its real height,
+   *  or the reader scrolls. */
+  export async function restore(scroller: HTMLElement, place: Place) {
     const at = turns.findIndex((t) => t.key === place.key);
     if (at < 0) return;
     if (at < firstShown) visibleTurns = turns.length - at;
     await tick();
+    /** Puts it back; false when it was there already. */
     const put = () => {
       const el = col?.querySelector<HTMLElement>(`[data-turn="${CSS.escape(place.key)}"]`);
-      if (el) scroller.scrollTop += el.getBoundingClientRect().top - scroller.getBoundingClientRect().top + place.offset;
+      if (!el) return false;
+      // The same paragraph, unless the turn was rebuilt in another shape.
+      const block = place.block && blocksOf(el)[place.block.at];
+      const [to, offset] = block && place.block && opening(block) === place.block.opening ? [block, place.block.offset] : [el, place.offset];
+      const off = to.getBoundingClientRect().top - scroller.getBoundingClientRect().top + offset;
+      if (Math.abs(off) < 1) return false;
+      const was = scroller.scrollTop;
+      scroller.scrollTop += off;
+      return scroller.scrollTop !== was;
     };
+    let taken = false;
+    const take = () => (taken = true);
+    const REACHES = ["wheel", "pointerdown", "keydown"] as const;
+    for (const e of REACHES) addEventListener(e, take, { capture: true, passive: true });
     put();
-    for (let i = 0; i < 3; i++) {
+    const until = performance.now() + SETTLE_MS;
+    for (let still = 0; still < SETTLED && performance.now() < until; ) {
       await new Promise((r) => requestAnimationFrame(() => r(null)));
-      put();
+      if (taken || !scroller.isConnected) break;
+      still = put() ? 0 : still + 1;
     }
+    for (const e of REACHES) removeEventListener(e, take, { capture: true });
   }
   /** Scrolls the turn with this key to the top, first showing earlier turns if it is among them. */
   export async function jumpTo(key: string) {

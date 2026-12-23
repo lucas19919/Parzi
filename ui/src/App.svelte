@@ -4,7 +4,7 @@
   import { fade } from "svelte/transition";
   import { api, brain, deskSync, type ChatEvent } from "./lib/api";
   import { defineActions } from "./lib/actions";
-  import { familyActive as familyActiveOf, heldRowsOf, keepThread, problemReportUrl, recentFolderOf, settingsSectionFor, whereNow as whereNowOf } from "./lib/appRules";
+  import { familyActive as familyActiveOf, heldRowsOf, keepThread, problemReportUrl, recentFolderOf, restedThreads, settingsSectionFor, whereNow as whereNowOf } from "./lib/appRules";
   import { runDeskCmd, type DeskHost } from "./lib/deskCommands";
   import { createOpeners } from "./lib/openers";
   import { navigatePage, pageEventHandler, recoverPage } from "./lib/pageEvents";
@@ -54,7 +54,7 @@
 
   import { toast, toastError } from "./lib/toast";
   import { nameOf } from "./lib/providerRows";
-  import { follower } from "./lib/follow";
+  import { follower, type Place } from "./lib/follow";
 
   import { echoOf, isPaused, phaseOf, tabKey, workingSet } from "./lib/sendState";
   import { covered, setOverlay } from "./lib/overlay";
@@ -495,6 +495,21 @@
     if (ids !== keptIds) keptIds = ids;
     kept = kept;
   }
+  // A hidden thread is let go after a while: it holds thousands of elements,
+  // and going back to it later builds it again where it was read to.
+  const LET_GO = 10 * 60_000;
+  const leftAt = new Map<string, number>();
+  let inFront: string | null = null;
+  $: if (shown !== inFront) {
+    if (inFront) leftAt.set(inFront, Date.now());
+    inFront = shown;
+  }
+  function letGo() {
+    const gone = restedThreads(keptIds, leftAt, shown, Date.now() - LET_GO);
+    if (gone.length) keptIds = keptIds.filter((id) => !gone.includes(id));
+    for (const id of gone) delete kept[id];
+    for (const id of [...leftAt.keys()]) if (!keptIds.includes(id)) leftAt.delete(id);
+  }
   $: scrollEl = shown ? (scrollEls[shown] ?? null) : null;
   $: threadRef = shown ? (threadRefs[shown] ?? null) : null;
   // Gone sessions leave no thread behind.
@@ -535,7 +550,7 @@
 
   // Where each chat was read to, so going elsewhere and coming back lands
   // there again. Nothing kept: it was at the bottom, following the reply.
-  const places = new Map<string, { key: string; offset: number }>();
+  const places = new Map<string, Place>();
   function keepPlace() {
     if (!shown || !scrollEl || !threadRef) return;
     const place = follow.holding() ? null : threadRef.placeOf(scrollEl);
@@ -729,6 +744,7 @@
     void warmPages();
     const unClear = provideClearSessions(clearFinishedSessions);
     const unUsage = pollUsage();
+    const letGoTimer = setInterval(letGo, 60_000);
     api
       .getConfig()
       .then(applyPolicy)
@@ -762,6 +778,7 @@
       unActions();
       unClear();
       unUsage();
+      clearInterval(letGoTimer);
       unListen();
       unRemote();
     };

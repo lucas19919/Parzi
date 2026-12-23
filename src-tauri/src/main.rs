@@ -26,6 +26,8 @@ mod onboard;
 mod pagectl;
 mod quick;
 mod remote;
+#[cfg(windows)]
+mod rest;
 mod run_events;
 mod search;
 mod sessions;
@@ -611,6 +613,8 @@ fn main() {
             } = &event
             {
                 watchdog::note_event(label, e);
+                #[cfg(windows)]
+                rest::note_event(app, label, e);
             }
             #[cfg(any(target_os = "macos", target_os = "ios"))]
             if let tauri::RunEvent::Opened { urls } = &event {

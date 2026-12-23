@@ -1,3 +1,11 @@
+/** Where a thread was read to: how far into a turn, and into the paragraph
+ *  of it that was at the top. */
+export interface Place {
+  key: string;
+  offset: number;
+  block?: { at: number; opening: string; offset: number };
+}
+
 export interface Follower {
   attach: (node: HTMLElement) => { destroy: () => void };
   /** Follows in this one of the attached boxes (the thread in front). */

@@ -138,3 +138,9 @@ export function keepThread<P extends Asking>(ids: string[], kept: Record<string,
   kept[id] = props;
   return next;
 }
+
+/** The kept threads to let go of: hidden since `cutoff` or longer. `left`
+ *  says when each was last in front; the shown one always stays. */
+export function restedThreads(ids: string[], left: ReadonlyMap<string, number>, shown: string | null, cutoff: number): string[] {
+  return ids.filter((id) => id !== shown && (left.get(id) ?? Infinity) <= cutoff);
+}
