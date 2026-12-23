@@ -3,7 +3,8 @@ import DOMPurify from "dompurify";
 import { writable } from "svelte/store";
 import { toast } from "./toast";
 import { reportMarkdown } from "./mdReport";
-import { mathAt, mathmlDraws, readableTex, webMathml } from "./mdMath";
+import { mathmlDraws, mathRule, readableTex, webMathml } from "./mdMath";
+import { readSafely } from "./mdSafe";
 import { splitBlocks } from "./liveBlocks";
 import { bareWebRefs, chipLabel, fileRefHref, fileRefs, gitRefs, vaultRefs, wholeRef, wikiRefs } from "./linkRules";
 import { createSlugger } from "./headings";
@@ -100,6 +101,13 @@ export function ensureRich(): Promise<void> {
 const md = new MarkdownIt({
   html: false,
   linkify: true,
+});
+// Told once each: a reply being written is read again on every frame.
+const told = new Set<string>();
+readSafely(md, (e) => {
+  if (told.has(String(e))) return;
+  told.add(String(e));
+  reportError(e);
 });
 // linkify takes any two-letter country code as a domain, so README.md, main.rs
 // and app.py became web links to http://README.md. A bare name (no scheme, no
@@ -250,16 +258,7 @@ md.block.ruler.before(
   { alt: ["paragraph", "reference", "blockquote", "list"] },
 );
 
-md.inline.ruler.before("escape", "parzi-math-inline", (state, silent) => {
-  const span = mathAt(state.src, state.pos);
-  if (!span) return false;
-  if (silent) return true;
-  const tok = state.push("parzi_math", "span", 0);
-  tok.content = span.tex;
-  tok.meta = { display: span.display };
-  state.pos = span.next;
-  return true;
-});
+md.inline.ruler.before("escape", "parzi-math-inline", mathRule);
 
 md.renderer.rules.parzi_math = (tokens, idx) => {
   const tok = tokens[idx];

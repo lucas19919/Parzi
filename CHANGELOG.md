@@ -6,6 +6,7 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+- Fixed: Parzi froze, on every start too, when a message had a formula inside square brackets or a link's text. And a message Parzi cannot draw now shows as plain text, instead of the whole window no longer answering.
 - Minimized, Parzi stops drawing and gives memory back after ten seconds (Windows). It went on drawing out of sight, which used about a tenth of a processor core while an agent worked; now it is close to nothing. Replies still arrive.
 - A session you have not looked at for ten minutes no longer stays built in memory. Going back to it opens it where you were reading, to the exact paragraph: in a very long reply it could land some way off.
 - Opening and closing the side pane moves everything together: the thread's text slides at the same pace and on the same curve as the composer, the pane slides in from the edge and back out instead of vanishing, and its tabs in the title bar fade with it.

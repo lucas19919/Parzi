@@ -1,3 +1,5 @@
+import type { StateInline } from "markdown-it";
+
 export interface MathSpan {
   display: boolean;
   tex: string;
@@ -134,4 +136,19 @@ export function webMathml(html: string): string {
       const upright = tag === "mi" && [...spelled].length === 1 ? ' mathvariant="normal"' : "";
       return `<${tag}${a}${b}${upright}>${spelled}</${tag}>`;
     });
+}
+
+/** The markdown rule for a formula in a line. Asked only whether one is here
+ *  (`silent`, as inside a link's brackets), it moves past it all the same:
+ *  markdown-it throws at a rule that says yes and stays where it was. */
+export function mathRule(state: StateInline, silent: boolean): boolean {
+  const span = mathAt(state.src, state.pos);
+  if (!span) return false;
+  if (!silent) {
+    const tok = state.push("parzi_math", "span", 0);
+    tok.content = span.tex;
+    tok.meta = { display: span.display };
+  }
+  state.pos = span.next;
+  return true;
 }

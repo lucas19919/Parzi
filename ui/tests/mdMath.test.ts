@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import katex from "katex";
-import { mathAt, mathmlDraws, readableTex, webMathml } from "../src/lib/mdMath.ts";
+import MarkdownIt from "markdown-it";
+import { readSafely } from "../src/lib/mdSafe.ts";
+import { mathAt, mathRule, mathmlDraws, readableTex, webMathml } from "../src/lib/mdMath.ts";
 
 test("inline fractions, sums and integrals render full size; a \\tfrac stays small", () => {
   assert.equal(readableTex("\\frac{De}{Dt}", false), "\\displaystyle \\frac{De}{Dt}");
@@ -75,4 +77,30 @@ test("boxes, strike-outs and aligned columns keep KaTeX's drawing", () => {
   assert.ok(mathmlDraws("\\begin{pmatrix}a&b\\end{pmatrix}"));
   for (const t of ["\\boxed{x}", "\\cancel{x}", "\\begin{aligned}a&=b\\end{aligned}", "\\begin{cases}1\\end{cases}", "x \\tag{1}"])
     assert.ok(!mathmlDraws(t), t);
+});
+
+const mathMd = () => {
+  const md = new MarkdownIt();
+  md.inline.ruler.before("escape", "parzi-math-inline", mathRule);
+  md.renderer.rules.parzi_math = (t, i) => `<m>${t[i].content}</m>`;
+  return md;
+};
+
+test("a formula inside brackets, links and images draws instead of throwing", () => {
+  const md = mathMd();
+  assert.equal(md.render("[the value $x$ here](https://a.b)"), '<p><a href="https://a.b">the value <m>x</m> here</a></p>\n');
+  assert.equal(md.render("[a $x$ b] end"), "<p>[a <m>x</m> b] end</p>\n");
+  for (const s of ["![pic $x$](a.png)", "[$x$]", "[[$x$](a) $y$](b)", "[open $x$", "*a [$$x$$] b*", "[\\(x\\)](a)"]) assert.doesNotThrow(() => md.render(s), s);
+});
+
+test("a text some rule fails on shows as it was written", () => {
+  const md = mathMd();
+  const failed: unknown[] = [];
+  md.inline.ruler.before("escape", "bad", (s) => s.src.startsWith("!bad", s.pos) && (() => { throw new Error("rule"); })());
+  md.renderer.rules.code_inline = () => { throw new Error("draw"); };
+  readSafely(md, (e) => failed.push(e));
+  assert.equal(md.render("fine *text*"), "<p>fine <em>text</em></p>\n");
+  assert.equal(md.render("!bad <b>*text*"), "<p>!bad &lt;b&gt;*text*</p>\n");
+  assert.equal(md.render("one `two`"), "<p>one `two`</p>\n");
+  assert.equal(failed.length, 2);
 });
