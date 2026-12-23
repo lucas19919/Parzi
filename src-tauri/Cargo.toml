@@ -1,6 +1,6 @@
 [package]
 name = "parzi-app"
-version = "2.0.11-dev.6"
+version = "2.0.11-dev.7"
 edition = "2021"
 
 [workspace]
