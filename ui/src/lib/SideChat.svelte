@@ -18,8 +18,10 @@
   import Omnibar from "./Omnibar.svelte";
   import { board } from "./providerStore";
   import Thread from "./Thread.svelte";
+  import ToEnd from "./ToEnd.svelte";
   import { api, onRunEvent, type ChatEvent, type UiEvent } from "./api";
   import { addCall, addEvent, addReasoning, addResult, addText, emptyLive, reconcile, reveal, sameEvents, type Live } from "./liveEvents";
+  import { follower } from "./follow";
   import { DUR, EASE_OUT } from "./motion";
   import { sideQuotes } from "./paneStore";
   import { settledHeight } from "./settledHeight";
@@ -57,6 +59,8 @@
   let text = "";
   let error = "";
   let scroller: HTMLElement | null = null;
+  let moreBelow = false;
+  const follow = follower((below) => (moreBelow = below));
   let omnibar: Omnibar;
   /** The model picked in this chat before, kept on its pane tab. */
   export let pickedModel = "";
@@ -113,33 +117,12 @@
     live = r.live;
     working = got[0].status === "active" || got[0].status === "queued";
     remember(id, stored);
-    await toBottom();
-    if (arriving) settleAtBottom();
+    if (!arriving) return;
     // First sight of this chat's messages: they fade in at the bottom rather
     // than appear at the top and jump down.
-    if (arriving) scroller?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: DUR, easing: EASE_OUT });
-  }
-
-  async function toBottom() {
     await tick();
-    if (scroller) scroller.scrollTop = scroller.scrollHeight;
-  }
-
-  /** Just opened, a long thread draws its older turns a frame after the
-   *  newest: held at the bottom as it grows, before each paint, so the view
-   *  never shows the middle and snaps down. Reaching up lets go. */
-  function settleAtBottom(ms = 600) {
-    const node = scroller;
-    if (!node) return;
-    const ro = new ResizeObserver(() => (node.scrollTop = node.scrollHeight));
-    ro.observe(node);
-    for (const child of Array.from(node.children)) ro.observe(child);
-    const stop = () => {
-      ro.disconnect();
-      node.removeEventListener("wheel", stop);
-    };
-    node.addEventListener("wheel", stop, { passive: true });
-    setTimeout(stop, ms);
+    follow.toBottom();
+    scroller?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: DUR, easing: EASE_OUT });
   }
 
   async function send() {
@@ -160,7 +143,7 @@
     error = "";
     working = true;
     stored = [...stored, { kind: "user", text: prompt } as ChatEvent];
-    void toBottom();
+    void tick().then(() => follow.toBottom(true));
     try {
       const id = await api.sendMessage({
         sessionId: session || null,
@@ -281,7 +264,6 @@
       return;
     } else return;
     working = true;
-    void toBottom();
   }
 
   /** Quoted text lands in the composer, after whatever is typed there. */
@@ -302,10 +284,7 @@
     const unQuote = sideQuotes.subscribe(takeQuote);
     const un = onRunEvent(onEvent);
     // Messages kept from last time: at the bottom before the first paint.
-    if (stored.length && scroller) {
-      scroller.scrollTop = scroller.scrollHeight;
-      settleAtBottom();
-    }
+    if (stored.length) follow.toBottom();
     void tick().then(() => omnibar?.focus());
     return () => {
       if (session) remember(session, stored);
@@ -328,7 +307,7 @@
       </button>
     </div>
   {/if}
-  <div class="scroll" bind:this={scroller}>
+  <div class="scroll" bind:this={scroller} use:follow.attach>
     {#if seed.length || stored.length || live.events.length}
       <Thread
         events={seed.length ? [...seed, ...stored] : stored}
@@ -350,6 +329,7 @@
       />
     {/if}
   </div>
+  <ToEnd show={moreBelow} waits={!!(approval ?? question)} on:click={() => follow.toBottom(true)} />
   <!-- The same composer as the session's, so the two read as one kind of thing. -->
   <div class="ask" use:settledHeight={{ set: (h) => (askHeight = h) }}>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
@@ -376,6 +356,9 @@
 
 <style>
   .chat {
+    --foot: calc(var(--ask) + var(--space) * 8);
+    /* Messages start, and a new one stops, under the buttons at the top, not behind them. */
+    --head: calc(var(--space) * 12);
     position: relative;
     flex: 1;
     min-height: 0;
@@ -400,8 +383,8 @@
     min-height: 0;
     overflow-y: auto;
     container-name: thread-scroll;
-    container-type: inline-size;
-    padding-bottom: calc(var(--ask) + calc(var(--space) * 8));
+    container-type: size;
+    padding-bottom: var(--foot);
     user-select: text;
     --blur: none;
   }

@@ -55,6 +55,7 @@
   import { toast, toastError } from "./lib/toast";
   import { nameOf } from "./lib/providerRows";
   import { follower, type Place } from "./lib/follow";
+  import ToEnd from "./lib/ToEnd.svelte";
 
   import { echoOf, isPaused, phaseOf, tabKey, workingSet } from "./lib/sendState";
   import { covered, setOverlay } from "./lib/overlay";
@@ -180,13 +181,6 @@
   // from a tool call comes first.
   $: openQuestion = questions.find((q) => q.session === shown) ?? null;
   $: proposal = !openQuestion && !!shown && meta?.id === shown && meta.proposal?.items?.length ? meta.proposal : null;
-  // A proposal that arrives brings the thread down to it, once.
-  let seenProposal = "";
-  $: proposalFor = proposal ? (shown ?? "") : "";
-  $: if (proposalFor !== seenProposal) {
-    seenProposal = proposalFor;
-    if (seenProposal) void scrollToBottom(true);
-  }
   $: openRequest = requests.find((r) => r.session === shown) ?? null;
   $: asks = [...questions, ...requests.map((r) => ({ key: r.key, session: r.session, question: r.request, options: [] }))];
   $: parent = meta?.parent_id ? (threads.find((t) => t.id === meta?.parent_id) ?? null) : null;
@@ -456,7 +450,8 @@
     if (dir === folder) branch = name;
   }
 
-  const follow = follower();
+  let moreBelow = false;
+  const follow = follower((below) => (moreBelow = below));
 
   // The dot column beside the thread: one dot per message you sent.
   // Sessions whose threads stay built, the one in front first; each keeps
@@ -549,11 +544,11 @@
   }
 
   // Where each chat was read to, so going elsewhere and coming back lands
-  // there again. Nothing kept: it was at the bottom, following the reply.
+  // there again, also when the reply has gone on meanwhile.
   const places = new Map<string, Place>();
   function keepPlace() {
     if (!shown || !scrollEl || !threadRef) return;
-    const place = follow.holding() ? null : threadRef.placeOf(scrollEl);
+    const place = threadRef.placeOf(scrollEl);
     if (place) places.set(shown, place);
     else places.delete(shown);
   }
@@ -907,7 +902,7 @@
             <!-- The last few sessions read, each in its own scroll box: the
                  one in front shows, the rest wait hidden with their layout
                  kept, so going back to one is a reveal, not a rebuild. -->
-            <div class="workarea" class:away={!threadUp} bind:this={workareaEl}>
+            <div class="workarea" class:away={!threadUp} style:--dock="{dockHeight}px" bind:this={workareaEl}>
               {#if threadUp && threadMarks.length >= 2}
                 <DotNav
                   label="Your messages"
@@ -922,7 +917,6 @@
                 class="scroll"
                 class:asleep={id !== shown}
                 inert={id !== shown || undefined}
-                style:--dock="{dockHeight}px"
                 bind:this={scrollEls[id]}
                 use:follow.attach
                 on:scroll={() => id === shown && updateThreadActive()}
@@ -957,6 +951,7 @@
               </div>
                 {/if}
               {/each}
+              <ToEnd show={threadUp && moreBelow} waits={!!(approval ?? openQuestion ?? proposal ?? openRequest)} on:click={() => follow.toBottom(true)} />
             </div>
             {/if}
             </section>
@@ -1244,6 +1239,7 @@
     }
   }
   .workarea {
+    --foot: calc(var(--dock) + var(--space) * 8);
     position: relative;
     flex: 1;
     min-height: 0;
@@ -1285,8 +1281,8 @@
     overflow-x: hidden;
     overflow-y: auto;
     container-name: thread-scroll;
-    container-type: inline-size;
-    padding-bottom: calc(var(--dock) + calc(var(--space) * 8));
+    container-type: size;
+    padding-bottom: var(--foot);
     user-select: text;
     /* The picture behind a session is blurred already, so cards in the
        thread stay plain glass: frosting them again re-blurs every one on

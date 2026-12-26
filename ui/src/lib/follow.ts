@@ -8,88 +8,66 @@ export interface Place {
 
 export interface Follower {
   attach: (node: HTMLElement) => { destroy: () => void };
-  /** Follows in this one of the attached boxes (the thread in front). */
+  /** Works on this one of the attached boxes (the thread in front). */
   focus: (node: HTMLElement) => void;
+  /** To the end, once: gliding, or at once and held there while a thread
+   *  just drawn finds its real height. */
   toBottom: (smooth?: boolean) => void;
-  /** Stops following, as reaching up does: for a jump back in the thread. */
+  /** Lets go of a move under way, as scrolling by hand does. */
   release: () => void;
-  holding: () => boolean;
 }
 
-const NEAR = 24;
 const GLIDE_MS = 360;
-/** The share of the way left that following covers each frame. */
-const CHASE = 0.3;
+const SETTLE_MS = 800;
+/** Less than this out of view under the composer is not worth a button. */
+const BELOW = 32;
 
-export function follower(onChange?: (holding: boolean) => void): Follower {
+/** Scrolls a thread to its end when asked to: a chat opened, a message sent.
+ *  Never because a reply grew: whoever reads it keeps their place, and
+ *  `onBelow` says when there is more under the view. */
+export function follower(onBelow?: (below: boolean) => void): Follower {
   let el: HTMLElement | null = null;
-  let hold = true;
-  let lastTop = 0;
   let glide = 0;
+  let settling: ReturnType<typeof setTimeout> | undefined;
+  let below = false;
   const reduced = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  const gap = () => (el ? el.scrollHeight - el.scrollTop - el.clientHeight : 0);
-  const set = (h: boolean) => {
-    if (h === hold) return;
-    hold = h;
-    onChange?.(h);
-  };
-  const pin = () => {
-    if (!el) return;
-    el.scrollTop = el.scrollHeight;
-    lastTop = el.scrollTop;
+  const end = () => (el ? el.scrollHeight - el.clientHeight : 0);
+
+  /** Measured on the thread itself: the box also holds the empty room under a new message. */
+  const look = () => {
+    if (!onBelow) return;
+    const thread = el?.firstElementChild;
+    let more = false;
+    if (el && thread) {
+      const foot = parseFloat(getComputedStyle(el).paddingBottom) || 0;
+      more = thread.getBoundingClientRect().bottom - (el.getBoundingClientRect().bottom - foot) > BELOW;
+    }
+    if (more !== below) onBelow((below = more));
   };
 
-  /** Following a reply: each new line eases the view down over a few
-   *  frames rather than jumping it a line at a time. A view moved up
-   *  meanwhile (the scrollbar dragged) lets go. */
-  let chase = 0;
-  const chaseStep = () => {
-    chase = 0;
-    if (!el || !hold || glide) return;
-    const left = el.scrollHeight - el.clientHeight - el.scrollTop;
-    // Up, and not because the page got shorter (that leaves it at the bottom).
-    if (el.scrollTop < lastTop - 2 && left > 2) {
-      set(false);
-      return;
-    }
-    if (left < 1) {
-      lastTop = el.scrollTop;
-      return;
-    }
-    if (left > el.clientHeight) {
-      pin();
-      return;
-    }
-    el.scrollTop += Math.max(1, Math.ceil(left * CHASE));
-    lastTop = el.scrollTop;
-    chase = requestAnimationFrame(chaseStep);
-  };
-  const follow = () => {
-    if (reduced) pin();
-    else if (!chase) chase = requestAnimationFrame(chaseStep);
-  };
-
-  function toBottom(smooth = false) {
-    set(true);
-    if (!el) return;
+  function release() {
     cancelAnimationFrame(glide);
     glide = 0;
-    cancelAnimationFrame(chase);
-    chase = 0;
-    if (!smooth || reduced || gap() < 2) {
-      pin();
+    clearTimeout(settling);
+    settling = undefined;
+  }
+
+  function toBottom(smooth = false) {
+    release();
+    if (!el) return;
+    if (!smooth || reduced || end() - el.scrollTop < 2) {
+      el.scrollTop = end();
+      settling = setTimeout(release, SETTLE_MS);
       return;
     }
-    const from = el.scrollTop;
+    // Counted from the end, so work folding away above does not jolt it.
+    const way = end() - el.scrollTop;
     const start = performance.now();
     const step = (now: number) => {
       if (!el) return;
-      const t = Math.min(1, (now - start) / GLIDE_MS);
-      const ease = 1 - Math.pow(1 - t, 3);
-      const target = el.scrollHeight - el.clientHeight;
-      el.scrollTop = from + (target - from) * ease;
-      lastTop = el.scrollTop;
+      const t = Math.min(1, Math.max(0, now - start) / GLIDE_MS);
+      el.scrollTop = end() - way * Math.pow(1 - t, 3);
       glide = t < 1 ? requestAnimationFrame(step) : 0;
     };
     glide = requestAnimationFrame(step);
@@ -97,75 +75,44 @@ export function follower(onChange?: (holding: boolean) => void): Follower {
 
   function focus(node: HTMLElement) {
     if (el === node) return;
-    cancelAnimationFrame(glide);
-    glide = 0;
-    cancelAnimationFrame(chase);
-    chase = 0;
+    release();
     el = node;
-    lastTop = node.scrollTop;
+    look();
   }
+
+  const REACHES = ["wheel", "pointerdown", "keydown"] as const;
 
   function attach(node: HTMLElement) {
     el = node;
-    lastTop = node.scrollTop;
-    const onScroll = () => {
-      if (glide || el !== node) return;
-      const top = node.scrollTop;
-      if (top < lastTop - 1 && gap() > NEAR) set(false);
-      else if (gap() <= NEAR) set(true);
-      lastTop = top;
-    };
-    // Reaching back up lets go at once. Waiting for the scroll event is not
-    // enough: a reply growing in between pins the view back to the bottom
-    // and swallows the first notches of the wheel.
-    const UP_KEYS = new Set(["ArrowUp", "PageUp", "Home"]);
-    const takeOver = (e: Event) => {
+    const seen = () => el === node && look();
+    const reach = () => el === node && release();
+    const ro = new ResizeObserver(() => {
       if (el !== node) return;
-      const up = e instanceof WheelEvent ? e.deltaY < 0 : e instanceof KeyboardEvent && UP_KEYS.has(e.key);
-      if (!up) return;
-      if (glide) {
-        cancelAnimationFrame(glide);
-        glide = 0;
-      }
-      cancelAnimationFrame(chase);
-      chase = 0;
-      if (gap() > 0 || el?.scrollTop) set(false);
-    };
-    const grew = () => {
-      if (el === node && hold && !glide) follow();
-    };
-    const ro = new ResizeObserver(grew);
+      if (settling) node.scrollTop = end();
+      look();
+    });
     ro.observe(node);
     const watchContent = () => {
       for (const child of Array.from(node.children)) ro.observe(child);
+      seen();
     };
     watchContent();
     const mo = new MutationObserver(watchContent);
     mo.observe(node, { childList: true });
-    node.addEventListener("scroll", onScroll, { passive: true });
-    node.addEventListener("wheel", takeOver, { passive: true });
-    node.addEventListener("keydown", takeOver);
+    node.addEventListener("scroll", seen, { passive: true });
+    for (const e of REACHES) node.addEventListener(e, reach, { passive: true });
     return {
       destroy() {
         ro.disconnect();
         mo.disconnect();
-        node.removeEventListener("scroll", onScroll);
-        node.removeEventListener("wheel", takeOver);
-        node.removeEventListener("keydown", takeOver);
-        cancelAnimationFrame(glide);
-        cancelAnimationFrame(chase);
-        if (el === node) el = null;
+        node.removeEventListener("scroll", seen);
+        for (const e of REACHES) node.removeEventListener(e, reach);
+        if (el !== node) return;
+        release();
+        el = null;
       },
     };
   }
 
-  function release() {
-    cancelAnimationFrame(glide);
-    glide = 0;
-    cancelAnimationFrame(chase);
-    chase = 0;
-    set(false);
-  }
-
-  return { attach, focus, toBottom, release, holding: () => hold };
+  return { attach, focus, toBottom, release };
 }

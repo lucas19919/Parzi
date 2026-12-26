@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { onMount } from "svelte";
   import Icon from "./Icon.svelte";
   import RunBlock from "./RunBlock.svelte";
   import Said from "./Said.svelte";
@@ -11,19 +10,10 @@
   export let blocks: Block[] = [];
   export let line = "";
   export let session = "";
-  /** The turn just ended in view: it starts open and folds shut, so the
-   *  work is seen going away rather than vanishing. */
-  export let closing = false;
 
-  let open = closing;
-  let drawn = closing;
+  let open = false;
+  let drawn = false;
   $: if (open) drawn = true;
-
-  onMount(() => {
-    if (!closing) return;
-    // Two frames: the first lays the open work out, the second folds it.
-    requestAnimationFrame(() => requestAnimationFrame(() => (open = false)));
-  });
 </script>
 
 <div class="worked">

@@ -41,7 +41,7 @@
     margin: 0;
     padding: calc(var(--space) * 2) calc(var(--space) * 8) calc(var(--space) * 2) calc(var(--space) * 3);
     background: var(--hover);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius);
     color: var(--muted);
     font-size: var(--fs-sm);
   }

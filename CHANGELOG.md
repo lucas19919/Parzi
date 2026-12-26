@@ -6,6 +6,9 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+- A reply no longer moves what you are reading. A message you send goes to the top with room for the answer below it, and the view then stays where you leave it. A button over the composer goes to the end, and says so when the agent waits for you there.
+- A finished turn's steps stay as they are until your next message, instead of folding away over the answer.
+- Quoted passages have the same corners as messages, and the buttons at the top of a side chat no longer cover them.
 - Fixed: the wallpaper was often missing after Parzi started and stayed away. A picture that does not load at first is asked for again. Behind a session it is blurred again, as intended.
 - Closed a way the window could freeze for good when it, or a web page in it, took focus: Parzi no longer hides, wakes or focuses pages from the window's own thread, where Tauri could end up waiting for itself.
 - An agent that gets stuck while starting is started over once by itself, as long as it has not been given your message yet. One that takes unusually long says so in the thread, and one that never comes up is reported after two and a half minutes instead of four.

@@ -203,8 +203,8 @@
 
   /** Back to a place from placeOf, first showing earlier turns if it is
    *  among them. Held there until what is around it has its real height,
-   *  or the reader scrolls. */
-  export async function restore(scroller: HTMLElement, place: Place) {
+   *  or the reader scrolls; `yields`, also until anything else scrolls. */
+  export async function restore(scroller: HTMLElement, place: Place, yields = false) {
     const at = turns.findIndex((t) => t.key === place.key);
     if (at < 0) return;
     if (at < firstShown) visibleTurns = turns.length - at;
@@ -227,12 +227,24 @@
     const REACHES = ["wheel", "pointerdown", "keydown"] as const;
     for (const e of REACHES) addEventListener(e, take, { capture: true, passive: true });
     put();
+    let was = scroller.scrollTop;
+    const moved = () => yields && Math.abs(scroller.scrollTop - was) > 1;
+    // Heights found while a frame is laid out are made up for before it is painted.
+    const ro = new ResizeObserver(() => {
+      if (taken || moved()) return;
+      put();
+      was = scroller.scrollTop;
+    });
+    if (col) ro.observe(col);
     const until = performance.now() + SETTLE_MS;
     for (let still = 0; still < SETTLED && performance.now() < until; ) {
       await new Promise((r) => requestAnimationFrame(() => r(null)));
       if (taken || !scroller.isConnected) break;
+      if (moved()) break;
       still = put() ? 0 : still + 1;
+      was = scroller.scrollTop;
     }
+    ro.disconnect();
     for (const e of REACHES) removeEventListener(e, take, { capture: true });
   }
   /** Scrolls the turn with this key to the top, first showing earlier turns if it is among them. */
@@ -267,12 +279,28 @@
     if (b.kind === "run") return atWork(b.blocks[b.blocks.length - 1]);
     return b.kind === "text" || b.kind === "thinking" || (b.kind === "group" && b.items.some((i) => i.running));
   }
-  /** The turn that just finished in view: its work folds shut where it stood. */
-  let endedKey = "";
-  let wasLive: Turn | null = null;
+  /** The turn last sent or run in view. It has room under it, so the reply
+   *  fills empty space instead of pushing the view along, and its work stays
+   *  as it was drawn until the next message: folding it when the turn ends
+   *  would move the answer someone is reading. */
+  let freshKey = "";
+  $: last = turns[turns.length - 1];
+  $: if (last && (last === liveTurn || (last.user && !last.blocks.length))) freshKey = last.key;
+
+  // Live words are drawn again as saved ones when the agent goes on to
+  // something else or ends. What is out of view then has a guessed height
+  // until it is drawn, so the place is taken before and put back after.
+  let liveText = "";
   $: {
-    if (wasLive && !liveTurn) endedKey = wasLive.key;
-    wasLive = liveTurn;
+    const b = liveTurn?.blocks[liveTurn.blocks.length - 1];
+    const now = b?.kind === "text" ? b.key : "";
+    if (liveText && now !== liveText) keepStill();
+    liveText = now;
+  }
+  function keepStill() {
+    const scroller = col?.parentElement;
+    const place = scroller && placeOf(scroller);
+    if (scroller && place) void restore(scroller, place, true);
   }
   // Takes the live turn as an argument so the template re-runs it when the turn ends.
   const isLive = (t: Turn, i: number, now: Turn | null) => t === now && i === t.blocks.length - 1;
@@ -427,8 +455,8 @@
   {/if}
   {#each shownTurns as turn (turn.key)}
     {@const reply = turn === liveTurn ? null : replyOf(turn)}
-    {@const folded = turn === liveTurn ? null : foldTurn(turn)}
-    <div class="turn" data-turn={turn.key} data-mark={turn.user ? turn.key : undefined}>
+    {@const folded = turn.key === freshKey ? null : foldTurn(turn)}
+    <div class="turn" class:room={turn.key === freshKey && turn === last} data-turn={turn.key} data-mark={turn.user ? turn.key : undefined}>
       {#if turn.user}
         {@const u = turn.user}
         {@const images = attachedImages(u.text)}
@@ -481,7 +509,7 @@
       {/if}
       {#if folded}
         <div class="work">
-          <WorkedTurn blocks={folded.work} line={workedLine(turn)} {session} closing={turn.key === endedKey} />
+          <WorkedTurn blocks={folded.work} line={workedLine(turn)} {session} />
         </div>
       {/if}
       {#each folded ? folded.rest : turn.blocks as b, i (b.key)}
@@ -643,7 +671,7 @@
     width: 100%;
     max-width: calc(var(--read) + 48px);
     margin: 0 auto;
-    padding: calc(var(--space) * 8) calc(var(--space) * 6) calc(var(--space) * 2);
+    padding: var(--head, calc(var(--space) * 8)) calc(var(--space) * 6) calc(var(--space) * 2);
   }
   .row {
     display: flex;
@@ -666,6 +694,34 @@
     content-visibility: auto;
     contain-intrinsic-size: auto 400px;
     overflow-clip-margin: 240px;
+  }
+  /* The latest message sits at the top of the view with room for the reply
+     under it. Both are laid over the page, not in it, so cards that follow
+     the turn stay right below it. A message taller than the view still gets
+     half a view under its last line. 100cqh leaves out the scroll box's own
+     foot, which is put back here. */
+  .turn.room {
+    position: relative;
+    content-visibility: visible;
+  }
+  .turn.room::before,
+  .turn.room > .row.user::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    width: 1px;
+    pointer-events: none;
+  }
+  .turn.room::before {
+    top: 0;
+    height: calc(100cqh + var(--foot) - var(--head, var(--space) * 6));
+  }
+  .turn.room > .row.user {
+    position: relative;
+  }
+  .turn.room > .row.user::after {
+    top: 100%;
+    height: calc(50cqh + var(--foot));
   }
   .turn + .turn {
     margin-top: calc(var(--space) * 4);

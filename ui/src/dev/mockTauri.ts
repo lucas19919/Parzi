@@ -460,6 +460,8 @@ const mockHosts = [
   },
 ];
 
+// ?answer=1: a sent message is answered at length: a line, steps, then many
+// paragraphs, saved word for word as they streamed.
 // ?run=4000: a sent message starts a run that works that long and then
 // finishes, like the engine: text events while it works, "still working" for
 // a second send, kill_run stops it with a "cancelled" error.
@@ -483,6 +485,34 @@ function endRun(sid: string, how: "done" | "cancelled") {
   if (how === "done") (said[sid] ??= []).push({ kind: "assistant", text: "Done: that's handled." });
   setStatus(sid, how === "done" ? "idle" : "killed");
   void runEvent(how === "done" ? { kind: "done", session: sid, turns: 1 } : { kind: "error", session: sid, error: "cancelled" });
+}
+function answerRun(sid: string, prompt: string) {
+  const all = (said[sid] ??= []);
+  all.push({ kind: "user", text: prompt });
+  setStatus(sid, "active");
+  const t = Date.now().toString(36);
+  const intro = "First I read what is there.";
+  const body = Array.from({ length: 40 }, (_, i) => `Part ${i + 1}. ${"The reply goes on while an earlier part of it is being read. ".repeat(1 + (i % 4))}`).join("\n\n");
+  const saved: unknown[] = [{ kind: "assistant", text: intro }];
+  const queue: Record<string, unknown>[] = [{ kind: "text", text: intro }];
+  for (let i = 0; i < 4; i++) {
+    const call = { kind: "tool_call", id: `${t}-${i}`, name: "fs.read", args: { path: `ui/src/${i}.ts` } };
+    const result = { kind: "tool_result", id: call.id, name: call.name, ok: true, ms: 12, output: "ok" };
+    queue.push(call, result);
+    saved.push(call, result);
+  }
+  saved.push({ kind: "assistant", text: body, done: true });
+  for (let i = 0; i < body.length; i += 60) queue.push({ kind: "text", text: body.slice(i, i + 60) });
+  const tick = setInterval(() => {
+    const e = queue.shift();
+    if (e) return void runEvent({ ...e, session: sid });
+    clearInterval(tick);
+    runs.delete(sid);
+    all.push(...saved);
+    setStatus(sid, "idle");
+    void runEvent({ kind: "done", session: sid, turns: 1 });
+  }, 40);
+  runs.set(sid, { tick, end: setTimeout(() => {}, 0) });
 }
 function startRun(sid: string, prompt: string) {
   if (runs.has(sid)) throw new Error(`still working on ${sid}`);
@@ -508,6 +538,8 @@ const handlers: Record<string, (a: Record<string, unknown>) => unknown> = {
   list_threads: () => sessions,
   get_thread: (a) => {
     if (a.id === "s-new") return [{ ...sessions[0], id: "s-new", title: "New session", status: "active" }, []];
+    const side = String(a.id);
+    if (side.startsWith("side-")) return [{ ...sessions[0], id: side, title: "Side chat", status: runs.has(side) ? "active" : "idle" }, [...(said[side] ?? [])]];
     const s = sessions.find((x) => x.id === a.id) ?? sessions[0];
     return [s, s.status === "draft" ? [] : [...transcript(), ...(said[s.id] ?? [])]];
   },
@@ -709,7 +741,8 @@ const handlers: Record<string, (a: Record<string, unknown>) => unknown> = {
   },
   send_message: (a) => {
     const sid = (a.sessionId as string | null) ?? (a.parent ? `side-${Date.now()}` : params.get("late") ? "s-new" : "s1");
-    if (runMs) startRun(sid, a.prompt as string);
+    if (params.get("answer")) answerRun(sid, a.prompt as string);
+    else if (runMs) startRun(sid, a.prompt as string);
     return sid;
   },
 };
