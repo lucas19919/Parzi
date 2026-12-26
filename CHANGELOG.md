@@ -6,6 +6,7 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+- Antigravity answers much sooner after a break. Parzi starts it from an unpacked copy instead of having it unpack 8,000 files each time, no longer clears old ones while your message waits, keeps the one you last used for an hour instead of ten minutes, and starts it as you begin typing. The copy is made once, in the background, and takes 330 MB.
 - Fixed: in a narrow side pane, a document's column of section dots was drawn under its text. The dots now show only where there is room beside it.
 - A reply no longer moves what you are reading. A message you send goes to the top with room for the answer below it, and the view then stays where you leave it. A button over the composer goes to the end, and says so when the agent waits for you there.
 - A finished turn's steps stay as they are until your next message, instead of folding away over the answer.

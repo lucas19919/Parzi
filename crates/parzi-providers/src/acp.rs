@@ -9,7 +9,7 @@ use tokio_util::sync::CancellationToken;
 use parzi_core::config::Billing;
 
 use crate::billing;
-use crate::jsonrpc::Peer;
+use crate::jsonrpc::{Peer, RpcError};
 use crate::process::{self, Proc};
 use crate::setup;
 use crate::types::{
@@ -23,6 +23,7 @@ mod models;
 mod pool;
 mod probes;
 mod turn;
+mod unpacked;
 mod updates;
 
 pub use agents::agent;
@@ -34,7 +35,8 @@ use models::{
     cache_stale, collapse_variants, default_efforts, remember_models, session_models, variant_for,
 };
 use pool::{
-    can_resume, is_warm, park, park_live, take_live, take_warm, Conn, Live, Opened, Reused, WARMING,
+    can_resume, is_live, is_warm, park, park_live, take_live, take_warm, Conn, Live, Opened,
+    Reused, WARMING,
 };
 use probes::{cursor_status, gemini_status, grok_status, opencode_status, remember_gemini_auth};
 use turn::drive;
@@ -76,6 +78,33 @@ pub struct Acp {
     billing: Billing,
 }
 
+/// Why an agent's program did not come up.
+struct NoStart {
+    error: ProviderError,
+    timed_out: bool,
+}
+
+impl NoStart {
+    fn message(&self) -> &str {
+        &self.error.message
+    }
+}
+
+impl From<ProviderError> for NoStart {
+    fn from(error: ProviderError) -> Self {
+        Self {
+            error,
+            timed_out: false,
+        }
+    }
+}
+
+impl From<NoStart> for ProviderError {
+    fn from(no: NoStart) -> Self {
+        no.error
+    }
+}
+
 impl Acp {
     pub fn new(agent: Agent, binary: &str, billing: Billing) -> Self {
         Self {
@@ -104,10 +133,44 @@ impl Acp {
         ))
     }
 
+    /// Starts the agent, from its unpacked copy when it has one.
     async fn open(&self, program: &Path, cwd: &Path) -> Result<Conn, ProviderError> {
+        if !self.agent.slow_start {
+            return self.start(program, cwd, vec![]).await.map_err(Into::into);
+        }
+        if let Some(env) = unpacked::env(self.agent.id, program) {
+            match self.start(program, cwd, env).await {
+                Ok(conn) => return Ok(conn),
+                Err(e) => {
+                    tracing::warn!(
+                        provider = self.agent.id,
+                        "its unpacked copy did not start: {}",
+                        e.message()
+                    );
+                    // Too slow is the computer's doing; anything else, the copy's.
+                    if !e.timed_out {
+                        unpacked::forget(self.agent.id, program);
+                    }
+                }
+            }
+        }
+        let conn = self.start(program, cwd, vec![]).await?;
+        let acp = Acp::new(self.agent, &self.binary, self.billing);
+        unpacked::make(acp, program.to_path_buf());
+        Ok(conn)
+    }
+
+    async fn start(
+        &self,
+        program: &Path,
+        cwd: &Path,
+        with: Vec<(String, String)>,
+    ) -> Result<Conn, NoStart> {
         let args: Vec<String> = self.agent.args.iter().map(|a| (*a).to_string()).collect();
         let mut env = billing::agent_env(self.agent.id, self.billing);
         env.set.extend((self.agent.env)());
+        env.set.extend(with);
+        let began = std::time::Instant::now();
         let mut proc = Proc::spawn(program, &args, cwd, &env).map_err(|e| {
             ProviderError::process(process::start_error(self.agent.name, program, &e))
         })?;
@@ -117,7 +180,8 @@ impl Acp {
             return Err(ProviderError::process(format!(
                 "{} started without stdio",
                 self.agent.name
-            )));
+            ))
+            .into());
         };
         let (peer, incoming) = Peer::start(self.agent.name, stdout, stdin);
         let wait = if self.agent.slow_start {
@@ -137,20 +201,30 @@ impl Acp {
             )
             .await;
         match init {
-            Ok(init) => Ok(Conn {
-                proc,
-                peer,
-                incoming,
-                init,
-            }),
+            Ok(init) => {
+                tracing::info!(
+                    provider = self.agent.id,
+                    took_ms = began.elapsed().as_millis() as u64,
+                    "agent started"
+                );
+                Ok(Conn {
+                    proc,
+                    peer,
+                    incoming,
+                    init,
+                })
+            }
             Err(e) => {
-                let err = ProviderError::process(format!(
+                let error = ProviderError::process(format!(
                     "{} did not start: {e} {}",
                     self.agent.name,
                     tail(&proc.stderr(), 400)
                 ));
                 proc.kill().await;
-                Err(err)
+                Err(NoStart {
+                    error,
+                    timed_out: e.code == RpcError::TIMEOUT,
+                })
             }
         }
     }
@@ -268,11 +342,16 @@ impl Acp {
         }
     }
 
-    pub fn warm(&self) {
+    /// Starts a slow agent ahead of a message, unless one is up already: a
+    /// spare, or the one that holds this conversation (`sid`).
+    pub fn warm(&self, sid: Option<&str>) {
         if !self.agent.slow_start {
             return;
         }
         if let Some(program) = self.program() {
+            if sid.is_some_and(|sid| is_live(&program, sid)) {
+                return;
+            }
             self.warm_up(program);
         }
     }
@@ -496,7 +575,7 @@ impl Provider for Acp {
             _ => false,
         };
         if reusable && !opened.sid.is_empty() && can_resume(&conn.init) {
-            park_live(Live {
+            let l = Live {
                 id: 0,
                 program,
                 sid: opened.sid,
@@ -506,7 +585,8 @@ impl Provider for Acp {
                 session: opened.session,
                 commands: opened.commands,
                 conn,
-            });
+            };
+            park_live(l, self.agent.slow_start);
         } else {
             self.release(program, conn, reusable).await;
         }

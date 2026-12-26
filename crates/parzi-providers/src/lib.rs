@@ -104,9 +104,11 @@ pub fn login_script(id: &str, cfg: &ParziConfig) -> Option<String> {
     setup::login_script(id, &binary(id, cfg), billing(id, cfg))
 }
 
-pub fn warm(id: &str, cfg: &ParziConfig) {
+/// Starts a slow agent ahead of a message. `sid`: the agent's own session the
+/// message will go on, if any.
+pub fn warm(id: &str, cfg: &ParziConfig, sid: Option<&str>) {
     if let Some((id, agent)) = canonical_id(id).and_then(|id| Some((id, acp::agent(id)?))) {
-        acp::Acp::new(agent, &binary(id, cfg), billing(id, cfg)).warm();
+        acp::Acp::new(agent, &binary(id, cfg), billing(id, cfg)).warm(sid);
     }
 }
 

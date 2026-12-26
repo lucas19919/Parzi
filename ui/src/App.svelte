@@ -569,6 +569,14 @@
     void api.warmAgent(provider).catch(() => {});
   }
 
+  // A slow agent that is not running starts with the first words of a message, not once it is sent.
+  $: startAhead(!!comp.input.trim(), shown);
+  function startAhead(typing: boolean, session: string | null) {
+    const provider = model.split("/")[0];
+    if (!typing || remoteOn || streaming || !provider || provider === "auto") return;
+    void api.warmAgent(provider, session).catch(() => {});
+  }
+
   async function setImmersive(on: boolean) {
     if (immersive === on) return;
     immersive = on;

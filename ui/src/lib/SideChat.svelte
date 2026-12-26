@@ -88,6 +88,11 @@
     ownModel = true;
     dispatch("model", { model: m, effort: e });
   }
+  // A slow agent that is not running starts with the first words of a message, not once it is sent.
+  $: startAhead(!!text.trim());
+  function startAhead(typing: boolean) {
+    if (typing && !working && chatModel) void api.warmAgent(chatModel.split("/")[0], session).catch(() => {});
+  }
   let attachments: string[] = [];
   let quotes: Quote[] = [];
   let permission = get(permissionMode);

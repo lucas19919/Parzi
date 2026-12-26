@@ -1712,6 +1712,61 @@ async fn opencode_live_says_why_a_used_up_model_went_silent() {
     );
 }
 
+/// Times a message to an agent that is not running, from its unpacked copy.
+/// Set PARZI_HOME to an empty folder and AGY to the program.
+#[tokio::test]
+#[ignore = "needs Antigravity installed and signed in"]
+async fn antigravity_live_starts_from_an_unpacked_copy() {
+    let program = std::env::var("AGY").expect("AGY names the program");
+    let provider = Acp::new(
+        agent("antigravity").unwrap(),
+        &program,
+        Billing::Subscription,
+    );
+    let program = provider.program().unwrap();
+    unpacked::unpack(&provider, &program).await.unwrap();
+    assert!(unpacked::env("antigravity", &program).is_some());
+    let mut sid = None;
+    for what in ["new conversation", "resumed", "still running"] {
+        let mut spec = spec(sid.as_ref().map(|s: &String| json!({"session_id": s})));
+        spec.model = None;
+        spec.tools = None;
+        spec.cwd = std::env::temp_dir();
+        spec.prompt = "Reply with the single word: ok".into();
+        if what == "resumed" {
+            drop_parked();
+        }
+        let gate = Arc::new(Gate(
+            PermissionDecision::Deny("no tools in this check".into()),
+            std::sync::Mutex::new(vec![]),
+        ));
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let began = std::time::Instant::now();
+        let turn = provider.run_turn(spec, gate, tx, CancellationToken::new());
+        let watch = async {
+            let (mut opened, mut words) = (None, None);
+            while let Some(e) = rx.recv().await {
+                match e {
+                    ProviderEvent::Session { resume } => {
+                        opened = Some(began.elapsed());
+                        sid = resume["session_id"].as_str().map(str::to_string);
+                    }
+                    ProviderEvent::TextDelta(_) if words.is_none() => words = Some(began.elapsed()),
+                    _ => {}
+                }
+            }
+            (opened, words)
+        };
+        let (end, (opened, words)) = tokio::join!(turn, watch);
+        println!(
+            "{what}: open {opened:?}, first words {words:?}, done {:?}",
+            began.elapsed()
+        );
+        assert_eq!(end.unwrap(), TurnEnd::Completed);
+    }
+    drop_parked();
+}
+
 #[tokio::test]
 #[ignore = "needs Antigravity installed and signed in"]
 async fn antigravity_live_keeps_the_agent_after_a_stop() {

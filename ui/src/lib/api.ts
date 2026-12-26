@@ -292,7 +292,7 @@ export const api = {
   refreshProviders: (ids?: string[]) => invoke<ProviderStatus[]>("refresh_providers", { ids: ids ?? null }),
   /** Each signed-in agent's plan limits, read from its own source (its /usage or /status). */
   refreshUsage: () => invoke<ProviderStatus[]>("refresh_usage"),
-  warmAgent: (provider: string) => invoke<void>("warm_agent", { provider }),
+  warmAgent: (provider: string, session?: string | null) => invoke<void>("warm_agent", { provider, session: session ?? null }),
   getConfig: () => invoke<ParziConfig>("get_config"),
   saveConfig: (cfg: ParziConfig) => invoke<void>("save_config", { cfg }),
   agentKeys: () => invoke<string[]>("agent_keys"),

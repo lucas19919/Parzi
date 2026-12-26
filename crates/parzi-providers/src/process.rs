@@ -1,6 +1,7 @@
 use crate::billing::AgentEnv;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, SystemTime};
 
@@ -14,6 +15,7 @@ pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 const STDERR_KEEP: usize = 16 * 1024;
 const UNPACK_MIN_AGE: Duration = Duration::from_secs(10 * 60);
+const SWEEP_AFTER: Duration = Duration::from_secs(3 * 60);
 
 static ADOPT: OnceLock<fn(u32)> = OnceLock::new();
 
@@ -120,8 +122,26 @@ pub fn ps_quote(s: &str) -> String {
 pub(crate) fn private_temp(agent: &str) -> Option<PathBuf> {
     let dir = parzi_core::paths::parzi_dir().ok()?.join("tmp").join(agent);
     std::fs::create_dir_all(&dir).ok()?;
-    sweep_unpack_dirs(&dir, UNPACK_MIN_AGE);
+    sweep_later(dir.clone());
     Some(dir)
+}
+
+/// Clears what killed agents unpacked, well after the start that asked: it is
+/// thousands of files, and a message used to wait for them to go.
+fn sweep_later(dir: PathBuf) {
+    static SWEEPING: AtomicBool = AtomicBool::new(false);
+    if !cfg!(windows) || SWEEPING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let sweep = move || {
+        std::thread::sleep(SWEEP_AFTER);
+        sweep_unpack_dirs(&dir, UNPACK_MIN_AGE);
+        SWEEPING.store(false, Ordering::SeqCst);
+    };
+    let thread = std::thread::Builder::new().name("parzi-sweep".into());
+    if thread.spawn(sweep).is_err() {
+        SWEEPING.store(false, Ordering::SeqCst);
+    }
 }
 
 pub(crate) fn existing_folder(cwd: &Path) -> Result<(), ProviderError> {
@@ -144,6 +164,11 @@ fn sweep_unpack_dirs(dir: &Path, min_age: Duration) {
     let now = SystemTime::now();
     for e in entries.flatten() {
         let name = e.file_name().to_string_lossy().to_string();
+        // A sweep cut short leaves a folder it had already claimed.
+        if name.starts_with("_gone") {
+            let _ = std::fs::remove_dir_all(e.path());
+            continue;
+        }
         if !name.starts_with("_MEI") || !e.path().is_dir() {
             continue;
         }

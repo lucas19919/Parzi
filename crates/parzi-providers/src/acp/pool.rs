@@ -86,7 +86,16 @@ pub(super) struct Reused {
 
 pub(super) static LIVE: Mutex<Vec<Live>> = Mutex::new(Vec::new());
 const LIVE_FOR: Duration = Duration::from_secs(10 * 60);
+/// How long the last one used of a slow agent stays: reading a long answer
+/// takes more than ten minutes, and starting over costs the next message most
+/// of a minute.
+const SLOW_LIVE_FOR: Duration = Duration::from_secs(60 * 60);
 const LIVE_MAX: usize = 4;
+
+pub(super) fn is_live(program: &Path, sid: &str) -> bool {
+    LIVE.lock()
+        .is_ok_and(|live| live.iter().any(|l| l.program == program && l.sid == sid))
+}
 
 pub(super) fn take_live(
     program: &Path,
@@ -133,7 +142,7 @@ pub fn drop_live_in(cwd: &Path) -> usize {
     before - live.len()
 }
 
-pub(super) fn park_live(mut l: Live) {
+pub(super) fn park_live(mut l: Live, slow: bool) {
     l.id = WARM_ID.fetch_add(1, Ordering::Relaxed);
     let id = l.id;
     let Ok(mut live) = LIVE.lock() else {
@@ -145,14 +154,23 @@ pub(super) fn park_live(mut l: Live) {
     }
     drop(live);
     tokio::spawn(async move {
-        tokio::time::sleep(LIVE_FOR).await;
-        let stale = LIVE.lock().ok().and_then(|mut live| {
-            let i = live.iter().position(|l| l.id == id)?;
-            Some(live.remove(i))
-        });
-        if let Some(mut l) = stale {
-            l.conn.proc.kill().await;
-        }
+        let mut idle = Duration::ZERO;
+        let stale = loop {
+            tokio::time::sleep(LIVE_FOR).await;
+            idle += LIVE_FOR;
+            let Ok(mut live) = LIVE.lock() else {
+                return;
+            };
+            let Some(i) = live.iter().position(|l| l.id == id) else {
+                return;
+            };
+            let last = !live[i + 1..].iter().any(|l| l.program == live[i].program);
+            if !(slow && last && idle < SLOW_LIVE_FOR) {
+                break live.remove(i);
+            }
+        };
+        let mut l = stale;
+        l.conn.proc.kill().await;
     });
 }
 

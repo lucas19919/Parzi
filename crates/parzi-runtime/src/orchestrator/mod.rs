@@ -5,9 +5,9 @@ mod queue;
 mod wake;
 
 pub(crate) use queue::{
-    forget_agent_sessions, run_session, set_run_note, set_run_session, take_catch_up, VendorSession,
+    forget_agent_sessions, set_run_note, set_run_session, take_catch_up, VendorSession,
 };
-pub use queue::{run_note, BUDGET_NOTE};
+pub use queue::{run_note, run_session, BUDGET_NOTE};
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;

@@ -353,8 +353,15 @@ pub async fn refresh_providers(
 }
 
 #[tauri::command]
-pub async fn warm_agent(state: State<'_, AppState>, provider: String) -> Result<(), String> {
-    parzi_providers::warm(&provider, &state.orch.config());
+pub async fn warm_agent(
+    state: State<'_, AppState>,
+    provider: String,
+    session: Option<String>,
+) -> Result<(), String> {
+    let own = session
+        .and_then(|id| parzi_runtime::orchestrator::run_session(&id))
+        .and_then(|s| s.resume.get("session_id")?.as_str().map(str::to_string));
+    parzi_providers::warm(&provider, &state.orch.config(), own.as_deref());
     Ok(())
 }
 
