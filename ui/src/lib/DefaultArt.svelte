@@ -47,8 +47,10 @@
           ctx.drawImage(img, 0, 0, w, h);
           ctx.filter = "blur(1.6px) saturate(1.3)";
           ctx.drawImage(c, 0, 0);
+          // Written into the address: the window's rules (tauri.conf.json, csp)
+          // refuse a blob: picture, and this one is only a few KB.
           try {
-            c.toBlob((b) => done(b ? URL.createObjectURL(b) : ""), "image/png");
+            done(c.toDataURL("image/png"));
           } catch {
             done("");
           }
@@ -57,6 +59,8 @@
         img.src = url;
       });
       soft.set(url, hit);
+      // Not kept when it failed, so the next look tries again.
+      void hit.then((u) => u || soft.delete(url));
     }
     return hit;
   }
@@ -79,10 +83,29 @@
      transition starts from the first frame that shows the change. */
   let shown = bg;
   let blurred = "";
-  $: soften(shown);
-  function soften(url: string) {
+  /* A picture that does not load is asked for again, a little later each time:
+     at the start the window can ask before Parzi may read the file, and the
+     address stays the same, so nothing else would try once more. The number in
+     the address only makes it a new request; the file is the same. */
+  const RETRY = [250, 1000, 4000, 15000];
+  let tries = 0;
+  let again: ReturnType<typeof setTimeout> | undefined;
+  $: restart(shown);
+  function restart(_url: string) {
+    clearTimeout(again);
+    tries = 0;
     blurred = "";
-    if (url) void softened(url).then((u) => url === shown && (blurred = u));
+  }
+  $: src = tries && !shown.startsWith("data:") ? `${shown}?try=${tries}` : shown;
+  function failed() {
+    if (tries >= RETRY.length) return;
+    clearTimeout(again);
+    again = setTimeout(() => (tries += 1), RETRY[tries]);
+  }
+  /* Blurred once the picture itself is there, from the address that worked. */
+  function loaded() {
+    const url = src;
+    void softened(url).then((u) => url === src && (blurred = u));
   }
   let leaving = false;
   let fallback: ReturnType<typeof setTimeout> | undefined;
@@ -102,7 +125,10 @@
     shown = "";
     leaving = false;
   }
-  onDestroy(() => clearTimeout(fallback));
+  onDestroy(() => {
+    clearTimeout(fallback);
+    clearTimeout(again);
+  });
 </script>
 
 <div class="backdrop">
@@ -114,7 +140,7 @@
       in:fade={{ duration: DUR }}
       on:transitionend={(e) => e.target === e.currentTarget && e.propertyName === "opacity" && gone()}
     >
-      <img src={shown} alt="" class:live-blur={!blurred} />
+      <img {src} alt="" class:live-blur={!blurred} on:load={loaded} on:error={failed} />
       {#if blurred}<img class="soft" src={blurred} alt="" />{/if}
       <div class="shade" />
       <div class="veil" />

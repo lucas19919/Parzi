@@ -6,6 +6,7 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+- Fixed: the wallpaper was often missing after Parzi started and stayed away. A picture that does not load at first is asked for again. Behind a session it is blurred again, as intended.
 - Closed a way the window could freeze for good when it, or a web page in it, took focus: Parzi no longer hides, wakes or focuses pages from the window's own thread, where Tauri could end up waiting for itself.
 - An agent that gets stuck while starting is started over once by itself, as long as it has not been given your message yet. One that takes unusually long says so in the thread, and one that never comes up is reported after two and a half minutes instead of four.
 - A remote machine that is off or out of reach is tried less and less often, up to every half hour, instead of every minute. Sync now still tries at once.
