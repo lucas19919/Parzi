@@ -73,7 +73,7 @@
     overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: calc(var(--space) * 5);
+    gap: calc(var(--space) * 4);
     padding: calc(var(--space) * 4) calc(var(--space) * 3);
     container: agents / inline-size;
   }

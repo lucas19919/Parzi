@@ -834,7 +834,6 @@
     }
     .acts {
       gap: var(--space);
-      padding-right: calc(var(--space) * 7);
     }
   }
   .truncate {
