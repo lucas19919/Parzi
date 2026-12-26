@@ -693,7 +693,7 @@ const handlers: Record<string, (a: Record<string, unknown>) => unknown> = {
   ].map((p) => ({ ...p, folders: mockFolders[p.slug] ?? [p.folder] })),
   brain_read: (a) => widgetNotes[String(a.path)] ?? `# ${String(a.path)}\n\nA note for the mock backend.\n`,
   brain_dir: () => "C:\\Users\\dev\\.parzi\\brain",
-  read_text_file: (a) => `# ${String(a.path).split(/[\\/]/).pop()}\n\nA file for the mock backend. See [the sibling](./sibling.md), main.rs and github.com/parzi.\n`,
+  read_text_file: (a) => `# ${String(a.path).split(/[\\/]/).pop()}\n\nA file for the mock backend. See [the sibling](./sibling.md), main.rs and github.com/parzi.\n${[1, 2, 3, 4, 5, 6].map((n) => `\n## Problem ${n}\n\nWhat it asks:\n\n1. Pure superheated steam, in a sentence long enough to fill the column and wrap onto a second line of the page.\n2. A closed pot of boiling water.\n`).join("")}`,
   file_stamp: () => "1:100",
   take_pending_files: () => [],
   resolve_local_link: (a) => {

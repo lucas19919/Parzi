@@ -6,6 +6,7 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+- Fixed: in a narrow side pane, a document's column of section dots was drawn under its text. The dots now show only where there is room beside it.
 - A reply no longer moves what you are reading. A message you send goes to the top with room for the answer below it, and the view then stays where you leave it. A button over the composer goes to the end, and says so when the agent waits for you there.
 - A finished turn's steps stay as they are until your next message, instead of folding away over the answer.
 - Quoted passages have the same corners as messages, and the buttons at the top of a side chat no longer cover them.

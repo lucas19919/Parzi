@@ -5,7 +5,7 @@
   /** A quiet column of dots on a reading surface's left edge: one per place
    *  to jump to (a document's headings, your messages in a thread). The one
    *  in view is lit; a tone marks a place that needs you or went wrong. The
-   *  parent must be position: relative. */
+   *  parent must be position: relative and container-type: inline-size. */
   export let items: { label: string; sub?: boolean; tone?: "" | "wait" | "bad" }[] = [];
   export let active = -1;
   export let label = "Jump to";
@@ -101,7 +101,9 @@
   .dot-btn.bad:hover .dot {
     background: var(--bad);
   }
-  @media (max-width: 900px) {
+  /* Room beside the reading column, or none at all. Asked of the surface it
+     sits on, not the window: a side pane is narrow in a wide window. */
+  @container (max-width: 860px) {
     .dot-nav {
       display: none;
     }

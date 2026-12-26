@@ -521,6 +521,7 @@
   }
   .body-wrap {
     position: relative;
+    container-type: inline-size;
     flex: 1;
     min-width: 0;
     min-height: 0;

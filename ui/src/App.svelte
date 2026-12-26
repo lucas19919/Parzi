@@ -1246,12 +1246,6 @@
     display: flex;
     container-type: inline-size;
   }
-  /* Room for the dots beside the thread's column, or none at all. */
-  @container (max-width: 860px) {
-    .workarea :global(.dot-nav) {
-      display: none;
-    }
-  }
 
   /* In a session the composers and the pane's handle sit on the session's
      card, over a picture that is blurred already: solid there, not frosted.
