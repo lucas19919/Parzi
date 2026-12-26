@@ -2,6 +2,7 @@
 //! told apart afterwards: the async runtime (agent runs, timers, most commands)
 //! and the window's UI thread (buttons, dialogs, page tabs, the wallpaper).
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{channel, RecvTimeoutError};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -57,10 +58,42 @@ fn ms(d: Duration) -> u64 {
     u64::try_from(d.as_millis()).unwrap_or(u64::MAX)
 }
 
+/// Called on the UI thread, as the app starts.
 pub fn start(app: &AppHandle) {
+    #[cfg(all(windows, target_arch = "x86_64"))]
+    crate::stuck::this_is_the_ui_thread();
+    pulse();
     runtime_beat();
     blocking_beat();
     ui_beat(app.clone());
+}
+
+/// How long this whole process has been paused, in ms: a PC that slept, not
+/// work that got stuck.
+static PAUSED_MS: AtomicU64 = AtomicU64::new(0);
+
+/// A thread that only sleeps, a second at a time. Nothing in Parzi can hold it
+/// up, so when it wakes late everything was paused.
+fn pulse() {
+    let spawned = std::thread::Builder::new()
+        .name("parzi-pulse".into())
+        .spawn(|| loop {
+            let asked = Instant::now();
+            std::thread::sleep(RUNTIME_TICK);
+            let late = asked.elapsed().saturating_sub(RUNTIME_TICK);
+            if late >= LATE / 2 {
+                PAUSED_MS.fetch_add(ms(late), Ordering::Relaxed);
+            }
+        });
+    if let Err(e) = spawned {
+        tracing::warn!("pulse did not start: {e}");
+    }
+}
+
+/// Whether a wait of `late` was the PC sleeping: most of it passed while the
+/// whole process was paused.
+fn slept(late: Duration, paused_before: u64, paused_now: u64) -> bool {
+    paused_now.saturating_sub(paused_before) >= ms(late) / 2
 }
 
 /// A task that wakes every second. If it wakes late, the runtime's worker
@@ -68,10 +101,16 @@ pub fn start(app: &AppHandle) {
 fn runtime_beat() {
     tauri::async_runtime::spawn(async {
         loop {
+            let paused = PAUSED_MS.load(Ordering::Relaxed);
             let asked = Instant::now();
             tokio::time::sleep(RUNTIME_TICK).await;
             let late = asked.elapsed().saturating_sub(RUNTIME_TICK);
             if late >= LATE {
+                // The pulse may wake a moment after this task does.
+                tokio::time::sleep(RUNTIME_TICK * 2).await;
+                if slept(late, paused, PAUSED_MS.load(Ordering::Relaxed)) {
+                    continue;
+                }
                 tracing::warn!(
                     late_ms = ms(late),
                     "async runtime stalled: its worker threads were blocked, so sessions and commands waited"
@@ -105,6 +144,19 @@ fn blocking_beat() {
     });
 }
 
+/// Logs the calls the UI thread is stuck in, unless they are the ones in `last`:
+/// a thread that waits says so once, one that spins shows where it goes.
+fn stuck_in(last: Option<String>) -> Option<String> {
+    #[cfg(all(windows, target_arch = "x86_64"))]
+    let calls = Some(crate::stuck::ui_calls().join(" < "));
+    #[cfg(not(all(windows, target_arch = "x86_64")))]
+    let calls: Option<String> = None;
+    if let Some(calls) = calls.as_ref().filter(|c| last.as_ref() != Some(*c)) {
+        tracing::warn!("UI thread is stuck in: {calls}");
+    }
+    calls
+}
+
 /// Posts a no-op to the UI thread and times the answer. One request is in flight
 /// at a time, so a frozen window does not pile up work.
 fn ui_beat(app: AppHandle) {
@@ -113,6 +165,7 @@ fn ui_beat(app: AppHandle) {
         .spawn(move || loop {
             std::thread::sleep(UI_TICK);
             let (tx, rx) = channel();
+            let paused = PAUSED_MS.load(Ordering::Relaxed);
             let asked = Instant::now();
             if app
                 .run_on_main_thread(move || {
@@ -125,7 +178,7 @@ fn ui_beat(app: AppHandle) {
             match rx.recv_timeout(UI_GIVE_UP) {
                 Ok(()) => {
                     let took = asked.elapsed();
-                    if took >= LATE {
+                    if took >= LATE && !slept(took, paused, PAUSED_MS.load(Ordering::Relaxed)) {
                         tracing::warn!(
                             took_ms = ms(took),
                             "UI thread was slow to answer"
@@ -138,6 +191,7 @@ fn ui_beat(app: AppHandle) {
                         UI_GIVE_UP.as_secs(),
                         last_seen()
                     );
+                    let mut was_in = stuck_in(None);
                     loop {
                         match rx.recv_timeout(UI_REPEAT) {
                             Ok(()) => {
@@ -147,10 +201,13 @@ fn ui_beat(app: AppHandle) {
                                 );
                                 break;
                             }
-                            Err(RecvTimeoutError::Timeout) => tracing::warn!(
-                                "UI thread still not answering after {} s",
-                                asked.elapsed().as_secs()
-                            ),
+                            Err(RecvTimeoutError::Timeout) => {
+                                tracing::warn!(
+                                    "UI thread still not answering after {} s",
+                                    asked.elapsed().as_secs()
+                                );
+                                was_in = stuck_in(was_in);
+                            }
                             Err(RecvTimeoutError::Disconnected) => return,
                         }
                     }
@@ -166,6 +223,15 @@ fn ui_beat(app: AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pc_that_slept_is_no_stall() {
+        let late = Duration::from_secs(600);
+        assert!(slept(late, 5_000, 5_000 + 598_000));
+        assert!(!slept(late, 5_000, 5_000));
+        // Slept earlier, stuck now.
+        assert!(!slept(late, 700_000, 700_000));
+    }
 
     #[test]
     fn a_stuck_window_says_what_it_last_did() {

@@ -16,7 +16,10 @@ static TURN: AtomicU64 = AtomicU64::new(0);
 static MINIMIZED: AtomicBool = AtomicBool::new(false);
 static RESTING: AtomicBool = AtomicBool::new(false);
 
-/// Called on the UI thread, as is the rest itself, so the two never cross.
+/// Called on the UI thread. Resting and waking also happen there, but are asked
+/// for from another thread: made in here, the call would hold a lock of Tauri's
+/// that the page's focus callback waits for, and focus is just what arrives
+/// when the window comes back.
 pub fn note_event(app: &AppHandle, label: &str, event: &WindowEvent) {
     if label != "main" || !matches!(event, WindowEvent::Resized(_) | WindowEvent::Focused(_)) {
         return;
@@ -33,22 +36,20 @@ pub fn note_event(app: &AppHandle, label: &str, event: &WindowEvent) {
         let app = app.clone();
         tauri::async_runtime::spawn(async move {
             tokio::time::sleep(REST_AFTER).await;
-            let handle = app.clone();
-            let _ = app.run_on_main_thread(move || rest(&handle, turn));
+            let Some(wv) = app.get_webview("main") else {
+                return;
+            };
+            crate::dwm::rest_window(&wv, move || {
+                let still = TURN.load(Ordering::Relaxed) == turn;
+                if still {
+                    RESTING.store(true, Ordering::Relaxed);
+                }
+                still
+            });
         });
     } else if RESTING.swap(false, Ordering::Relaxed) {
         if let Some(wv) = app.get_webview("main") {
-            crate::dwm::wake_window(&wv);
+            tauri::async_runtime::spawn(async move { crate::dwm::wake_window(&wv) });
         }
-    }
-}
-
-fn rest(app: &AppHandle, turn: u64) {
-    if TURN.load(Ordering::Relaxed) != turn {
-        return;
-    }
-    if let Some(wv) = app.get_webview("main") {
-        RESTING.store(true, Ordering::Relaxed);
-        crate::dwm::rest_window(&wv);
     }
 }

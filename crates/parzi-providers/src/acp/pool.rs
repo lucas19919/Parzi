@@ -70,6 +70,8 @@ pub(super) struct Opened {
     pub(super) session: Value,
     pub(super) commands: Vec<String>,
     pub(super) stalled: bool,
+    /// The message went out: from here on the agent may have done something.
+    pub(super) prompted: bool,
     /// The turn was stopped and the agent answered the cancel: it is idle and
     /// still holds the conversation, so the next turn can use it as it is.
     pub(super) stop_answered: bool,

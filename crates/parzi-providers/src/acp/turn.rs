@@ -416,6 +416,7 @@ pub(super) async fn drive(
     if cancel.is_cancelled() {
         return Ok(TurnEnd::Interrupted);
     }
+    opened.prompted = true;
     let (done_tx, mut done_rx) = tokio::sync::oneshot::channel();
     {
         let (peer, params) = (peer.clone(), json!({"sessionId": sid, "prompt": prompt}));

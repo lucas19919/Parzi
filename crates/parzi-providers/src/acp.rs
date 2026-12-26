@@ -13,8 +13,8 @@ use crate::jsonrpc::Peer;
 use crate::process::{self, Proc};
 use crate::setup;
 use crate::types::{
-    or_cancel, tail, ErrorClass, EventTx, PermissionGate, Provider, ProviderError, ProviderStatus,
-    State, TurnEnd, TurnSpec, UsageWindow, INSTALL_HINT,
+    or_cancel, tail, ErrorClass, EventTx, PermissionGate, Provider, ProviderError, ProviderEvent,
+    ProviderStatus, State, TurnEnd, TurnSpec, UsageWindow, INSTALL_HINT,
 };
 
 mod agents;
@@ -40,6 +40,10 @@ use probes::{cursor_status, gemini_status, grok_status, opencode_status, remembe
 use turn::drive;
 
 const SIGN_IN_WAIT: Duration = Duration::from_secs(300);
+/// An agent that starts slowly takes about a minute. Past `START_SLOW` the
+/// thread says so; past `START_LIMIT` it is not coming.
+const START_SLOW: Duration = Duration::from_secs(75);
+const START_LIMIT: Duration = Duration::from_secs(150);
 
 #[derive(Clone, Copy)]
 pub struct Agent {
@@ -116,7 +120,11 @@ impl Acp {
             )));
         };
         let (peer, incoming) = Peer::start(self.agent.name, stdout, stdin);
-        let wait = Duration::from_secs(if self.agent.slow_start { 240 } else { 60 });
+        let wait = if self.agent.slow_start {
+            START_LIMIT
+        } else {
+            Duration::from_secs(60)
+        };
         let init = peer
             .request_within(
                 "initialize",
@@ -154,6 +162,25 @@ impl Acp {
             }
         }
         self.open(program, cwd).await
+    }
+
+    /// `connect` for a turn someone is watching: a start that drags on says so.
+    async fn connect_for_turn(
+        &self,
+        program: &Path,
+        cwd: &Path,
+        events: &EventTx,
+    ) -> Result<Conn, ProviderError> {
+        let connect = self.connect(program, cwd);
+        tokio::pin!(connect);
+        if let Ok(done) = tokio::time::timeout(START_SLOW, &mut connect).await {
+            return done;
+        }
+        let _ = events.send(ProviderEvent::Notice(format!(
+            "{} is taking longer than usual to start. Still waiting.",
+            self.agent.name
+        )));
+        connect.await
     }
 
     async fn release(&self, program: PathBuf, mut conn: Conn, reusable: bool) {
@@ -403,45 +430,61 @@ impl Provider for Acp {
             .as_ref()
             .and_then(|r| r.get("session_id"))
             .and_then(Value::as_str);
-        let live = earlier.and_then(|sid| take_live(&program, sid, &spec.cwd, tools.as_deref()));
-        let (mut conn, reused) = match live {
-            Some(l) => (
-                l.conn,
-                Some(Reused {
-                    sid: l.sid,
-                    session: l.session,
-                    model: l.model,
-                    commands: l.commands,
-                }),
-            ),
-            None => {
-                let Some(conn) = or_cancel(&cancel, self.connect(&program, &spec.cwd)).await else {
-                    return Ok(TurnEnd::Interrupted);
-                };
-                (conn?, None)
+        let mut live =
+            earlier.and_then(|sid| take_live(&program, sid, &spec.cwd, tools.as_deref()));
+        let mut second_try = false;
+        let (conn, opened, outcome) = loop {
+            let (mut conn, reused) = match live.take() {
+                Some(l) => (
+                    l.conn,
+                    Some(Reused {
+                        sid: l.sid,
+                        session: l.session,
+                        model: l.model,
+                        commands: l.commands,
+                    }),
+                ),
+                None => {
+                    let start = self.connect_for_turn(&program, &spec.cwd, &events);
+                    let Some(conn) = or_cancel(&cancel, start).await else {
+                        return Ok(TurnEnd::Interrupted);
+                    };
+                    (conn?, None)
+                }
+            };
+            let mut opened = Opened::default();
+            let outcome = drive(
+                &conn.peer,
+                &mut conn.incoming,
+                &conn.init,
+                self.agent,
+                &spec,
+                gate.clone(),
+                &events,
+                &cancel,
+                reused,
+                &mut opened,
+            )
+            .await;
+            let e = match outcome {
+                Err(e) if e.class == ErrorClass::Process => e,
+                other => break (conn, opened, other),
+            };
+            // An agent that got stuck before it was handed the message has
+            // done nothing yet, so a fresh one can take over.
+            if !opened.prompted && !second_try && !cancel.is_cancelled() {
+                second_try = true;
+                tracing::warn!(provider = self.agent.id, "starting over: {}", e.message);
+                conn.proc.kill().await;
+                let _ = events.send(ProviderEvent::Notice(format!(
+                    "{} got stuck while starting. Trying once more.",
+                    self.agent.name
+                )));
+                continue;
             }
-        };
-        let mut opened = Opened::default();
-        let outcome = drive(
-            &conn.peer,
-            &mut conn.incoming,
-            &conn.init,
-            self.agent,
-            &spec,
-            gate,
-            &events,
-            &cancel,
-            reused,
-            &mut opened,
-        )
-        .await;
-        let outcome = match outcome {
-            Err(e) if e.class == ErrorClass::Process => Err(ProviderError::process(format!(
-                "{} {}",
-                e.message,
-                tail(&conn.proc.stderr(), 600)
-            ))),
-            other => other,
+            let failed =
+                ProviderError::process(format!("{} {}", e.message, tail(&conn.proc.stderr(), 600)));
+            break (conn, opened, Err(failed));
         };
         // A stopped turn the agent answered leaves it idle with the whole
         // conversation loaded. Killing it made the next message start the agent

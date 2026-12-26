@@ -65,8 +65,15 @@ struct Fit {
     scale: f64,
 }
 
+/// Page calls the worker makes. One that can move the focus must not run on the
+/// window's own thread: Tauri holds a lock during the call there, and the
+/// page's focus callback waits for that same lock, so the window would never
+/// answer again.
 enum Work {
     Show(AppHandle, Fit),
+    Hide(AppHandle, u64),
+    Close(AppHandle, String),
+    Focus(AppHandle, String),
     Open(AppHandle, String, bool),
 }
 
@@ -107,18 +114,49 @@ fn run_worker(rx: &Receiver<Work>) {
         match rx.recv_timeout(due.saturating_duration_since(Instant::now())) {
             Ok(first) => {
                 let mut show = None;
+                let mut hide = None;
+                let mut focus = None;
                 let mut opens = Vec::new();
                 for job in std::iter::once(first).chain(rx.try_iter()) {
                     match job {
-                        Work::Show(a, fit) => show = Some((a, fit)),
+                        // Whichever came last counts; showing one hides the rest.
+                        Work::Show(a, fit) => {
+                            show = Some((a, fit));
+                            hide = None;
+                        }
+                        Work::Hide(a, gen) => {
+                            hide = Some((a, gen));
+                            show = None;
+                        }
+                        Work::Focus(a, label) => focus = Some((a, label)),
+                        Work::Close(a, label) => {
+                            if let Some(wv) = a.get_webview(&label) {
+                                if let Err(e) = wv.close() {
+                                    tracing::debug!("page did not close: {e}");
+                                }
+                            }
+                        }
                         Work::Open(a, label, evict) => opens.push((a, label, evict)),
                     }
+                }
+                if let Some((a, gen)) = hide {
+                    if !stale(gen) {
+                        hide_pages(&a, "");
+                    }
+                    app = Some(a);
                 }
                 if let Some((a, fit)) = show {
                     if mount_page(&a, &fit) {
                         refit = Some((a.clone(), fit, Instant::now() + REFIT_AFTER));
                     }
                     app = Some(a);
+                }
+                if let Some((a, label)) = focus {
+                    if *locked(&SHOWN) == label {
+                        if let Some(Err(e)) = a.get_webview(&label).map(|wv| wv.set_focus()) {
+                            tracing::debug!("page did not take focus: {e}");
+                        }
+                    }
                 }
                 for (a, label, evict) in opens {
                     open_background(&a, label, evict);
@@ -202,9 +240,9 @@ fn hide_pages(app: &AppHandle, keep: &str) {
 
 /// Hides every page. None of them counts as shown any more, so all of them
 /// can be trimmed and put to sleep while hidden.
-fn hide_all_pages(app: &AppHandle) {
+fn hide_all_pages(app: &AppHandle, gen: u64) {
     locked(&SHOWN).clear();
-    hide_pages(app, "");
+    work(Work::Hide(app.clone(), gen));
 }
 
 fn rest_pages(app: &AppHandle) {
@@ -311,11 +349,11 @@ pub fn browser_show(
         return Ok(());
     };
     let Some((x, y, width, height)) = page_bounds(&window, x, y, width, height) else {
-        hide_all_pages(&app);
+        hide_all_pages(&app, gen);
         return Ok(());
     };
     if app.get_webview(&label).is_none() {
-        let url = http_page(url).inspect_err(|_| hide_all_pages(&app))?;
+        let url = http_page(url).inspect_err(|_| hide_all_pages(&app, gen))?;
         let agent = owner.is_some_and(|o| !o.is_empty());
         locked(&TABS)
             .entry(label.clone())
@@ -968,20 +1006,15 @@ pub async fn browser_snapshot(app: AppHandle, tab: String) -> Result<String, Str
 
 #[tauri::command]
 pub fn browser_hide(app: AppHandle) {
-    GEN.fetch_add(1, Ordering::Relaxed);
-    hide_all_pages(&app);
+    let gen = GEN.fetch_add(1, Ordering::Relaxed) + 1;
+    hide_all_pages(&app, gen);
 }
 
 #[tauri::command]
 pub fn browser_focus(app: AppHandle, tab: &str) -> Result<(), String> {
     let label = page_label(tab)?;
-    if *locked(&SHOWN) != label {
-        return Ok(());
-    }
-    match app.get_webview(&label) {
-        Some(wv) => wv.set_focus().map_err(|e| e.to_string()),
-        None => Ok(()),
-    }
+    work(Work::Focus(app, label));
+    Ok(())
 }
 
 #[tauri::command]
@@ -992,10 +1025,8 @@ pub fn browser_recover(app: AppHandle, tab: &str) -> Result<(), String> {
     if *locked(&SHOWN) == label {
         locked(&SHOWN).clear();
     }
-    match app.get_webview(&label) {
-        Some(wv) => wv.close().map_err(|e| e.to_string()),
-        None => Ok(()),
-    }
+    work(Work::Close(app, label));
+    Ok(())
 }
 
 #[tauri::command]
@@ -1007,10 +1038,8 @@ pub fn browser_close(app: AppHandle, tab: &str) -> Result<(), String> {
     locked(&OFFERS).retain(|_, o| o.tab != tab);
     #[cfg(not(windows))]
     locked(&GUESSES).remove(&label);
-    match app.get_webview(&label) {
-        Some(wv) => wv.close().map_err(|e| e.to_string()),
-        None => Ok(()),
-    }
+    work(Work::Close(app, label));
+    Ok(())
 }
 
 #[tauri::command]

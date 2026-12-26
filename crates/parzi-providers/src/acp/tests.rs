@@ -1799,3 +1799,80 @@ async fn antigravity_live_keeps_the_agent_after_a_stop() {
     println!("same turn on a new agent {end:?} in {:?}", t.elapsed());
     drop_parked();
 }
+
+/// Runs one turn on a small agent in Node that quits on `dies_on` the first
+/// `deaths` times it is started. Says how the turn ended, how often the agent
+/// was started, and what the thread was told.
+async fn turn_on_dying_agent(
+    name: &str,
+    dies_on: &str,
+    deaths: usize,
+) -> (Result<TurnEnd, ProviderError>, usize, Vec<String>) {
+    let dir = std::env::temp_dir().join(format!("parzi-acp-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (script, starts) = (dir.join("agent.js"), dir.join("starts"));
+    std::fs::write(&starts, "").unwrap();
+    std::fs::write(
+        &script,
+        r#"
+const fs = require("fs");
+const [starts, diesOn, deaths] = process.argv.slice(2);
+fs.appendFileSync(starts, "x");
+const doomed = fs.readFileSync(starts, "utf8").length <= Number(deaths);
+const answers = {
+  initialize: { protocolVersion: 1, agentCapabilities: {} },
+  "session/new": { sessionId: "S1" },
+  "session/prompt": { stopReason: "end_turn" },
+};
+require("readline").createInterface({ input: process.stdin }).on("line", (line) => {
+  const m = JSON.parse(line);
+  if (doomed && m.method === diesOn) process.exit(1);
+  if (m.id !== undefined && answers[m.method]) {
+    console.log(JSON.stringify({ jsonrpc: "2.0", id: m.id, result: answers[m.method] }));
+  }
+});
+"#,
+    )
+    .unwrap();
+    let args = [
+        script.display().to_string(),
+        starts.display().to_string(),
+        dies_on.to_string(),
+        deaths.to_string(),
+    ];
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let mut spec = spec(None);
+    spec.model = None;
+    spec.tools = None;
+    let end = Acp::custom("node", &args, name)
+        .run_turn(spec, gate(), tx, CancellationToken::new())
+        .await;
+    let mut notes = vec![];
+    while let Ok(e) = rx.try_recv() {
+        if let ProviderEvent::Notice(text) = e {
+            notes.push(text);
+        }
+    }
+    let started = std::fs::read_to_string(&starts).unwrap().len();
+    std::fs::remove_dir_all(&dir).unwrap();
+    (end, started, notes)
+}
+
+#[tokio::test]
+async fn an_agent_stuck_before_the_message_is_started_over_once() {
+    let (end, started, notes) = turn_on_dying_agent("Shaky", "session/new", 1).await;
+    assert!(matches!(end, Ok(TurnEnd::Completed)), "{end:?}");
+    assert_eq!(started, 2);
+    assert_eq!(notes, ["Shaky got stuck while starting. Trying once more."]);
+
+    let (end, started, _) = turn_on_dying_agent("Broken", "session/new", 9).await;
+    assert_eq!(end.unwrap_err().class, ErrorClass::Process);
+    assert_eq!(started, 2);
+}
+
+#[tokio::test]
+async fn an_agent_that_has_the_message_is_never_started_over() {
+    let (end, started, _) = turn_on_dying_agent("Late", "session/prompt", 1).await;
+    assert!(!matches!(end, Ok(TurnEnd::Completed)), "{end:?}");
+    assert_eq!(started, 1);
+}

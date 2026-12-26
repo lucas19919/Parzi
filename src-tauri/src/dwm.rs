@@ -286,11 +286,26 @@ pub fn wake_page<R: tauri::Runtime>(wv: &tauri::Webview<R>) {
 
 /// The window's own page while it is minimized: not drawn, on little memory.
 /// Not put to sleep like a hidden tab, so replies still reach it.
-pub fn rest_window<R: tauri::Runtime>(wv: &tauri::Webview<R>) {
-    let _ = wv.with_webview(|platform| unsafe {
-        let _ = platform.controller().SetIsVisible(false);
+/// `still` is asked on the UI thread, right before.
+pub fn rest_window<R: tauri::Runtime>(
+    wv: &tauri::Webview<R>,
+    still: impl FnOnce() -> bool + Send + 'static,
+) {
+    let _ = wv.with_webview(move |platform| {
+        if !still() {
+            return;
+        }
+        unsafe {
+            let controller = platform.controller();
+            let _ = controller.SetIsVisible(false);
+            if let Ok(core) = controller
+                .CoreWebView2()
+                .and_then(|core| core.cast::<ICoreWebView2_19>())
+            {
+                let _ = core.SetMemoryUsageTargetLevel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW);
+            }
+        }
     });
-    rest_page(wv, false);
 }
 
 pub fn wake_window<R: tauri::Runtime>(wv: &tauri::Webview<R>) {

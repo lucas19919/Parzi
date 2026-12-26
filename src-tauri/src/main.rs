@@ -32,6 +32,8 @@ mod run_events;
 mod search;
 mod sessions;
 mod settings;
+#[cfg(all(windows, target_arch = "x86_64"))]
+mod stuck;
 mod updates;
 mod watchdog;
 mod worktree;

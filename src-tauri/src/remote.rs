@@ -11,7 +11,10 @@ use tokio::sync::Mutex;
 
 pub const PREFIX: &str = "r:";
 pub const MIRROR: &str = "m:";
-const RETRY_AFTER: Duration = Duration::from_secs(60);
+/// How long to leave a machine that did not answer: a minute at first, then
+/// twice as long after each try, half an hour at most.
+const RETRY_FIRST: Duration = Duration::from_secs(60);
+const RETRY_MOST: Duration = Duration::from_secs(30 * 60);
 const SYNC_EVERY: Duration = Duration::from_secs(120);
 const SYNC_SETTLE: Duration = Duration::from_secs(3);
 
@@ -29,12 +32,33 @@ fn tag(id: &str) -> String {
     format!("{PREFIX}{id}")
 }
 
+/// The remote did not answer: when it last failed to, and how often in a row.
+#[derive(Clone, Copy)]
+struct Away {
+    at: Instant,
+    tries: u32,
+}
+
+impl Away {
+    fn again(last: Option<Self>) -> Self {
+        Self {
+            at: Instant::now(),
+            tries: last.map_or(1, |l| l.tries.saturating_add(1)),
+        }
+    }
+
+    fn wait(self) -> Duration {
+        let twice = 2u32.saturating_pow(self.tries.saturating_sub(1).min(16));
+        RETRY_FIRST.saturating_mul(twice).min(RETRY_MOST)
+    }
+}
+
 #[derive(Default)]
 pub struct RemoteState {
     link: Mutex<Option<Arc<Link>>>,
     busy: AtomicBool,
     sessions: std::sync::Mutex<Vec<SessionMeta>>,
-    failed_at: std::sync::Mutex<Option<Instant>>,
+    away: std::sync::Mutex<Option<Away>>,
     opening: AtomicBool,
     syncing: Mutex<()>,
     sync_pending: AtomicBool,
@@ -51,6 +75,17 @@ pub struct RemoteInfo {
     pub alive: bool,
     pub synced_at: i64,
     pub device: String,
+}
+
+impl RemoteState {
+    /// Whether to leave the remote alone for now. Only what Parzi does by
+    /// itself asks; a sync or a link asked for by hand always tries.
+    fn resting(&self) -> bool {
+        self.away
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .is_some_and(|a| a.at.elapsed() < a.wait())
+    }
 }
 
 fn info(saved: &remote::Saved, alive: bool, synced_at: i64) -> RemoteInfo {
@@ -102,6 +137,10 @@ pub(crate) fn sync_soon(app: &AppHandle) {
         return;
     }
     let st = app.state::<RemoteState>();
+    // Linking again syncs by itself, so nothing is lost by waiting.
+    if st.resting() {
+        return;
+    }
     if st.sync_pending.swap(true, Ordering::AcqRel) {
         return;
     }
@@ -157,7 +196,8 @@ pub(crate) async fn link(app: &AppHandle, state: &RemoteState) -> Result<Arc<Lin
     let mut link = match opened {
         Ok(l) => l,
         Err(e) => {
-            *state.failed_at.lock().unwrap_or_else(|p| p.into_inner()) = Some(Instant::now());
+            let mut away = state.away.lock().unwrap_or_else(|p| p.into_inner());
+            *away = Some(Away::again(*away));
             return Err(format!("{label}: {e}"));
         }
     };
@@ -188,7 +228,7 @@ pub(crate) async fn link(app: &AppHandle, state: &RemoteState) -> Result<Arc<Lin
     let events = link.subscribe().await?;
     let link = Arc::new(link);
     *slot = Some(link.clone());
-    *state.failed_at.lock().unwrap_or_else(|p| p.into_inner()) = None;
+    *state.away.lock().unwrap_or_else(|p| p.into_inner()) = None;
     tokio::spawn(forward(app.clone(), events));
     status(app, "up", label);
     sync_soon(app);
@@ -340,12 +380,7 @@ async fn refresh_rows(state: &RemoteState, link: Arc<Link>) {
 }
 
 fn connect_in_background(app: &AppHandle, state: &RemoteState) {
-    let recent = state
-        .failed_at
-        .lock()
-        .unwrap_or_else(|p| p.into_inner())
-        .is_some_and(|t| t.elapsed() < RETRY_AFTER);
-    if recent || state.opening.swap(true, Ordering::AcqRel) {
+    if state.resting() || state.opening.swap(true, Ordering::AcqRel) {
         return;
     }
     let app = app.clone();
@@ -654,6 +689,18 @@ pub async fn remote_forget(state: State<'_, RemoteState>) -> Result<(), String> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_remote_that_stays_away_is_asked_less_and_less() {
+        let mut away = None;
+        let mut waits = vec![];
+        for _ in 0..8 {
+            let next = Away::again(away);
+            waits.push(next.wait().as_secs() / 60);
+            away = Some(next);
+        }
+        assert_eq!(waits, [1, 2, 4, 8, 16, 30, 30, 30]);
+    }
 
     #[test]
     fn terminal_arguments_are_quoted_for_the_local_shell() {
