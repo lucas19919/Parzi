@@ -6,6 +6,16 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+- Closed a way the window could freeze for good when it, or a web page in it, took focus: Parzi no longer hides, wakes or focuses pages from the window's own thread, where Tauri could end up waiting for itself.
+- An agent that gets stuck while starting is started over once by itself, as long as it has not been given your message yet. One that takes unusually long says so in the thread, and one that never comes up is reported after two and a half minutes instead of four.
+- A remote machine that is off or out of reach is tried less and less often, up to every half hour, instead of every minute. Sync now still tries at once.
+- Your wallpaper shows in the first frame when Parzi opens.
+- If the window ever stops answering, the log says exactly which call it is stuck in. A PC that slept is no longer logged as a stall.
+- The Subagents panel shows the ones working now first, with what they were asked and a running time, then the finished ones, newest first, with the start of their answer. A subagent's answer no longer opens with the technical text Claude wraps it in.
+- A side chat has a Clear context button at the top, beside "Open as its own tab": it starts the chat over in place. What you were typing stays, and the old chat stays in the session's list.
+- The composer fits a narrow side pane: labels shorten and the plan limit steps aside instead of buttons running into each other.
+- Quote cards show just the passage, without a label or a coloured edge.
+- An unused side chat keeps its model when Parzi restarts, instead of asking you to pick one.
 - Fixed: Parzi froze, on every start too, when a message had a formula inside square brackets or a link's text. And a message Parzi cannot draw now shows as plain text, instead of the whole window no longer answering.
 - Minimized, Parzi stops drawing and gives memory back after ten seconds (Windows). It went on drawing out of sight, which used about a tenth of a processor core while an agent worked; now it is close to nothing. Replies still arrive.
 - A session you have not looked at for ten minutes no longer stays built in memory. Going back to it opens it where you were reading, to the exact paragraph: in a very long reply it could land some way off.
@@ -27,7 +37,7 @@ a full release moves it under its version. See `docs/releasing.md`.
 - Math-heavy chats are much lighter: formulas are drawn by the window itself (MathML) instead of dozens of tiny pieces each, a third of the page in a long study session. Boxed formulas and aligned equations keep the old drawing.
 - Long replies are laid out only where you are reading, and the blurred wallpaper behind a session is blurred once instead of on every scrolled frame.
 - Settings, General shows how much memory Parzi is using, and the log notes it every ten minutes.
-- Select text in a chat and pick "Quote in side chat": the passage goes on the side chat's composer as a quote card saying where it came from, the agent gets it as the passage you are asking about, and the card stays over your message in the thread. Formulas come along as TeX; footnote numbers stay behind. Copying math out of a chat gives TeX too.
+- Select text in a chat and pick "Quote in side chat": the passage goes on the side chat's composer as a quote card, the agent gets it as the passage you are asking about, and the card stays over your message in the thread. Formulas come along as TeX; footnote numbers stay behind. Copying math out of a chat gives TeX too.
 - A side chat knows its session better: it sees the last few exchanges and can read the rest of that session on its own.
 - A code block's label and Copy sit on a row of their own, so they no longer cover the first line.
 - Side chats drop the "Side session from" label over their first message.

@@ -165,7 +165,7 @@
     { kind: "files", icon: "folder", label: "Files", hint: "Browse project files" },
     { kind: "plan", icon: "plan", label: "Plan", hint: "View session checklist" },
     { kind: "chat", icon: "chat", label: "Side chat", hint: "Ask without leaving the session" },
-    { kind: "agents", icon: "bot", label: "Subagents", hint: "What the agent handed off" },
+    { kind: "agents", icon: "bot", label: "Subagents", hint: "View agents working now" },
   ];
   $: steps = plan?.items ?? [];
   $: stepsDone = steps.filter((i) => i.state === "done").length;

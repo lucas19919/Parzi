@@ -262,16 +262,58 @@ export interface SubagentRow {
   /** What it answered, once it did. */
   answer: string;
   ms: number;
+  /** The kind of agent, when it is a particular one ("Explore"). */
+  role: string;
+  /** When it was started, in seconds; 0 when the session didn't note it. */
+  at: number;
 }
 
-/** Every subagent the agent started, oldest first. One still without an
- *  answer runs while the session streams; once it stopped, it was cut off. */
+/** A subagent's answer without what Claude wraps it in for the agent that
+ *  asked: a line saying it is a report, each line of it indented, and after
+ *  it the subagent's id and usage. */
+export function subagentAnswer(output: string): string {
+  let text = output
+    .replace(/\s*<usage>(?:(?!<usage>)[\s\S])*<\/usage>\s*$/, "")
+    .replace(/(^|\n)agentId: \S+ \([^\n]*\)\s*$/, "");
+  if (text.startsWith("[Subagent hand-back]")) {
+    const lines = text.split("\n").slice(1);
+    const framed = lines.every((l) => !l.trim() || l.startsWith("  "));
+    text = (framed ? lines.map((l) => l.slice(2)) : lines).join("\n");
+  }
+  return text.trim();
+}
+
+/** The first words of a text as one plain line, its markdown left out. */
+export function gist(text: string, max = 200): string {
+  const lines = text.split("\n").map((l) => l.trim());
+  const says = (l: string) => /[\p{L}\p{N}]/u.test(l) && !/^(```|~~~|\|)/.test(l);
+  // A heading only names what follows: the line after it says more.
+  const line = lines.find((l) => says(l) && !/^#{1,6}\s/.test(l)) ?? lines.find(says) ?? "";
+  const plain = line
+    .replace(/^(?:#{1,6}|>|[-*+]|\d+[.)])\s+/, "")
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/(\*\*|__|`)(.+?)\1/g, "$2")
+    .trim();
+  return plain.length > max ? `${plain.slice(0, max - 1).trimEnd()}…` : plain;
+}
+
+/** Claude's reply to starting a subagent in the background: not an answer. */
+const LAUNCHED = /^Async agent launched/;
+
+/** Every subagent the agent started, oldest first. One of this turn still
+ *  without an answer runs while the session streams; once the turn stopped,
+ *  it was cut off. One in the background runs to the end of its turn, which
+ *  waits for it; its answer goes to the agent, not into the thread. */
 export function subagentsOf(events: ChatEvent[], streaming: boolean): SubagentRow[] {
   const results = new Map<string, Extract<ChatEvent, { kind: "tool_result" }>>();
-  for (const e of events) if (e.kind === "tool_result") results.set(e.id, e);
+  let turn = 0;
+  events.forEach((e, i) => {
+    if (e.kind === "tool_result") results.set(e.id, e);
+    else if (e.kind === "user") turn = i;
+  });
   const out: SubagentRow[] = [];
   const seen = new Set<string>();
-  for (const e of events) {
+  for (const [i, e] of events.entries()) {
     if (e.kind !== "tool_call" || seen.has(e.id)) continue;
     const w = describeTool(e.name, e.args);
     if (w.kind !== "subagent" || w.done.startsWith("Messaged")) continue;
@@ -281,7 +323,19 @@ export function subagentsOf(events: ChatEvent[], streaming: boolean): SubagentRo
     const r = results.get(e.id);
     const args = (e.args && typeof e.args === "object" ? e.args : {}) as Record<string, unknown>;
     const said = [args.prompt, args.Prompt, args.task, args.Task, args.message].find((v) => typeof v === "string") as string | undefined;
-    out.push({ id: e.id, title, running: !r && streaming, ok: r ? r.ok : false, prompt: said ?? "", answer: r?.output ?? "", ms: r?.ms ?? 0 });
+    const role = typeof args.subagent_type === "string" && args.subagent_type !== "general-purpose" ? args.subagent_type : "";
+    const away = !!r?.ok && LAUNCHED.test(r.output);
+    out.push({
+      id: e.id,
+      title,
+      running: streaming && i >= turn && (!r || away),
+      ok: r ? r.ok : false,
+      prompt: said ?? "",
+      answer: r && !away ? subagentAnswer(r.output) : "",
+      ms: r && !away ? r.ms : 0,
+      role,
+      at: e.at ?? 0,
+    });
   }
   return out;
 }

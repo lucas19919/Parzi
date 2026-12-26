@@ -19,11 +19,7 @@
   $: if (body && html && !open) long = body.scrollHeight > body.clientHeight + 1;
 </script>
 
-<figure class="quote-card" class:open class:long>
-  <figcaption>
-    <Icon name="chat" size={12} />
-    <span>{quoteSource(quote)}</span>
-  </figcaption>
+<figure class="quote-card" class:open class:long aria-label={quoteSource(quote)}>
   <div class="body msg" bind:this={body}>{@html html}</div>
   {#if long}
     <button class="more" on:click={() => (open = !open)}>{open ? "Less" : "More"}</button>
@@ -46,15 +42,8 @@
     padding: calc(var(--space) * 2) calc(var(--space) * 8) calc(var(--space) * 2) calc(var(--space) * 3);
     background: var(--hover);
     border-radius: var(--radius-sm);
-    box-shadow: inset 2px 0 0 var(--accent);
     color: var(--muted);
     font-size: var(--fs-sm);
-  }
-  figcaption {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space);
-    font-size: var(--fs-xs);
   }
   /* Three lines, then a fade; More shows the rest. */
   .body {
@@ -91,7 +80,9 @@
   }
   .drop {
     position: absolute;
-    top: var(--space);
+    /* Centred on the first line of the passage. */
+    top: calc(var(--space) * 2 + var(--fs-sm) * 0.75);
+    transform: translateY(-50%);
     right: var(--space);
     display: inline-flex;
     padding: var(--space);

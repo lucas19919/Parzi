@@ -228,6 +228,16 @@ function transcript() {
       out.push({ kind: "tool_result", id: "sub1", name: "Agent", ok: true, output: "The thread re-renders on every key.", ms: 41000 });
       out.push({ kind: "tool_call", id: "sub2", name: "Agent", args: { description: "Check the thread renderer", prompt: "Profile Thread.svelte." } });
       out.push({ kind: "tool_result", id: "sub2", name: "Agent", ok: true, output: "Fine.", ms: 23000 });
+      // ?agents=1: more of them, one cut off. With &run=60000, sending a message starts two that keep working (startRun).
+      if (params.get("agents")) {
+        const agent = (id: string, description: string, prompt: string, output?: string, ms = 0, ok = true, subagent_type = "general-purpose") => {
+          out.push({ kind: "tool_call", id, name: "Agent", args: { description, prompt, subagent_type }, at: Math.floor(Date.now() / 1000) - 75 });
+          if (output !== undefined) out.push({ kind: "tool_result", id, name: "Agent", ok, output, ms });
+        };
+        agent("sub3", "Find every caller of autosize and note which ones pass a height", "List the callers.", "[Subagent hand-back] The text below is the final report of a subagent. The report follows:\n  ## Callers\n  \n  **Four places** call `autosize`: the composer, the side chat, the plan editor and the rename field. Only the plan editor passes a height, so the others measure twice on each key.\nagentId: a0a3 (use SendMessage with to: 'a0a3' to continue this agent)\n<usage>subagent_tokens: 20253\ntool_uses: 5\nduration_ms: 18463</usage>", 125_000, true, "Explore");
+        agent("sub4", "Time a paste of 200 lines", "Measure it.", "", 9000, false);
+        agent("sub5", "Check the old release", "See whether it stalls there too.");
+      }
       out.push({ kind: "tool_call", id: "tests", name: "shell.exec", args: { cmd: "cargo test -p parzi-core" } });
       out.push({
         kind: "tool_result",
@@ -483,6 +493,11 @@ function startRun(sid: string, prompt: string) {
   void runEvent({ kind: "tool_call", session: sid, id: `${t}-a`, name: "fs.read", label: "Reading ui/src/App.svelte" });
   setTimeout(() => void runEvent({ kind: "tool_result", session: sid, id: `${t}-a`, name: "fs.read", ok: true, ms: 420 }), 500);
   setTimeout(() => void runEvent({ kind: "tool_call", session: sid, id: `${t}-b`, name: "shell.exec", label: "Running npm test" }), 700);
+  if (params.get("agents")) {
+    void runEvent({ kind: "tool_call", session: sid, id: `${t}-s1`, name: "Agent", label: "Agent", args: { description: "Compare the two renderers", subagent_type: "Explore", prompt: "Render the same long reply with the old and the new reader, and say which blocks come out different and why." } });
+    void runEvent({ kind: "tool_call", session: sid, id: `${t}-s2`, name: "Agent", label: "Agent", args: { description: "Write the regression test", run_in_background: true, prompt: "Add a test that fails when a key press measures the field more than once." } });
+    void runEvent({ kind: "tool_result", session: sid, id: `${t}-s2`, name: "Agent", ok: true, ms: 1200, output: "Async agent launched successfully.\nagentId: a0a4 (internal ID)" });
+  }
   const tick = setInterval(() => void runEvent({ kind: "text", session: sid, text: "Working on it. " }), 700);
   runs.set(sid, { tick, end: setTimeout(() => endRun(sid, "done"), runMs) });
 }

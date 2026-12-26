@@ -11,6 +11,7 @@ const MAP = {
   fork: "git-fork",
   copy: "copy",
   trash: "trash-2",
+  eraser: "eraser",
   arrowLeft: "arrow-left",
   arrowRight: "arrow-right",
   reload: "refresh-cw",

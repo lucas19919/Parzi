@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { ChatEvent } from "../src/lib/api.ts";
-import { buildTurns, foldTurn, headline, runFolds, seedOf, subagentsOf, workedLine } from "../src/lib/timeline.ts";
+import { buildTurns, foldTurn, gist, headline, runFolds, seedOf, subagentAnswer, subagentsOf, workedLine } from "../src/lib/timeline.ts";
 import { describeTool, groupLine, runLine } from "../src/lib/toolWords.ts";
 import { addCall, addReasoning, addResult, addText, emptyLive, reconcile, reveal, sameEvents, settle } from "../src/lib/liveEvents.ts";
 
@@ -214,6 +214,48 @@ test("subagents are listed by what they were asked, with how they went", () => {
   assert.deepEqual(seedOf(live[0]).map((e) => e.kind), ["user", "assistant"]);
   // Once the session stopped, one still without an answer was cut off.
   assert.deepEqual(subagentsOf(events, false).map((s) => s.running), [false, false]);
+});
+
+test("only this turn's subagents work, a background one to its end", () => {
+  const events: ChatEvent[] = [
+    { kind: "user", text: "Go" },
+    call("old", "Agent", { description: "Cut off earlier" }),
+    { kind: "user", text: "Again" },
+    call("bg", "Agent", { description: "In the background", subagent_type: "Explore" }),
+    done("bg", "Agent", "Async agent launched successfully.\nagentId: a1"),
+    call("fg", "Agent", { description: "Waited for", subagent_type: "general-purpose" }),
+  ];
+  assert.deepEqual(subagentsOf(events, true).map((s) => [s.id, s.running]), [["old", false], ["bg", true], ["fg", true]]);
+  const [old, bg, fg] = subagentsOf(events, false);
+  assert.deepEqual([old, bg, fg].map((s) => [s.running, s.ok]), [[false, false], [false, true], [false, false]]);
+  // The launch is not its answer, nor its time.
+  assert.deepEqual([bg.answer, bg.ms, bg.role, fg.role], ["", 0, "Explore", ""]);
+});
+
+test("a subagent's answer reads without what Claude wraps it in", () => {
+  const wrapped = [
+    "[Subagent hand-back] The text below is the final report of a subagent. The report follows:",
+    "  ## Callers",
+    "  ",
+    "  - one",
+    "    - nested",
+    "agentId: a0a3ea (use SendMessage with to: 'a0a3ea' to continue this agent)",
+    "<usage>subagent_tokens: 20253",
+    "tool_uses: 5</usage>",
+  ].join("\n");
+  assert.equal(subagentAnswer(wrapped), "## Callers\n\n- one\n  - nested");
+  // Anything else is left as it is, the same words inside an answer included.
+  assert.equal(subagentAnswer("Plain.\n\n  indented"), "Plain.\n\n  indented");
+  assert.equal(subagentAnswer("It prints <usage>x</usage> first.\nThen stops."), "It prints <usage>x</usage> first.\nThen stops.");
+  assert.equal(subagentAnswer(""), "");
+});
+
+test("the gist of an answer is its first plain line", () => {
+  assert.equal(gist("## Findings\n\n**Two** callers use `autosize`, see [the list](a.md).\nMore."), "Two callers use autosize, see the list.");
+  assert.equal(gist("# Only a heading"), "Only a heading");
+  assert.equal(gist("```\n---\n"), "");
+  assert.equal(gist("- 3 files"), "3 files");
+  assert.equal(gist("a".repeat(300)).length, 200);
 });
 
 test("a read of the same history keeps its events, a new turn adds only itself", () => {

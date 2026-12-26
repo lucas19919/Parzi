@@ -7,7 +7,7 @@
   import { sessionTone, TONE_WORDS } from "./sessionTone";
   import { tooltip } from "./tooltip";
   import type { LogStep } from "./runLog";
-  import { duration } from "./format";
+  import { duration, elapsed } from "./format";
   import { commandIntent, isShellStepLabel, stepIntent } from "./intentLabel";
 
   /** What the agent is doing in this session. First the sessions it started,
@@ -59,13 +59,6 @@
   $: busy = helpers.filter((h) => running.has(h.id)).length + commands.filter((j) => j.running).length + steps.filter((s) => s.running).length;
 
   const took = (j: ShellJob) => (j.running ? Math.max(j.ms, now - j.started) : j.ms);
-  function span(ms: number) {
-    const s = Math.round(ms / 1000);
-    if (s < 60) return `${s}s`;
-    const m = Math.floor(s / 60);
-    if (m < 60) return `${m}m ${s % 60}s`;
-    return `${Math.floor(m / 60)}h ${m % 60}m`;
-  }
 
   /** What a session it started is on now (its current step), or what it reported. */
   function detail(h: SessionMeta, tone: string, act: Map<string, { label: string }>): string {
@@ -150,7 +143,7 @@
           <span class="mark"><Icon name={s.ok ? "check" : "close"} size={12} /></span>
         {/if}
         <span class="info-v" use:tooltip={s.ok || s.running ? s.label : `${s.label} (failed)`}>{short}</span>
-        <span class="info-time">{s.running ? span(Math.max(0, now - s.at)) : s.ms ? duration(s.ms) : ""}</span>
+        <span class="info-time">{s.running ? elapsed(Math.max(0, now - s.at)) : s.ms ? duration(s.ms) : ""}</span>
       </div>
     {:else}
       {@const j = r.job}
@@ -162,7 +155,7 @@
           <span class="mark"><Icon name={j.exit === 0 ? "check" : "close"} size={12} /></span>
         {/if}
         <span class="info-v" use:tooltip={j.exit === 0 || j.running ? j.cmd : `${j.cmd} (exit ${j.exit})`}>{short}</span>
-        <span class="info-time">{span(took(j))}</span>
+        <span class="info-time">{elapsed(took(j))}</span>
         {#if j.running && j.background}
           <button class="stop" aria-label="Stop {short}" use:tooltip={`Stop: ${j.cmd}`} on:click={() => stop(j)}><span class="square" /></button>
         {/if}

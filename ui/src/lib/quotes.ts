@@ -17,7 +17,7 @@ const BLOCK = /<quoted\b([^>]*)>\n?([\s\S]*?)\n?<\/quoted>\n*/g;
 const escapeAttr = (v: string) => v.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 const unescapeAttr = (v: string) => v.replace(/&lt;/g, "<").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
 
-/** What a quote card says it is. */
+/** Where a quote came from, in words: for the agent and for screen readers. */
 export function quoteSource(q: Pick<Quote, "from" | "who">): string {
   if (q.from === "chat") return q.who === "you" ? "You, earlier in this chat" : "Earlier in this chat";
   return q.who === "you" ? "You, in the session" : "From the session";

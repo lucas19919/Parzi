@@ -455,7 +455,7 @@
           aria-haspopup="menu"
           aria-expanded={effortOpen}
           on:click|stopPropagation={toggleEffort}
-        >{effortLabel(effort)}</button>
+        ><span class="truncate">{effortLabel(effort)}</span></button>
       {/if}
       <button
         bind:this={permBtn}
@@ -464,7 +464,7 @@
         aria-haspopup="menu"
         aria-expanded={permOpen}
         on:click|stopPropagation={togglePerm}
-      >{perm.label}</button>
+      ><span class="truncate">{perm.label}</span></button>
       {#if remoteHost}
         <button
           class="text"
@@ -669,6 +669,12 @@
   textarea::placeholder {
     color: var(--muted);
   }
+  /* The hint stays on its one line, cut short where there is no room. */
+  textarea:placeholder-shown {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
 
   /* One pixel over 24, so the arrow's line (pixel 8 of its 16) and the
      stop square sit in the exact middle: an even button can't centre a
@@ -723,12 +729,14 @@
     align-items: center;
     gap: calc(var(--space) * 3);
     min-width: 0;
+    container: tools / inline-size;
   }
+  /* A long label gives way before the buttons do. */
   .tools .text,
   .tools :global(.model) {
     display: inline-flex;
     align-items: center;
-    flex: none;
+    flex: 0 1 auto;
     height: calc(var(--space) * 6);
     max-width: 200px;
     min-width: 0;
@@ -807,6 +815,27 @@
   }
   .usage.hot .ring .fill {
     stroke: var(--warn-text);
+  }
+  /* A narrow side pane: the plan limit's figure goes, then its ring, then
+     the model's name down to its mark. Every control stays. */
+  @container tools (max-width: 380px) {
+    .usage-n {
+      display: none;
+    }
+  }
+  @container tools (max-width: 320px) {
+    .usage {
+      display: none;
+    }
+  }
+  @container tools (max-width: 260px) {
+    .tools :global(.model:has(> .mark) > span) {
+      display: none;
+    }
+    .acts {
+      gap: var(--space);
+      padding-right: calc(var(--space) * 7);
+    }
   }
   .truncate {
     overflow: hidden;

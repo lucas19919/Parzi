@@ -68,6 +68,12 @@
   let chatModel = pickedModel || model;
   let chatEffort = pickedEffort || effort;
   let ownModel = !!pickedModel;
+  // Drawn before the session's composer knew its model (a restart with an
+  // unused chat open): taken once it does.
+  $: if (!chatModel && model) {
+    chatModel = model;
+    chatEffort = chatEffort || effort;
+  }
   $: keepModel(chatModel, chatEffort);
   function keepModel(m: string, e: string) {
     if (!m || (m === pickedModel && e === pickedEffort)) return;
@@ -231,6 +237,31 @@
     }
   }
 
+  /** Starts this chat over: the next message opens a new session beside the
+   *  parent, briefed on it like a first one. What is typed or quoted in the
+   *  composer stays, and the old chat stays among the parent's sessions. */
+  async function clear() {
+    const old = session;
+    if (!old) return;
+    if (working) {
+      try {
+        await api.killRun(old);
+      } catch (e) {
+        error = String(e);
+        return;
+      }
+      if (session !== old) return;
+    }
+    session = "";
+    loadedFor = "";
+    stored = [];
+    live = emptyLive();
+    working = false;
+    error = "";
+    dispatch("started", { session: "" });
+    omnibar?.focus();
+  }
+
   async function stop() {
     if (!session) return;
     await api.killRun(session).catch((e) => (error = String(e)));
@@ -288,9 +319,14 @@
      scrolls under the composer, which sits where the session's does. -->
 <div class="chat" style:--ask="{askHeight}px">
   {#if session}
-    <button class="icon-btn open" aria-label="Open as its own tab" use:tooltip={"Open as its own tab"} on:click={() => dispatch("open", { session })}>
-      <Icon name="external" />
-    </button>
+    <div class="top">
+      <button class="icon-btn" aria-label="Clear context" use:tooltip={"Clear context"} on:click={() => void clear()}>
+        <Icon name="eraser" />
+      </button>
+      <button class="icon-btn" aria-label="Open as its own tab" use:tooltip={"Open as its own tab"} on:click={() => dispatch("open", { session })}>
+        <Icon name="external" />
+      </button>
+    </div>
   {/if}
   <div class="scroll" bind:this={scroller}>
     {#if seed.length || stored.length || live.events.length}
@@ -325,6 +361,7 @@
       bind:permission
       bind:attachments
       {quotes}
+      hint={quotes.length ? "" : "Ask a question"}
       {folder}
       folderLocked
       started
@@ -345,11 +382,15 @@
     display: flex;
     flex-direction: column;
   }
-  .open {
+  .top {
+    display: flex;
     position: absolute;
     top: calc(var(--space) * 2);
     right: calc(var(--space) * 2);
     z-index: 2;
+    /* Solid, so text scrolling under the buttons does not show through. */
+    background: var(--card);
+    border-radius: var(--radius-ctl);
   }
   /* The thread and its composer are a session's: the same reading column,
      centred, so a side chat filling the window reads like a session. Its
