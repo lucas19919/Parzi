@@ -470,6 +470,34 @@ pub async fn tool_image(
     .await
 }
 
+/// A picture the agent wrote into its reply. `at` is when that reply was
+/// saved: the copy kept with it is shown, not what the file became since.
+/// Without it (a reply still being written) the file itself is.
+#[tauri::command]
+pub async fn reply_image(
+    state: State<'_, AppState>,
+    session: String,
+    path: String,
+    cwd: String,
+    at: Option<i64>,
+) -> Result<String, String> {
+    let orch = state.orch.clone();
+    off_thread(move || {
+        let gone = || format!("{path} is not on this computer");
+        let p = parzi_runtime::reply_pictures::find(orch.store(), &session, &cwd, &path, at)
+            .ok_or_else(gone)?;
+        let p = resolve_path(&p.to_string_lossy())?;
+        let meta = std::fs::metadata(&p).map_err(|_| gone())?;
+        if meta.len() > READ_IMAGE_MAX {
+            return Err(format!("{path} is over 8 MB"));
+        }
+        let img = parzi_core::context::encode_picture_file(&p)
+            .ok_or_else(|| format!("{path} is not a picture Parzi can show"))?;
+        Ok(img.data_url())
+    })
+    .await
+}
+
 fn file_name_for(name: &str) -> String {
     let clean: String = name
         .chars()

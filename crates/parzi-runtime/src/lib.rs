@@ -21,6 +21,7 @@ pub mod osserve;
 mod plan_tools;
 pub mod provision;
 pub mod remote;
+pub mod reply_pictures;
 pub mod rpc;
 mod run;
 mod run_hooks;

@@ -286,6 +286,8 @@ export const api = {
   resolveLocalLink: (target: string, baseDir: string, workspaceDir: string) =>
     invoke<string | null>("resolve_local_link", { target, baseDir, workspaceDir }),
   takePendingFiles: () => invoke<string[]>("take_pending_files"),
+  /** A picture written into a reply; `at` is when the reply was saved. */
+  replyImage: (session: string, path: string, cwd: string, at: number | null) => invoke<string>("reply_image", { session, path, cwd, at }),
   toolImage: (session: string, path: string) => invoke<string>("tool_image", { session, path }),
 
   providerStatuses: () => invoke<ProviderStatus[]>("provider_statuses"),

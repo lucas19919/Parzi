@@ -14,8 +14,8 @@ const ARTIFACT_KINDS: &[&str] = &[
 /// Sessions saved before this still hold html and svg cards, and they still
 /// show. New ones go to the standard pieces instead.
 const HAND_BUILT: &str = "Parzi shows standard pieces, not hand built pages or drawings, so nothing was published. \
-A chart is a `viz` block in your reply. A diagram comes from the diagonaldiagrams connector, and Parzi shows the picture it saves. \
-A picture already on disk is kind image with its full path. A document is kind markdown.";
+A chart is a `viz` block in your reply. A diagram comes from the diagonaldiagrams connector. \
+A picture on disk, a diagram too, goes into your reply as ![caption](full path) on its own line. A document is kind markdown.";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ArtifactV1 {

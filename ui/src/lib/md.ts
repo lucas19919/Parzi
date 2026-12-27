@@ -8,6 +8,7 @@ import { readSafely } from "./mdSafe";
 import { splitBlocks } from "./liveBlocks";
 import { bareWebRefs, chipLabel, fileRefHref, fileRefs, gitRefs, vaultRefs, wholeRef, wikiRefs } from "./linkRules";
 import { createSlugger } from "./headings";
+import { pictureAt, withoutHalfPicture, type Picture } from "./pictureText";
 
 export const richReady = writable(false);
 
@@ -259,6 +260,47 @@ md.block.ruler.before(
 );
 
 md.inline.ruler.before("escape", "parzi-math-inline", mathRule);
+
+// A picture on this computer, ![caption](C:\shots\page 1.png): Markdown's own
+// rule stops at the space and eats the backslashes.
+md.inline.ruler.before("image", "parzi-picture", (state, silent) => {
+  if (state.src.charCodeAt(state.pos) !== 0x21) return false;
+  const pic = pictureAt(state.src, state.pos);
+  if (!pic) return false;
+  if (!silent) state.push("parzi_picture", "img", 0).meta = pic;
+  state.pos += pic.length;
+  return true;
+});
+
+function pictureHtml(pic: Picture): string {
+  const src = fileRefHref(pic.path).replace(/[?#]/g, encodeURIComponent);
+  return `<img src="${escapeAttr(src)}" data-pic="${escapeAttr(pic.path)}" alt="${escapeAttr(pic.caption)}">`;
+}
+
+md.renderer.rules.parzi_picture = (tokens, idx) => pictureHtml(tokens[idx].meta as Picture);
+
+// On a line of its own it is a figure with its caption; several on one line
+// stand side by side.
+md.core.ruler.push("parzi-figures", (state) => {
+  const toks = state.tokens;
+  for (let i = 0; i + 2 < toks.length; i++) {
+    if (toks[i].type !== "paragraph_open" || toks[i + 1].type !== "inline") continue;
+    const kids = (toks[i + 1].children ?? []).filter((t) => t.type !== "softbreak" && !(t.type === "text" && !t.content.trim()));
+    if (!kids.length || kids.some((t) => t.type !== "parzi_picture")) continue;
+    const fig = new state.Token("parzi_figures", "", 0);
+    fig.block = true;
+    fig.level = toks[i].level;
+    fig.map = toks[i].map;
+    fig.meta = kids.map((t) => t.meta as Picture);
+    toks.splice(i, 3, fig);
+  }
+});
+
+md.renderer.rules.parzi_figures = (tokens, idx) => {
+  const pics = tokens[idx].meta as Picture[];
+  const all = pics.map((p) => `<figure class="shot">${pictureHtml(p)}${p.caption ? `<figcaption>${md.renderInline(p.caption)}</figcaption>` : ""}</figure>`).join("");
+  return pics.length > 1 ? `<div class="shots">${all}</div>` : all;
+};
 
 md.renderer.rules.parzi_math = (tokens, idx) => {
   const tok = tokens[idx];
@@ -645,7 +687,7 @@ export function liveHtml(text: string, _rev: unknown): string[] {
     if (i < blocks.length - 1) return renderMarkdown(b);
     streamingFence = fenceOpen(b);
     try {
-      return renderMarkdown(b, false);
+      return renderMarkdown(streamingFence ? b : withoutHalfPicture(b), false);
     } finally {
       streamingFence = false;
     }

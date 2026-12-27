@@ -11,6 +11,9 @@
   import Viz from "./viz/Viz.svelte";
   import RunBlock from "./RunBlock.svelte";
   import Said from "./Said.svelte";
+  import ToolPictures, { picturesIn } from "./ToolPictures.svelte";
+  import { picturesWritten, samePath } from "./pictureText";
+  import { replyPictures } from "./replyPictures";
   import WorkedTurn from "./WorkedTurn.svelte";
   import Icon from "./Icon.svelte";
   import { api, type AgentRequest, type ChatEvent, type Proposal, type ProviderStatus, type Question, type SessionMeta } from "./api";
@@ -305,6 +308,15 @@
   // Takes the live turn as an argument so the template re-runs it when the turn ends.
   const isLive = (t: Turn, i: number, now: Turn | null) => t === now && i === t.blocks.length - 1;
 
+  /** Pictures a turn's steps made that its words don't show: they stand
+   *  under the turn, so nothing above moves when one is put in the text. */
+  function unplaced(t: Turn): string[] {
+    const made = picturesIn(t.blocks.flatMap((b) => (b.kind === "run" ? b.blocks.flatMap((p) => (p.kind === "group" ? p.items.map((i) => i.output ?? "") : [])) : [])));
+    if (!made.length) return made;
+    const placed = new Set(t.blocks.flatMap((b) => (b.kind === "text" ? picturesWritten(b.text) : [])));
+    return made.filter((p) => !placed.has(samePath(p)));
+  }
+
   $: newest = (() => {
     const m = new Map<string, number>();
     for (const t of turns) for (const b of t.blocks) if (b.kind === "artifact") m.set(b.id, Math.max(m.get(b.id) ?? 0, b.version ?? 1));
@@ -509,7 +521,7 @@
       {/if}
       {#if folded}
         <div class="work">
-          <WorkedTurn blocks={folded.work} line={workedLine(turn)} {session} />
+          <WorkedTurn blocks={folded.work} line={workedLine(turn)} {session} {folder} />
         </div>
       {/if}
       {#each folded ? folded.rest : turn.blocks as b, i (b.key)}
@@ -520,9 +532,10 @@
                 <!-- Laid out exactly as the saved reply that follows it, so the end of the turn moves nothing. -->
                 {#each liveSegs as seg, n}
                   {#if seg.kind === "md" && n === tailIdx}
-                    <div class="msg" use:htmlBlocks={liveBlockHtml}></div>
+                    <div class="msg" use:htmlBlocks={liveBlockHtml} use:replyPictures={{ session, folder, block: b.key, html: liveBlockHtml }}></div>
                   {:else if seg.kind === "md"}
-                    <div class="msg">{@html replyHtml(seg.body, $richReady)}</div>
+                    {@const html = replyHtml(seg.body, $richReady)}
+                    <div class="msg" use:replyPictures={{ session, folder, block: b.key, html }}>{@html html}</div>
                   {:else if seg.kind === "widget"}
                     <Widget data={seg.body} />
                   {:else if seg.kind === "artifact"}
@@ -532,7 +545,7 @@
                   {/if}
                 {/each}
               {:else}
-                <Said text={b.text} />
+                <Said text={b.text} {session} {folder} block={b.key} at={b.at} />
               {/if}
             </div>
             {#if reply === b}
@@ -596,6 +609,9 @@
       {/each}
       {#if turn === liveTurn && waiting && turn.blocks[turn.blocks.length - 1]?.kind !== "run"}
         <div class="work waiting"><span class="shine">Thinking</span></div>
+      {/if}
+      {#if !folded}
+        <ToolPictures {session} paths={unplaced(turn)} />
       {/if}
     </div>
   {/each}

@@ -184,7 +184,16 @@
 </script>
 
 <div class="holder">
-{#if inline && !bad && textual}
+{#if inline && kind === "image" && imageUrl}
+  {#await imageUrl then url}
+    <figure class="shot">
+      <button class="look" aria-label="View {title} bigger" on:click={() => viewImage(url, title)}><img src={url} alt={title} /></button>
+      {#if d.title || fallbackTitle}<figcaption>{title}</figcaption>{/if}
+    </figure>
+  {:catch}
+    <span class="shot-gone">Picture not found: {title}</span>
+  {/await}
+{:else if inline && !bad && textual}
   {#if kind === "markdown" || kind === "text" || kind === "md" || !kind}
     <!-- svelte-ignore a11y-no-static-element-interactions a11y-click-events-have-key-events -->
     <div class="doc msg" on:click={(e) => void docClick(e)}>{@html mdHtml(content, $richReady)}</div>
@@ -505,6 +514,14 @@
     max-width: 720px;
     margin: 0 auto;
     padding: calc(var(--space) * 3) 0 var(--space);
+  }
+  .look {
+    display: block;
+    width: 100%;
+    padding: 0;
+    background: none;
+    border: none;
+    cursor: zoom-in;
   }
   .zoom {
     display: block;

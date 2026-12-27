@@ -573,6 +573,10 @@
   .doc :global(pre) {
     max-width: 100%;
   }
+  /* A document's own words for its pictures were never written as captions. */
+  .doc :global(figcaption) {
+    display: none;
+  }
   .plain {
     margin: 0;
     white-space: pre-wrap;

@@ -5,12 +5,13 @@
   import { testRunOf, type TestRun } from "./testRuns";
   import type { RunPart, ToolItem } from "./timeline";
 
-  /** A stretch of work, with the test result and pictures it made kept in
-   *  view when it folds. */
+  /** A stretch of work, with the test result it ended in kept in view
+   *  when it folds, and the pictures it made if the turn doesn't show them. */
   export let blocks: RunPart[] = [];
   export let live = false;
   export let waiting = false;
   export let session = "";
+  export let pictures = false;
 
   /** The last finished test run among the steps. */
   function lastTestRun(tools: ToolItem[]): { run: TestRun; command: string } | null {
@@ -29,4 +30,4 @@
 
 <WorkRun {blocks} {live} {waiting} />
 {#if tests}<TestCard run={tests.run} command={tests.command} />{/if}
-<ToolPictures {session} paths={picturesIn(items.map((t) => t.output ?? ""))} />
+{#if pictures}<ToolPictures {session} paths={picturesIn(items.map((t) => t.output ?? ""))} />{/if}

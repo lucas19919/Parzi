@@ -460,8 +460,16 @@ const mockHosts = [
   },
 ];
 
+/** A slide with the file's name on it. */
+function mockPicture(path: string): string {
+  const name = path.split(/[\\/]/).pop() ?? path;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800" viewBox="0 0 1280 800"><rect width="1280" height="800" fill="#fff"/><rect width="1280" height="90" fill="#3465a8"/><text x="40" y="60" font-size="42" fill="#fff" font-family="sans-serif">${name}</text><path d="M330 200h260q30 210 260 260v110q-400 -40 -520 -370" fill="none" stroke="#111" stroke-width="8"/></svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
 // ?answer=1: a sent message is answered at length: a line, steps, then many
-// paragraphs, saved word for word as they streamed.
+// paragraphs, saved word for word as they streamed. ?answer=lesson: a lesson
+// with pictures in its text instead, two of them made by its steps.
 // ?run=4000: a sent message starts a run that works that long and then
 // finishes, like the engine: text events while it works, "still working" for
 // a second send, kill_run stops it with a "cancelled" error.
@@ -486,18 +494,48 @@ function endRun(sid: string, how: "done" | "cancelled") {
   setStatus(sid, how === "done" ? "idle" : "killed");
   void runEvent(how === "done" ? { kind: "done", session: sid, turns: 1 } : { kind: "error", session: sid, error: "cancelled" });
 }
+const LESSON = `# Why a diesel needs no spark
+
+Push down hard on a bicycle pump with your thumb over the end and it gets warm. **A diesel engine takes that one effect and builds a whole machine on it.** This page follows one gulp of air through it.
+
+![The four strokes as one loop, drawn as $p$ over $v$](C:\\TUM\\WS 2026 (new)\\.pages\\page 128.png)
+
+Read the loop clockwise. From 1 to 2 the piston squeezes the air and no heat gets in or out, so all the work goes into making it hot. That is the whole trick: by point 2 it is hotter than the fuel needs to catch fire.
+
+## Where the heat comes in
+
+Between 2 and 3 the fuel burns *while the piston already moves away*. The volume grows as fast as the gas heats up, so the pressure stays level:
+
+$$q_{23} = c_p\\,(T_3 - T_2)$$
+
+An Otto engine does this at constant volume instead, which is why its loop has a point at the top and this one has a roof.
+
+![Otto](C:/TUM/pages/otto.png) ![Diesel](C:/TUM/pages/diesel.png)
+
+1. Find $T_2$ from the compression ratio.
+2. Read the roof's length off the drawing:
+
+   ![The roof is the injection](C:/TUM/pages/roof.png)
+
+3. Put both into the formula.
+
+![Not there](C:/TUM/pages/gone.png)
+
+So a longer roof means more work, but less of the heat turned into it. Next we look at how much less.`;
+
 function answerRun(sid: string, prompt: string) {
   const all = (said[sid] ??= []);
   all.push({ kind: "user", text: prompt });
   setStatus(sid, "active");
   const t = Date.now().toString(36);
   const intro = "First I read what is there.";
-  const body = Array.from({ length: 40 }, (_, i) => `Part ${i + 1}. ${"The reply goes on while an earlier part of it is being read. ".repeat(1 + (i % 4))}`).join("\n\n");
+  const lesson = params.get("answer") === "lesson";
+  const body = lesson ? LESSON : Array.from({ length: 40 }, (_, i) => `Part ${i + 1}. ${"The reply goes on while an earlier part of it is being read. ".repeat(1 + (i % 4))}`).join("\n\n");
   const saved: unknown[] = [{ kind: "assistant", text: intro }];
   const queue: Record<string, unknown>[] = [{ kind: "text", text: intro }];
   for (let i = 0; i < 4; i++) {
     const call = { kind: "tool_call", id: `${t}-${i}`, name: "fs.read", args: { path: `ui/src/${i}.ts` } };
-    const result = { kind: "tool_result", id: call.id, name: call.name, ok: true, ms: 12, output: "ok" };
+    const result = { kind: "tool_result", id: call.id, name: call.name, ok: true, ms: 12, output: lesson && i > 1 ? `Saved C:\\TUM\\pages\\${i === 2 ? "otto" : "spare"}.png` : "ok" };
     queue.push(call, result);
     saved.push(call, result);
   }
@@ -648,6 +686,12 @@ const handlers: Record<string, (a: Record<string, unknown>) => unknown> = {
     Object.assign(theme.colors, (a.colors ?? {}) as object);
     Object.assign(theme.background, (a.background ?? {}) as object);
     return null;
+  },
+  tool_image: (a) => mockPicture(String(a.path)),
+  reply_image: async (a) => {
+    await new Promise((r) => setTimeout(r, 150));
+    if (String(a.path).includes("gone")) throw "not on this computer";
+    return mockPicture(String(a.path));
   },
   background_url: () => (params.get("bg") ? "C:/mock/wallpaper.png" : ""),
   list_background_urls: () => [],

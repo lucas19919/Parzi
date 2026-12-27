@@ -1,5 +1,5 @@
 import type { ChatEvent } from "./api";
-import { describeTool, type ToolKind, type ToolWords } from "./toolWords.ts";
+import { describeTool, onlyShows, type ToolKind, type ToolWords } from "./toolWords.ts";
 
 /** One step inside a group. */
 export interface ToolItem extends ToolWords {
@@ -149,8 +149,10 @@ export function buildTurns(events: ChatEvent[], base = 0): Turn[] {
       }
       case "tool_call": {
         if (items.has(e.id)) return;
-        const words = describeTool(e.name, e.args);
         const r = results.get(e.id);
+        // One that failed shows as a step, or nothing would say so.
+        if (r?.ok !== false && onlyShows(e.name, e.args)) return;
+        const words = describeTool(e.name, e.args);
         const item: ToolItem = { id: e.id, ...words, running: !r, ok: r?.ok, ms: r?.ms, output: r?.output };
         items.set(e.id, item);
         t.steps++;

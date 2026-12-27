@@ -526,6 +526,7 @@ fn main() {
                     files::git_switch_branch,
                     files::git_create_worktree,
                     files::tool_image,
+                    files::reply_image,
                     settings::shell_kill,
                     brain::brain_dir,
                     brain::brain_read,

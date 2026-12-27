@@ -130,7 +130,12 @@ impl ToolHost {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut candidate = artifacts::validate_artifact(args).map_err(|e| e.to_string())?;
         if candidate.kind == "image" {
-            candidate.content = self.keep_image(candidate.content.trim())?;
+            candidate.content = crate::reply_pictures::keep(
+                &self.p.store,
+                &self.p.session_id,
+                &self.p.tools.cwd,
+                &candidate.content,
+            )?;
         }
         let existing = self.existing_artifacts(&candidate.id);
         if artifacts::is_unchanged(&candidate, &existing) {
@@ -165,39 +170,6 @@ impl ToolHost {
             "rendered artifact {} v{}",
             candidate.id, candidate.version
         ))
-    }
-
-    /// Copies a picture into the session, so its card outlives the file it came
-    /// from. Named by its bytes, so publishing the same picture twice is one file.
-    fn keep_image(&self, raw: &str) -> std::result::Result<String, String> {
-        const MAX_BYTES: u64 = 8 * 1024 * 1024;
-        if parzi_core::paths::is_network_path(raw) {
-            return Err("images on network paths are not kept; copy it to this computer".into());
-        }
-        let source = std::path::Path::new(&self.p.tools.cwd).join(raw);
-        let meta = std::fs::metadata(&source).map_err(|e| format!("{raw}: {e}"))?;
-        if !meta.is_file() || meta.len() > MAX_BYTES {
-            return Err(format!("{raw} is not an image file of at most 8 MiB"));
-        }
-        let bytes = std::fs::read(&source).map_err(|e| format!("{raw}: {e}"))?;
-        let ext = source
-            .extension()
-            .map_or_else(String::new, |e| e.to_string_lossy().to_ascii_lowercase());
-        let drawing = ext == "svg" && parzi_core::context::is_svg_text(&bytes);
-        if !drawing && !parzi_core::context::is_image_bytes(&bytes) {
-            return Err(format!(
-                "{raw} is not a picture Parzi shows (png, jpg, webp, gif or svg)"
-            ));
-        }
-        let kept = self
-            .p
-            .store
-            .artifact_dir(&self.p.session_id)
-            .join(format!("{}.{ext}", parzi_core::hash::fnv_hex(&bytes)));
-        if !kept.exists() {
-            parzi_core::atomic_write(&kept, &bytes).map_err(|e| e.to_string())?;
-        }
-        Ok(kept.to_string_lossy().into_owned())
     }
 
     fn existing_artifacts(&self, id: &str) -> Vec<artifacts::ArtifactV1> {

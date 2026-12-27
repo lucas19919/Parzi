@@ -121,6 +121,13 @@ function shell(cmd: string, background = false): ToolWords {
 }
 
 /** How a step reads in the thread. One table for every agent. */
+/** Calls that only put something in the thread: its card, picture or buttons
+ *  are what you see, so the call is no step and splits no reply. */
+export function onlyShows(rawName: string, rawArgs: unknown): boolean {
+  const n = unwrap(rawName, rawArgs).name.toLowerCase();
+  return n === "ui.show_artifact" || n === "ui.offer_replies";
+}
+
 export function describeTool(rawName: string, rawArgs: unknown): ToolWords {
   const { args } = unwrap(rawName, rawArgs);
   const w = describe(rawName, rawArgs);

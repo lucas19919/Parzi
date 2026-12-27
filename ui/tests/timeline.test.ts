@@ -277,3 +277,27 @@ test("a read of the same history keeps its events, a new turn adds only itself",
   assert.equal(o2[0], prev[0]);
   assert.notEqual(o2[1], prev[1]);
 });
+
+test("a card put between two paragraphs keeps the reply whole", () => {
+  const card: ChatEvent = { kind: "artifact", id: "p", title: "The loop", artifact_kind: "image", version: 1, payload: {} };
+  const show = "mcp__parzi__ui_show_artifact";
+  const [t] = buildTurns([
+    { kind: "user", text: "teach me" },
+    call("1", "Read", { file_path: "a.pdf" }),
+    done("1", "Read"),
+    say("Before it."),
+    call("2", show),
+    card,
+    done("2", show),
+    say("After it."),
+    call("3", "mcp__parzi__ui_offer_replies"),
+    done("3", "mcp__parzi__ui_offer_replies"),
+  ]);
+  assert.deepEqual(t.blocks.map((b) => b.kind), ["run", "text", "artifact", "text"]);
+  assert.equal(t.steps, 1);
+  const f = foldTurn(t);
+  assert.deepEqual(f?.rest.map((b) => b.kind), ["text", "artifact", "text"]);
+  // One that failed still says so.
+  const [bad] = buildTurns([{ kind: "user", text: "x" }, call("4", show), { ...done("4", show), ok: false } as ChatEvent]);
+  assert.deepEqual(bad.blocks.map((b) => b.kind), ["run"]);
+});

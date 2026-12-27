@@ -189,3 +189,56 @@ async fn parallel_publishes_of_one_id_get_their_own_versions() {
     versions.sort_unstable();
     assert_eq!(versions, [1, 2]);
 }
+
+#[tokio::test]
+async fn a_reply_keeps_the_pictures_written_into_it() {
+    use parzi_runtime::reply_pictures::find;
+    home("artifacts");
+    let dir = tempfile::tempdir().unwrap();
+    let page = dir.path().join("page 1.png");
+    std::fs::write(&page, PIXEL).unwrap();
+    let named = page.to_string_lossy().into_owned();
+    let said =
+        format!("First words.\n\n![The page]({named})\n\n![Gone](nowhere.png)\n\nLast words.");
+    let text = said.clone();
+    let fake = Fake::new(
+        "claude",
+        script(move |a: Agent| {
+            let text = text.clone();
+            async move {
+                a.say(&text);
+                Ok(TurnEnd::Completed)
+            }
+        }),
+    );
+    let (orch, store) = orch(std::slice::from_ref(&fake));
+    let (meta, _rx) = orch
+        .spawn(
+            "artifact-tests",
+            "claude",
+            "teach me",
+            None,
+            "",
+            "low",
+            vec![],
+            None,
+        )
+        .await
+        .unwrap();
+    settle(&store, &meta.id).await;
+    let saved = events(&store, &meta.id).into_iter().find_map(|e| match e {
+        Event::Assistant { text, .. } => Some(text),
+        _ => None,
+    });
+    assert_eq!(saved.as_deref(), Some(said.as_str()), "saved as written");
+
+    // Another picture under the same name later: the reply keeps its own.
+    std::fs::write(&page, b"something else").unwrap();
+    let kept = find(&store, &meta.id, "", &named.replace('\\', "/"), Some(0)).unwrap();
+    assert_eq!(std::fs::read(&kept).unwrap(), PIXEL);
+    let live = find(&store, &meta.id, "", &named, None).unwrap();
+    assert_eq!(live, page, "a reply being written shows the file as it is");
+    std::fs::remove_file(&page).unwrap();
+    assert_eq!(find(&store, &meta.id, "", &named, None), Some(kept));
+    assert_eq!(find(&store, &meta.id, "", "nowhere.png", Some(0)), None);
+}

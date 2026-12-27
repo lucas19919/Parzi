@@ -201,23 +201,25 @@ impl EngineRun {
             if self.caught(&text, true) {
                 return;
             }
-            let _ = self
-                .p
-                .store
-                .append(&self.p.session_id, &Event::Assistant { text, done });
+            self.save_reply(text, done);
         }
     }
 
     fn keep_partial(&self, turn: &mut Turn) {
         let partial = std::mem::take(&mut turn.partial);
         if !partial.trim().is_empty() && !self.caught("", false) {
-            let _ = self.p.store.append(
-                &self.p.session_id,
-                &Event::Assistant {
-                    text: partial,
-                    done: false,
-                },
-            );
+            self.save_reply(partial, false);
+        }
+    }
+
+    /// Saves words the agent said, and copies of the pictures in them.
+    fn save_reply(&self, text: String, done: bool) {
+        let p = &self.p;
+        let said = Event::Assistant { text, done };
+        let _ = p.store.append(&p.session_id, &said);
+        // After it: a copy belongs to the replies saved up to its own time.
+        if let Event::Assistant { text, .. } = &said {
+            crate::reply_pictures::keep_all(&p.store, &p.session_id, &p.cwd, text);
         }
     }
 

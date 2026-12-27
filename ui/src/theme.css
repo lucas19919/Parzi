@@ -501,7 +501,7 @@ button.info-line.row:hover { background: var(--hover); }
   contain-intrinsic-size: auto 3em;
   overflow-clip-margin: 1em;
 }
-.msg h1, .msg h2, .msg h3, .msg h4, .msg h5, .msg h6 { font-weight: 600; letter-spacing: -0.01em; margin: 0.9em 0 0.4em; scroll-margin-top: calc(var(--space) * 3); border-radius: var(--radius-sm); }
+.msg h1, .msg h2, .msg h3, .msg h4, .msg h5, .msg h6 { font-weight: 600; letter-spacing: -0.01em; margin: 1.6em 0 0.5em; scroll-margin-top: calc(var(--space) * 3); border-radius: var(--radius-sm); }
 .msg .heading-target { animation: heading-flash 1200ms ease-out; }
 @keyframes heading-flash {
   0% { background: color-mix(in srgb, var(--accent) 18%, transparent); }
@@ -515,6 +515,7 @@ button.info-line.row:hover { background: var(--hover); }
   background: color-mix(in srgb, var(--accent) 44%, transparent);
   color: var(--text);
 }
+.msg > :is(h1, h2, h3, h4, h5, h6, figure):first-child { margin-top: 0; }
 .msg h1 { font-size: var(--fs-xl); }
 .msg h2 { font-size: var(--fs-lg); }
 .msg h3, .msg h4, .msg h5, .msg h6 { font-size: var(--fs-base); }
@@ -682,3 +683,12 @@ a:hover { color: var(--link); }
 .msg hr { border: none; border-top: 1px solid var(--edge); margin: 1em 0; }
 .msg img { max-width: 100%; border-radius: var(--radius); cursor: zoom-in; }
 .msg a img { cursor: pointer; }
+/* A picture in a reply stands in the text like a figure in a book: as wide as
+   it needs up to the column, its caption under it. */
+.shot { margin: 1.6em 0; }
+.shot img { display: block; height: auto; max-width: 100%; max-height: 520px; margin: 0 auto; border-radius: var(--radius); }
+.shot figcaption { max-width: 56ch; margin: calc(var(--space) * 2) auto 0; color: var(--muted); font-size: var(--fs-sm); line-height: 1.5; text-align: center; text-wrap: balance; }
+.shots { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: center; gap: calc(var(--space) * 4); margin: 1.6em 0; }
+.shots .shot { flex: 1 1 200px; min-width: 0; margin: 0; }
+.shot img:not([src]) { display: none; }
+.shot-gone { display: block; color: var(--faint); font-size: var(--fs-sm); text-align: center; }

@@ -10,6 +10,7 @@
   export let blocks: Block[] = [];
   export let line = "";
   export let session = "";
+  export let folder = "";
 
   let open = false;
   let drawn = false;
@@ -27,9 +28,9 @@
         <div class="parts">
           {#each blocks as b (b.key)}
             {#if b.kind === "text"}
-              <div class="said"><Said text={b.text} /></div>
+              <div class="said"><Said text={b.text} {session} {folder} block={b.key} at={b.at} /></div>
             {:else if b.kind === "run"}
-              <div class="part"><RunBlock blocks={b.blocks} {session} /></div>
+              <div class="part"><RunBlock blocks={b.blocks} {session} pictures /></div>
             {:else if b.kind === "thinking"}
               <Thinking text={b.text} />
             {:else if b.kind === "echo"}
