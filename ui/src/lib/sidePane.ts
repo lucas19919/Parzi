@@ -3,7 +3,7 @@ import { readJSON, writeJSON } from "./storage.ts";
 /** What a session's side pane holds: browser pages (page tabs kept out of
  *  the top strip), the files list, files and notes opened in it, the
  *  session's plan, and a New tab that becomes one of them when you pick. */
-export type PaneKind = "browser" | "files" | "file" | "plan" | "chat" | "agents" | "agent" | "new";
+export type PaneKind = "browser" | "files" | "file" | "plan" | "chat" | "agents" | "agent" | "terminal" | "new";
 
 export interface PaneItem {
   id: string;
@@ -16,6 +16,8 @@ export interface PaneItem {
   session?: string;
   /** A subagent's tab: the tool call that started it, and what it was asked to do. */
   agent?: string;
+  /** A terminal's id in the backend; the tab's own id says which run of it. */
+  terminal?: string;
   title?: string;
   /** A side chat's own model and effort, kept so a redraw does not reset them. */
   model?: string;
@@ -122,6 +124,11 @@ export function withoutItem(p: PaneState, id: string, hasInfo: boolean): PaneSta
   const items = p.items.filter((i) => i.id !== id);
   const fallback = items[Math.min(at, items.length - 1)]?.id ?? INFO_TAB;
   return settle({ ...p, items, active: p.active === id ? fallback : p.active }, hasInfo);
+}
+
+/** The pane without the terminals that are no longer there. */
+export function withoutTerminals(p: PaneState, there: Set<string>, hasInfo: boolean): PaneState {
+  return p.items.filter((i) => i.kind === "terminal" && !there.has(i.id)).reduce((q, i) => withoutItem(q, i.id, hasInfo), p);
 }
 
 /** A New tab in front; an untouched one is reused, not stacked. */

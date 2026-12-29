@@ -28,6 +28,7 @@ mod run_hooks;
 pub mod shell;
 pub mod status;
 pub mod sync;
+pub mod terminal;
 pub mod toolhost;
 pub mod tools;
 

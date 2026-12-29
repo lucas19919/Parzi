@@ -7,6 +7,8 @@
   import FileTree from "./FileTree.svelte";
   import SideChat from "./SideChat.svelte";
   import SubagentsPane from "./SubagentsPane.svelte";
+  import TerminalView from "./TerminalView.svelte";
+  import { terminalsById } from "./terminals";
   import { seedOf, type SubagentRow } from "./timeline";
   import ResizeGrip from "./ResizeGrip.svelte";
   import { api, type SessionMeta } from "./api";
@@ -105,9 +107,10 @@
     (card?.firstElementChild as HTMLElement | null)?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: DUR, easing: EASE_OUT });
   }
 
+  type Launch = "browser" | "files" | "terminal" | "plan" | "chat" | "agents";
   const dispatch = createEventDispatcher<{
     /** from: the New tab the pick fills, if any. */
-    add: { kind: "browser" | "files" | "plan" | "chat" | "agents"; url?: string; from?: string };
+    add: { kind: Launch; url?: string; from?: string };
     openSubagent: { id: string; title: string };
     chatStarted: { id: string; session: string };
     chatModel: { id: string; model: string; effort: string };
@@ -133,6 +136,8 @@
   $: showingInfo = hasInfo && pane.active === INFO_TAB;
   $: current = showingInfo ? null : (items.find((i) => i.id === pane.active) ?? null);
   $: page = current?.kind === "browser" ? (pageOf(current.id) ?? null) : null;
+  // A terminal in here waits for the person; shown on the handle of a shut pane.
+  $: asked = items.some((i) => i.terminal && $terminalsById[i.terminal]?.waiting);
   $: fills = current?.kind === "new" ? current.id : undefined;
 
   // Quick URL / search input on the empty launcher.
@@ -160,9 +165,10 @@
     }, 120);
   }
 
-  const LAUNCH: { kind: "browser" | "files" | "plan" | "chat" | "agents"; icon: IconName; label: string; hint: string }[] = [
+  const LAUNCH: { kind: Launch; icon: IconName; label: string; hint: string }[] = [
     { kind: "browser", icon: "globe", label: "Browser", hint: "Open a web page" },
     { kind: "files", icon: "folder", label: "Files", hint: "Browse project files" },
+    { kind: "terminal", icon: "terminal", label: "Terminal", hint: "Run commands yourself" },
     { kind: "plan", icon: "plan", label: "Plan", hint: "View session checklist" },
     { kind: "chat", icon: "chat", label: "Side chat", hint: "Ask without leaving the session" },
     { kind: "agents", icon: "bot", label: "Subagents", hint: "View agents working now" },
@@ -191,13 +197,13 @@
     <button
       class="edge"
       class:shut={!open}
-      aria-label={open ? "Collapse side pane" : infoCount > 0 ? `Open side pane, ${infoCount} running` : "Open side pane"}
+      aria-label={open ? "Collapse side pane" : asked ? "Open side pane, a terminal is waiting for you" : infoCount > 0 ? `Open side pane, ${infoCount} running` : "Open side pane"}
       aria-expanded={open}
       use:tooltip={open ? "Collapse" : "Side pane (Ctrl+B / Ctrl+J)"}
       on:click={() => dispatch(open ? "dismiss" : "reveal")}
     >
       <Icon name="chevRight" size={12} />
-      {#if infoCount > 0 && !open}<span class="edge-dot" aria-hidden="true" />{/if}
+      {#if (infoCount > 0 || asked) && !open}<span class="edge-dot" class:asked aria-hidden="true" />{/if}
     </button>
   {/if}
   <div class="card" bind:this={card} inert={!open} tabindex="-1" data-pane-focus>
@@ -267,6 +273,11 @@
               on:model={(e) => dispatch("chatModel", { id: item.id, ...e.detail })}
               on:open={(e) => dispatch("openSession", { id: e.detail.session })}
             />
+          {/key}
+        {:else if current?.kind === "terminal"}
+          {@const info = $terminalsById[current.terminal ?? ""]}
+          {#key current.id}
+            {#if info}<TerminalView {info} />{/if}
           {/key}
         {:else if current?.kind === "agents"}
           <SubagentsPane {subagents} on:openSubagent />
@@ -496,6 +507,9 @@
     height: 5px;
     border-radius: 50%;
     background: var(--accent);
+  }
+  .edge-dot.asked {
+    background: var(--warn);
   }
   .body {
     flex: 1;

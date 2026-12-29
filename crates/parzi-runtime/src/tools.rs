@@ -272,7 +272,9 @@ pub fn edit_paths(tool: &str, args: &serde_json::Value) -> Vec<String> {
 
 #[must_use]
 pub fn shell_command(tool: &str, args: &serde_json::Value) -> Option<String> {
-    if !matches!(tool, "shell.exec" | "shell.start") && category(tool) != Some("shell.exec") {
+    if !matches!(tool, "shell.exec" | "shell.start" | "shell.ask")
+        && category(tool) != Some("shell.exec")
+    {
         return None;
     }
     command_arg(args)
@@ -477,6 +479,8 @@ pub fn window_tool_offered(name: &str, attached: bool, pages: bool) -> bool {
         pages
     } else if is_desk_tool(name) {
         attached && (name != "desk.screenshot" || pages)
+    } else if name == "shell.ask" {
+        attached
     } else {
         true
     }
@@ -496,7 +500,7 @@ pub(crate) fn is_models_tool(name: &str) -> bool {
 pub(crate) fn is_shell_tool(name: &str) -> bool {
     matches!(
         name,
-        "shell.exec" | "shell.start" | "shell.logs" | "shell.kill"
+        "shell.exec" | "shell.start" | "shell.ask" | "shell.logs" | "shell.kill"
     )
 }
 

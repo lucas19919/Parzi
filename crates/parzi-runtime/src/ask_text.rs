@@ -71,7 +71,12 @@ pub fn ask_text(name: &str, args: &Value) -> AskText {
     if let Some(cmd) = shell_command(&shown, args).or_else(|| {
         (category(&shown) == Some("shell.exec")).then(|| quoted(&title).unwrap_or_default())
     }) {
-        return ask("run a command".into(), cmd, DetailKind::Command);
+        let what = if shown == "shell.ask" {
+            "open a terminal for you to finish a command"
+        } else {
+            "run a command"
+        };
+        return ask(what.into(), cmd, DetailKind::Command);
     }
     if category(&shown) == Some("fs.write") {
         let mut paths = edit_paths(&shown, args);

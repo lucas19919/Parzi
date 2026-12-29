@@ -289,6 +289,15 @@ impl ToolHost {
             if name == "shell.logs" {
                 return self.execute_shell_logs(args).await;
             }
+            if !window_tool_offered(name, crate::desk::attached(), false) {
+                return (
+                    false,
+                    format!(
+                        "{} needs the Parzi window, and this run has none; tell the person which command to run themselves",
+                        self.names.short(name)
+                    ),
+                );
+            }
             if crate::desk::mentions_protected(&command_text(args), &self.shell_home()) {
                 return (false, format!("refused: {SECRET_FILE}"));
             }

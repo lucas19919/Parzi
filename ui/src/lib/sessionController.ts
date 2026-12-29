@@ -7,6 +7,8 @@ import { attachedPaths } from "./format";
 import { flushHeld, loadHeld, MAX_HELD, saveHeld, stillWorking, type HeldItem } from "./held";
 import type { Approval } from "./live";
 import { addCall, addEvent, addReasoning, addResult, addText, emptyLive, isUnsaved, reconcile, reveal, sameEvents, type Live } from "./liveEvents";
+import { approvalNotice, endedNotice, questionNotice, requestNotice, type NoticeText } from "./noticeRules";
+import { forget, ring, sawSession, tell, type Told } from "./notices";
 import { freshNotice } from "./notifyPrefs";
 import { splitQuotes } from "./oldQuotes";
 import { sideBrief } from "./sideBrief";
@@ -19,7 +21,7 @@ import { echoOf, initialSends, isBusy, isWorking, phaseOf, step, tabKey, working
 import { activeId, activeTab, addTab, closeTab, patchTab, tabs } from "./tabStore";
 import { ensureComposer, rememberModel, sessionTab, type Tab } from "./tabs";
 import { coalesce } from "./threadList";
-import { chime, keyedToast, toast, toastError } from "./toast";
+import { keyedToast, toast, toastError } from "./toast";
 
 /** The session on screen and every run behind it: what the thread holds,
  *  the turn streaming in, what waits on the person (approvals, questions,
@@ -139,6 +141,7 @@ export function bellWhenDone(id: string) {
 /** An approval answered elsewhere (the command line). */
 export function dropApproval(key: string) {
   s.approvals = s.approvals.filter((a) => a.key !== key);
+  forget(key);
 }
 
 /** The branch the session on screen is on changed. */
@@ -282,6 +285,7 @@ async function showSession(id: string) {
   const targetTab = get(tabs).find((t) => t.id === at);
   host.keepPlace();
   s.shown = id;
+  sawSession(id);
   if (s.unseen[id]) s.unseen = Object.fromEntries(Object.entries(s.unseen).filter(([k]) => k !== id));
   clearLive();
   const cached = threadCache.get(id);
@@ -851,24 +855,66 @@ function revealLive(now: number) {
 
 const titleOf = (session: string) => get(threadList).find((t) => t.id === session)?.title || "Agent";
 
-/** Tells the person about an agent they are not looking at:
+interface News {
+  /** What is waited for; it goes from the screen once that is answered. */
+  key?: string;
+  news: "needs" | "done" | "problem";
+  /** What a notification says, for when they are in another app. */
+  away: NoticeText;
+  answer?: Told["answer"];
+  opened?: Told["opened"];
+  /** Rings at the end, also in front (Ask Parzi). */
+  bell?: boolean;
+}
+
+/** Tells the person about an agent they are not looking at. In another app
+ *  they get a notification they can answer. With Parzi in front:
  *  - "needs": an approval, question or request. A toast that goes once
- *    it is answered, and a short tone if they are elsewhere.
- *  - "done": a run finished. Only its tab() says so.
+ *    it is answered, and a short tone.
+ *  - "done": a run finished. Only its tab says so.
  *  - "problem": an error or a spending pause. A toast.
  *  A subagent's finish or error is news for the agent that started it,
- *  not the person. A toast never shows while the window is in the
- *  background: it would be gone before they look, and the tab() keeps it. */
-function announce(session: string, what: string, opts: { key?: string; news: "needs" | "done" | "problem" }) {
-  const focused = document.hasFocus();
-  if (session === s.shown && tab().kind === "session" && focused) return;
+ *  not the person. */
+async function announce(session: string, what: string, n: News) {
+  const needs = n.news === "needs";
   const child = get(threadList).some((t) => t.id === session && t.parent_id);
-  if (child && opts.news !== "needs") return;
-  if (opts.news === "done") return;
-  const key = opts.key ?? `news:${session}`;
+  if (child && !needs) return;
+  const told = await tell({
+    ...n.away,
+    id: n.key ?? `run:${session}`,
+    session,
+    title: titleOf(session),
+    about: needs ? "needs" : "ends",
+    answer: n.answer,
+    opened: n.opened,
+  });
+  if (told === "sent" || told === "gone") return;
+  if (n.bell) ring(n.news === "done");
+  if (told === "off") {
+    if (needs) ring(false);
+    return;
+  }
+  if ((session === s.shown && tab().kind === "session") || n.news === "done") return;
   // The side column lists what is waiting; a toast would say it twice.
-  if (focused && !host.infoShown()) keyedToast(key, `${titleOf(session)} ${what}`, { session, ms: opts.news === "needs" ? 10000 : 6000 });
-  if (opts.news === "needs") chime(false);
+  if (!host.infoShown()) keyedToast(n.key ?? `news:${session}`, `${titleOf(session)} ${what}`, { session, ms: needs ? 10000 : 6000 });
+  if (needs) ring(false);
+}
+
+/** A run ended for good: no queued message follows it, and no helper of
+ *  this session works on, whose end will wake it again. */
+async function announceEnd(session: string, end: "done" | "failed" | "paused", error: string, bell: boolean) {
+  if (end === "done" && get(threadList).some((t) => t.parent_id === session && isWorking(s.sends, t.id))) return;
+  // Its last words are on the session once the list is read again.
+  await refreshThreads();
+  if (isWorking(s.sends, session)) return;
+  const said = get(threadList).find((t) => t.id === session)?.last_run?.summary ?? "";
+  const what = end === "done" ? "finished" : end === "paused" ? "paused at its spending limit" : "stopped with an error";
+  await announce(session, what, { news: end === "done" ? "done" : "problem", away: endedNotice(end, end === "failed" ? error || said : end === "done" ? said : ""), bell });
+}
+
+/** Answers from a notification. A refusal (too late) is the notification's to tell. */
+async function answerAway(key: string, session: string, text: string) {
+  await api.answerQuestion(key, session, text).finally(() => settle(key));
 }
 
 /** Marks a run's end on its tab() until the session is opened. */
@@ -879,6 +925,7 @@ function markEnded(session: string, mark: SessionMark) {
 
 function settle(key: string) {
   keyedToast(key, null);
+  forget(key);
   s.approvals = s.approvals.filter((a) => a.key !== key);
   s.questions = s.questions.filter((q) => q.key !== key);
   s.requests = s.requests.filter((r) => r.key !== key);
@@ -893,27 +940,43 @@ function onEvent(e: UiEvent) {
   if (e.kind === "approval") {
     const fresh = !s.approvals.some((a) => a.key === e.key);
     s.approvals = [...s.approvals.filter((a) => a.key !== e.key), { key: e.key, session: e.session, call: e.call }];
-    if (fresh) announce(e.session, `needs your approval: ${e.call?.label || e.call?.name || "an action"}`, { key: e.key, news: "needs" });
+    if (fresh)
+      void announce(e.session, `needs your approval: ${e.call?.label || e.call?.name || "an action"}`, {
+        key: e.key,
+        news: "needs",
+        away: approvalNotice(e.call),
+        answer: (action) => api.approveTool(e.key, e.session, action === "allow").finally(() => settle(e.key)),
+      });
     return;
   }
   if (e.kind === "question") {
     const fresh = !s.questions.some((q) => q.key === e.key);
     s.questions = [...s.questions.filter((q) => q.key !== e.key), { key: e.key, session: e.session, question: e.question, options: e.options, details: e.details, multi: e.multi }];
-    if (fresh) announce(e.session, `asks: ${e.question || "a question"}`, { key: e.key, news: "needs" });
+    const options = e.options ?? [];
+    if (fresh)
+      void announce(e.session, `asks: ${e.question || "a question"}`, {
+        key: e.key,
+        news: "needs",
+        away: questionNotice(e.question ?? "", options, e.multi),
+        answer: (action, text) => answerAway(e.key, e.session, action === "reply" ? text : (options[Number(action.replace("option:", ""))] ?? "")),
+      });
     return;
   }
   if (e.kind === "request") {
     const fresh = !s.requests.some((r) => r.key === e.key);
     s.requests = [...s.requests.filter((r) => r.key !== e.key), { key: e.key, session: e.session, request: e.request, kind: e.req_kind }];
-    if (fresh) announce(e.session, `needs something from you: ${e.request || "a request"}`, { key: e.key, news: "needs" });
+    if (fresh)
+      void announce(e.session, `needs something from you: ${e.request || "a request"}`, {
+        key: e.key,
+        news: "needs",
+        away: requestNotice(e.request ?? "", e.req_kind),
+        answer: (_, text) => answerAway(e.key, e.session, text),
+      });
     return;
   }
   if (e.kind === "expired") {
     settle(e.key);
     return;
-  }
-  if ((e.kind === "done" || e.kind === "error" || e.kind === "paused") && bellFor.delete(e.session)) {
-    chime(e.kind === "done");
   }
   if (e.kind === "done" || e.kind === "error" || e.kind === "paused") {
     if (e.session !== s.shown) dropCachedThread(e.session);
@@ -937,15 +1000,16 @@ function onEvent(e: UiEvent) {
         });
       }
     }
+    const bell = bellFor.delete(e.session);
     if (e.kind === "paused") {
-      announce(e.session, "paused at its spending limit", { news: "problem" });
+      void announceEnd(e.session, "paused", "", bell);
       markEnded(e.session, "waiting");
     } else if (e.kind === "done") {
-      announce(e.session, "finished", { news: "done" });
+      if (!next) void announceEnd(e.session, "done", "", bell);
       markEnded(e.session, "done");
     } else if (!stopped(e.error)) {
       // A stop someone asked for (the person, or a parent agent) is not an error.
-      announce(e.session, "stopped with an error", { news: "problem" });
+      void announceEnd(e.session, "failed", e.error ?? "", bell);
       markEnded(e.session, "failed");
     }
     return;

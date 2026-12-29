@@ -24,7 +24,13 @@ pub fn on_spawn(adopt: fn(u32)) {
 }
 
 pub fn adopt(child: &Child) {
-    if let (Some(adopt), Some(pid)) = (ADOPT.get(), child.id()) {
+    if let Some(pid) = child.id() {
+        adopt_pid(pid);
+    }
+}
+
+pub fn adopt_pid(pid: u32) {
+    if let Some(adopt) = ADOPT.get() {
         adopt(pid);
     }
 }

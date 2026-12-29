@@ -6,6 +6,14 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+- A terminal in the side pane. When a command needs you (a sign-in, a password, a yes or no), the agent opens it there and you answer it in Parzi, no window pops up. Parzi notices when a terminal is waiting for you and says so in the thread, on the tab and on the pane; the agent waits meanwhile and carries on by itself once it is done.
+- Open a terminal of your own from a New tab in the side pane.
+- Notifications while you are in another app (Windows): when an agent needs you, finishes or fails. Click one to go to its session, or answer right there: allow or deny a command, pick an option, type a reply. A command too long to show in full can only be denied or opened. Nothing comes while Parzi is in front, nor when a subagent finishes, and one goes away once you answered it in Parzi. Settings has a switch for each, and a test.
+- Parzi's taskbar icon shows how many agents wait for you, and flashes when one more does.
+- Ctrl+Shift+N goes to the next agent waiting for you, then to the ones that finished unseen.
+- Fixed: opening a session could stop the window from updating.
+- Installing and signing in to agents happens inside Parzi too, in Settings and in the setup, instead of a PowerShell window.
+- Opening the side pane, or a tab in it, no longer shifts the lines you are reading up or down.
 - Agents put pictures right into their reply, where they talk about them, with a caption, and are asked to write explanations like a page to read rather than a report. The "Published" line is gone, a reply with cards in it no longer folds away in part, and each picture is kept with its session.
 - Antigravity answers much sooner after a break. Parzi starts it from an unpacked copy instead of having it unpack 8,000 files each time, no longer clears old ones while your message waits, keeps the one you last used for an hour instead of ten minutes, and starts it as you begin typing. The copy is made once, in the background, and takes 330 MB.
 - Fixed: in a narrow side pane, a document's column of section dots was drawn under its text. The dots now show only where there is room beside it.

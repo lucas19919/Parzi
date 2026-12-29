@@ -331,7 +331,7 @@ fn shell_defs() -> Vec<ToolDef> {
     vec![
         ToolDef {
             name: "shell.exec".into(),
-            description: "Run a shell command and wait for it (default 120s, timeout_ms up to 600000). Output is capped; the rest spills to a file whose path comes back. Pass workdir instead of cd. Stdin is closed: non-interactive flags only.".into(),
+            description: "Run a shell command and wait for it (default 120s, timeout_ms up to 600000). Output is capped; the rest spills to a file whose path comes back. Pass workdir instead of cd. Stdin is closed: non-interactive flags only; what the person has to answer goes in shell.ask.".into(),
             schema: serde_json::json!({
                 "type": "object",
                 "properties": {
@@ -357,8 +357,22 @@ fn shell_defs() -> Vec<ToolDef> {
             }),
         },
         ToolDef {
+            name: "shell.ask".into(),
+            description: "Run a command only the person can finish: a sign-in, a password or passphrase, sudo, a yes/no, a menu. It opens in a terminal beside the chat, they answer it there, and you get its exit code and what it showed when it ends. Returns after timeout_ms (default and max 600000) if it is still open; it keeps running, and wait, shell.logs and shell.kill take its id. Do not use it for commands that need nobody, and never ask for a password in the chat.".into(),
+            schema: serde_json::json!({
+                "type": "object",
+                "properties": {
+                    "cmd": {"type": "string"},
+                    "reason": {"type": "string", "description": "What the person has to do, in one short sentence shown above the terminal: \"Sign in to GitHub so I can open the pull request.\""},
+                    "workdir": {"type": "string"},
+                    "timeout_ms": {"type": "number"},
+                },
+                "required": ["cmd", "reason"],
+            }),
+        },
+        ToolDef {
             name: "shell.logs".into(),
-            description: "Read new output from a background shell. Pass back next_offset to walk forward.".into(),
+            description: "Read new output from a background shell. Pass back next_offset to walk forward. For a terminal from shell.ask: what it shows, and whether it waits for the person.".into(),
             schema: serde_json::json!({
                 "type": "object",
                 "properties": {
@@ -371,7 +385,7 @@ fn shell_defs() -> Vec<ToolDef> {
         },
         ToolDef {
             name: "shell.kill".into(),
-            description: "Kill a background shell and its whole process tree.".into(),
+            description: "Kill a background shell or a shell.ask terminal, with its whole process tree.".into(),
             schema: serde_json::json!({
                 "type": "object",
                 "properties": {"id": {"type": "string"}},
@@ -385,11 +399,11 @@ fn wait_defs() -> Vec<ToolDef> {
     vec![
         ToolDef {
             name: "wait".into(),
-            description: "Sleep until background work finishes, then wake with the result — never poll. Waits for background shells (ids from shell.start), sessions (ids from session.spawn or session.list), a plain delay in seconds, or any mix. Wakes when everything watched is done, when any=true the first finish, or at timeout_ms (default 5 minutes, max 10). Returns each thing watched with done or still running.".into(),
+            description: "Sleep until background work finishes, then wake with the result — never poll. Waits for background shells (ids from shell.start or shell.ask), sessions (ids from session.spawn or session.list), a plain delay in seconds, or any mix. Wakes when everything watched is done, when any=true the first finish, or at timeout_ms (default 5 minutes, max 10). Returns each thing watched with done or still running.".into(),
             schema: serde_json::json!({
                 "type": "object",
                 "properties": {
-                    "shells": {"type": "array", "items": {"type": "string"}, "description": "Background shell ids from shell.start."},
+                    "shells": {"type": "array", "items": {"type": "string"}, "description": "Ids from shell.start or shell.ask."},
                     "sessions": {"type": "array", "items": {"type": "string"}, "description": "Session ids from session.spawn or session.list."},
                     "seconds": {"type": "number", "description": "Also just wait this long."},
                     "timeout_ms": {"type": "number", "description": "Give up after this long (default 300000, max 600000)."},

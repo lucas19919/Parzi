@@ -8,12 +8,14 @@ import { api, deskAnswer } from "./api";
 import { describeActions, runAction } from "./actions";
 import { click as clickControl, screen as readScreen, type as typeControl } from "./appScreen";
 import type { DeskCmd } from "./desk";
+import { clip } from "./noticeRules";
+import { ring, tell } from "./notices";
 import { freshNotice } from "./notifyPrefs";
-import { act, bellWhenDone, dropApproval, dropCachedThread, refreshThreads } from "./sessionController";
+import { act, bellWhenDone, dropApproval, dropCachedThread, refreshThreads, threadList } from "./sessionController";
 import { activeId, closeTab, patchTab, selectTab, tabs } from "./tabStore";
 import { displayTitle, hostOf, placeTab, sessionTab } from "./tabs";
 import { applyThemeCss, refreshBackground } from "./theme";
-import { chime, notify, toast } from "./toast";
+import { notify, toast } from "./toast";
 
 /** What the window lends the desk. */
 export interface DeskHost {
@@ -27,6 +29,14 @@ export interface DeskHost {
   whereNow(): string;
   /** An agent's ui.show_file. */
   showFile(session: string, path: string, note: boolean): Promise<{ text: string }>;
+}
+
+async function headsUp(session: string, text: string, host: DeskHost) {
+  const title = get(threadList).find((t) => t.id === session)?.title || "Parzi";
+  const told = await tell({ id: `said:${session}`, session, title, about: "ends", lines: [clip(text, 220)], buttons: [] });
+  if (told === "sent" || told === "gone") return;
+  notify(text, session);
+  if (told === "off" || !host.inFront(session)) ring(true);
 }
 
 export function runDeskCmd(cmd: DeskCmd, host: DeskHost) {
@@ -51,11 +61,7 @@ export function runDeskCmd(cmd: DeskCmd, host: DeskHost) {
     // An agent's own heads-up: at most one a minute per session, and no
     // tone while the person is looking at that session.
     const sid = cmd.session ?? "";
-    if (freshNotice(`notify:${sid}`, "", Date.now(), 60_000)) {
-      notify(cmd.text, sid);
-      const watching = document.hasFocus() && host.inFront(sid);
-      if (!watching) chime(true);
-    }
+    if (freshNotice(`notify:${sid}`, "", Date.now(), 60_000)) void headsUp(sid, cmd.text, host);
   } else if (cmd.op === "approval" && cmd.key) {
     dropApproval(cmd.key);
     if (cmd.label) toast(`${cmd.allow ? "Allowed" : "Denied"} from the command line: ${cmd.label}`);

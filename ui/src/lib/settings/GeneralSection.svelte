@@ -6,6 +6,7 @@
   import { clearFinishedSessions } from "../sessions";
   import ConnectionsSection from "./ConnectionsSection.svelte";
   import AskParziSection from "./AskParziSection.svelte";
+  import NotificationsSection from "./NotificationsSection.svelte";
   import Switch from "./Switch.svelte";
   import "./shared.css";
 
@@ -77,6 +78,8 @@
     </div>
   </div>
 </div>
+
+<NotificationsSection {notify} />
 
 <AskParziSection {notify} />
 

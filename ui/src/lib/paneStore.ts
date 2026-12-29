@@ -1,14 +1,16 @@
 import { tick } from "svelte";
 import { addQuote, type Quote } from "./quotes";
 import { get, writable, type Writable } from "svelte/store";
-import { api } from "./api";
+import { api, terminal, type TerminalInfo } from "./api";
 import { dropTabPrompts } from "./browserState";
 import { readStore, writeStore } from "./storage";
 import { ensureComposer, hostOf, pageTab, type ArtifactDoc, type Tab } from "./tabs";
 import { bindPaneHooks, tabs } from "./tabStore";
+import { paneIdOf } from "./terminalRules";
+import { focusOn, opened as terminalOpened, terminalOf } from "./terminals";
 import {
   EMPTY_PANE, INFO_TAB, gainedInfo, loadPanes, opened, paneMode, toggledHome, toggledInfo, toggledPane,
-  withItem, withNewTab, withoutItem, type PaneItem, type PaneMode, type PaneState,
+  withItem, withNewTab, withoutItem, withoutTerminals, type PaneItem, type PaneMode, type PaneState,
 } from "./sidePane";
 
 /** The one owner of every tab's side pane: what each holds, how it shows
@@ -219,6 +221,55 @@ export function paneSubagent(agent: string, title: string, key = ctx().key) {
   update(key, (p) => opened(withItem(p, have ?? { id: `agent-${Date.now().toString(36)}`, kind: "agent", agent, title })));
 }
 
+const terminalItem = (t: TerminalInfo): PaneItem => ({ id: paneIdOf(t), kind: "terminal", terminal: t.id, title: t.title });
+
+/** The person's own shell in the pane, in place of the New tab `from`. */
+export async function paneShell(cwd: string, from = "", key = ctx().key) {
+  if (!key) return;
+  const t = terminalOpened(await terminal.open(cwd));
+  update(key, (p) => opened(withItem(p, terminalItem(t), { from: p.items.some((i) => i.id === from) ? from : "" })));
+  focusOn.set(t.id);
+}
+
+/** A terminal an agent or Parzi opened, in tab `key`'s pane, which opens.
+ *  In front, unless the person is typing in what is there now. Those that
+ *  have finished make room for it. */
+export function paneTerminal(t: TerminalInfo, key: string) {
+  if (!key) return;
+  const el = document.activeElement as HTMLElement | null;
+  const typing = key === ctx().key && !!el?.closest("[data-pane-focus]") && el.matches("input, textarea, [contenteditable='true']");
+  const over = at(key).items.filter((i) => {
+    const old = i.terminal ? terminalOf(i.terminal) : undefined;
+    return old && old.kind !== "shell" && !old.running;
+  });
+  update(key, (p) => {
+    const next = opened(withItem(p, terminalItem(t), { front: !typing || get(focusOn) === t.id }));
+    return { ...next, items: next.items.filter((i) => i.id === next.active || !over.some((o) => o.id === i.id)) };
+  });
+  for (const o of over) if (!at(key).items.some((i) => i.id === o.id)) terminal.close(o.terminal ?? "").catch(() => {});
+}
+
+/** Brings terminal `id` to the front of the pane it is in, ready to type.
+ *  False when it is in none. */
+export function showTerminal(id: string): boolean {
+  for (const [key, p] of Object.entries(get(panes))) {
+    const item = p.items.find((i) => i.terminal === id);
+    if (!item) continue;
+    update(key, (q) => opened({ ...q, active: item.id }));
+    focusOn.set(id);
+    return true;
+  }
+  return false;
+}
+
+/** Drops the tabs of terminals that are gone, from an earlier run of the app too. */
+export function paneForgetTerminals(there: Set<string>, hasInfo: (key: string) => boolean) {
+  for (const [key, p] of Object.entries(get(panes))) {
+    const next = withoutTerminals(p, there, hasInfo(key));
+    if (next !== p) setPane(key, next);
+  }
+}
+
 /** A side chat's first message started its session: kept, so it reopens on it. */
 export function paneChatStarted(id: string, session: string, key = ctx().key) {
   update(key, (p) => ({ ...p, items: p.items.map((i) => (i.id === id ? { ...i, session } : i)) }));
@@ -254,6 +305,7 @@ export function paneClose(id: string, key = ctx().key, hasInfo = ctx().hasInfo) 
   const item = p.items.find((i) => i.id === id);
   if (!item) return;
   if (item.kind === "browser") closePage(id);
+  if (item.kind === "terminal" && item.terminal) terminal.close(item.terminal).catch(() => {});
   if (item.kind === "file") paneDocs.update(({ [id]: _, ...rest }) => rest);
   const was = key === ctx().key && visible(key, hasInfo);
   setPane(key, withoutItem(p, id, hasInfo));
@@ -266,10 +318,14 @@ export function paneForgetPage(id: string, key: string, hasInfo: boolean) {
   if (p?.items.some((i) => i.id === id)) setPane(key, withoutItem(p, id, hasInfo));
 }
 
-/** Tab `key` closed: its pane goes. Its pages are closed with the tab. */
+/** Tab `key` closed: its pane goes. Its pages are closed with the tab, and
+ *  the person's own shells; what an agent runs in a terminal goes on. */
 export function dropPane(key: string) {
   const all = get(panes);
   if (!(key in all)) return;
+  for (const { terminal: id } of all[key].items) {
+    if (id && terminalOf(id)?.kind === "shell") terminal.close(id).catch(() => {});
+  }
   const { [key]: _, ...rest } = all;
   panes.set(rest);
 }

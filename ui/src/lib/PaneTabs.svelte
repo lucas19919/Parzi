@@ -5,6 +5,7 @@
   import { faviconUrl } from "./browserData";
   import { leafName, type PaneItem } from "./sidePane";
   import type { Tab } from "./tabs";
+  import { terminalsById } from "./terminals";
   import { tooltip } from "./tooltip";
 
   /** The side pane's tabs: its pages, files and New tabs, then + for a New tab. */
@@ -21,24 +22,28 @@
     if (item.kind === "chat") return "Side chat";
     if (item.kind === "agents") return "Subagents";
     if (item.kind === "agent") return item.title || "Subagent";
+    if (item.kind === "terminal") return item.title || "Terminal";
     if (item.kind === "new") return "New tab";
     if (item.kind === "file") return leafName(item.path ?? "");
     return pageOf(item.id)?.title || "New page";
   }
   function iconOf(item: PaneItem): IconName {
-    return item.kind === "files" ? "folder" : item.kind === "file" ? "file" : item.kind === "plan" ? "plan" : item.kind === "chat" ? "chat" : item.kind === "agents" || item.kind === "agent" ? "bot" : "globe";
+    return item.kind === "files" ? "folder" : item.kind === "file" ? "file" : item.kind === "plan" ? "plan" : item.kind === "chat" ? "chat" : item.kind === "agents" || item.kind === "agent" ? "bot" : item.kind === "terminal" ? "terminal" : "globe";
   }
   let broken = new Set<string>();
 </script>
 
 {#each items as item (item.id)}
   {@const t = item.kind === "browser" ? pageOf(item.id) : undefined}
+  {@const term = item.terminal ? $terminalsById[item.terminal] : undefined}
   <div class="tab" class:active={item.id === active} on:auxclick={(e) => e.button === 1 && dispatch("close", { id: item.id })}>
     <button class="pick" role="tab" aria-selected={item.id === active} title={t?.url || item.path || titleOf(item)} on:click={() => dispatch("pick", { id: item.id })}>
       <!-- A New tab is only its words: it is not anything yet. -->
       {#if item.kind !== "new"}
       <span class="kind">
-        {#if t?.loading}
+        {#if term?.waiting}
+          <span class="asks" role="img" aria-label="Waiting for you" />
+        {:else if t?.loading || (term?.running && term.kind !== "shell")}
           <span class="spinner" />
         {:else if t?.url && !broken.has(t.url)}
           <img src={t.favicon || faviconUrl(t.url)} alt="" on:error={() => t?.url && (broken = new Set(broken).add(t.url))} />
@@ -111,6 +116,13 @@
     width: 14px;
     height: 14px;
     border-radius: var(--radius-sm);
+  }
+  .asks {
+    width: 7px;
+    height: 7px;
+    margin: 0 var(--space);
+    border-radius: 50%;
+    background: var(--warn);
   }
   .spinner {
     width: 11px;

@@ -570,7 +570,137 @@ function startRun(sid: string, prompt: string) {
   runs.set(sid, { tick, end: setTimeout(() => endRun(sid, "done"), runMs) });
 }
 
+// ?terminal=ask: the agent of the open session asks in a terminal after a
+// moment; ?terminal=late asks once window.mockAsk() is called. Shells opened
+// from the pane say back what is typed.
+interface MockTerm {
+  info: Record<string, unknown> & { id: string; kind: string; running: boolean; waiting: string | null; exit: number | null; stopped: boolean };
+  out: string;
+  line: string;
+  answer?: (line: string) => void;
+}
+const mockTerms = new Map<string, MockTerm>();
+const say = async (event: string, payload: unknown) => (await import("@tauri-apps/api/event")).emit(event, payload);
+const b64 = (s: string) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
+function termSays(t: MockTerm, text: string) {
+  const at = new TextEncoder().encode(t.out).length;
+  t.out += text;
+  void say("parzi://terminal-out", { id: t.info.id, at, data: b64(text) });
+}
+function termIs(t: MockTerm, over: Partial<MockTerm["info"]>) {
+  t.info = { ...t.info, ...over } as MockTerm["info"];
+  void say("parzi://terminal", t.info);
+}
+let termSeq = 0;
+function mockTerm(kind: string, over: Record<string, unknown>, first: string): MockTerm {
+  const t: MockTerm = {
+    info: { id: `tm-${++termSeq}`, kind, session: null, title: "Terminal", reason: "", cmd: "", cwd: "D:\\Repos\\Parzi", running: true, exit: null, stopped: false, started: Date.now(), waiting: null, ...over },
+    out: first,
+    line: "",
+  };
+  mockTerms.set(t.info.id, t);
+  void say("parzi://terminal", t.info);
+  return t;
+}
+function mockAsk(session = "s1") {
+  const q = "? Authenticate Git with your GitHub credentials? (Y/n) ";
+  const t = mockTerm("ask", { session, title: "gh auth login", cmd: "gh auth login", reason: "Sign in to GitHub so I can open the pull request." }, "\x1b[1m? What account do you want to log into?\x1b[0m \x1b[36mGitHub.com\x1b[0m\r\n\x1b[32m✓\x1b[0m See https://docs.github.com for help\r\n");
+  setTimeout(() => {
+    termSays(t, `\x1b[33m${q}\x1b[0m`);
+    termIs(t, { waiting: q.trim() });
+  }, 500);
+  t.answer = (line) => {
+    termSays(t, `\r\n\x1b[32m✓ Logged in (${line || "Y"})\x1b[0m\r\n`);
+    termIs(t, { running: false, exit: 0, waiting: null });
+  };
+  return t.info.id;
+}
+(window as unknown as { mockAsk: typeof mockAsk }).mockAsk = mockAsk;
+if (params.get("terminal") === "ask") setTimeout(() => mockAsk(), 1500);
+
+// Notifications are only noted down: window.mockNotices has what was sent,
+// taken back and counted, `where` says whether Parzi is in front, and
+// mockNotices.click() answers one.
+const mockNotices = {
+  where: "front" as "front" | "sent" | "off",
+  sent: [] as Record<string, unknown>[],
+  cleared: [] as string[],
+  waiting: 0,
+  badge: "",
+  /** Answers that reached the engine. */
+  got: [] as unknown[],
+  click: (c: Record<string, string>) => say("parzi://notice", { id: "", session: "", action: "open", text: "", ...c }),
+  event: (e: unknown) => say("parzi://run-event", e),
+};
+(window as unknown as { mockNotices: typeof mockNotices }).mockNotices = mockNotices;
+
 const handlers: Record<string, (a: Record<string, unknown>) => unknown> = {
+  notice_show: (a) => {
+    const n = a.notice as Record<string, unknown>;
+    if (mockNotices.where === "sent" || (n.anyway && mockNotices.where !== "off")) mockNotices.sent.push(n);
+    return n.anyway && mockNotices.where === "front" ? "sent" : mockNotices.where;
+  },
+  notice_clear: (a) => void mockNotices.cleared.push(String(a.id)),
+  notice_allowed: () => mockNotices.where !== "off",
+  notice_settings: () => null,
+  approve_tool: (a) => void mockNotices.got.push([a.key, a.session, a.allow]),
+  answer_question: (a) => void mockNotices.got.push([a.key, a.session, a.answer]),
+  notice_waiting: (a) => {
+    mockNotices.waiting = Number(a.count);
+    mockNotices.badge = String(a.badge);
+  },
+  terminal_list: () => [...mockTerms.values()].map((t) => t.info),
+  terminal_open: (a) => {
+    const t = mockTerm("shell", { cwd: a.cwd }, `PS ${a.cwd}> `);
+    t.answer = (line) => {
+      if (line === "exit") return termIs(t, { running: false, exit: 0 });
+      termSays(t, `\r\n${line ? `\x1b[31mnot a real shell:\x1b[0m ${line}\r\n` : ""}PS ${a.cwd}> `);
+    };
+    return t.info;
+  },
+  terminal_read: (a) => {
+    const t = mockTerms.get(String(a.id));
+    return t ? { at: 0, data: b64(t.out) } : null;
+  },
+  terminal_write: (a) => {
+    const t = mockTerms.get(String(a.id));
+    if (!t?.info.running) return false;
+    for (const c of String(a.text)) {
+      if (c === "\r") {
+        if (t.info.waiting) termIs(t, { waiting: null });
+        const line = t.line;
+        t.line = "";
+        t.answer?.(line);
+      } else if (c >= " ") {
+        t.line += c;
+        termSays(t, c);
+      }
+    }
+    return true;
+  },
+  terminal_resize: () => null,
+  terminal_stop: (a) => {
+    const t = mockTerms.get(String(a.id));
+    if (t?.info.running) termIs(t, { running: false, stopped: true, exit: 1, waiting: null });
+    return !!t;
+  },
+  terminal_close: (a) => {
+    mockTerms.delete(String(a.id));
+    void say("parzi://terminal-closed", a.id);
+    return null;
+  },
+  agent_install: (a) => {
+    const t = mockTerm("setup", { title: `Install ${a.provider}`, reason: "Answer here if it asks you something.", cmd: "npm install -g" }, "npm install -g\r\n");
+    setTimeout(() => {
+      termSays(t, "Need to install the following packages. Ok to proceed? (y) ");
+      termIs(t, { waiting: "Ok to proceed? (y)" });
+    }, 600);
+    t.answer = () => {
+      termSays(t, "\r\nnpm ERR! network is down\r\n");
+      termIs(t, { running: false, exit: 1, waiting: null });
+    };
+    return t.info;
+  },
   app_version: () => "0.1.25-dev",
   app_memory: () => ({ app: 27_000_000, window: 420_000_000, agents: 0 }),
   list_threads: () => sessions,

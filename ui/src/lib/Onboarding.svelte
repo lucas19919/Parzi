@@ -10,6 +10,8 @@
   import { PROVIDER_ORDER, isUsable, nameOf, stateLabel } from "./providerRows";
   import { onboarded } from "./browserData";
   import { setOverlay } from "./overlay";
+  import TerminalView from "./TerminalView.svelte";
+  import { terminalList } from "./terminals";
   import { mergeProgress, onRemoteProgress, remote, remoteInfo as linked, stepName, type RemoteInfo, type RemoteProgress } from "./remote";
   import { toastError } from "./toast";
   import { tooltip } from "./tooltip";
@@ -34,6 +36,16 @@
   let vault = "";
   let serverOpen = server;
   let card: HTMLDivElement;
+
+  // The install or sign-in going on, shown right here: the window's own pane
+  // is behind this. One that failed stays, to show why.
+  const openedAt = Date.now();
+  $: setups = $terminalList.filter((t) => t.kind === "setup" && (t.running || (t.started >= openedAt && !t.stopped && t.exit !== 0)));
+  $: setupTerminal = setups.find((t) => t.waiting) ?? setups[setups.length - 1] ?? null;
+
+  function intoView(node: HTMLElement) {
+    node.scrollIntoView({ block: "nearest" });
+  }
 
   type Group = { id: string; name: string; unit: [string, string]; items: { key: string; title: string; hint: string }[] };
 
@@ -241,6 +253,11 @@
             </div>
           {/each}
         </div>
+        {#if setupTerminal}
+          {#key setupTerminal.id}
+            <div class="setup-terminal" use:intoView><TerminalView info={setupTerminal} /></div>
+          {/key}
+        {/if}
         <button class="link" disabled={$checking.size > 0} on:click={() => refreshBoard().catch(() => {})}>
           {$checking.size ? "Checking…" : "Check again"}
         </button>
@@ -404,6 +421,14 @@
     font-size: var(--fs-md);
     line-height: 1.5;
     color: var(--muted);
+  }
+  .setup-terminal {
+    height: 300px;
+    display: flex;
+    margin: calc(var(--space) * 3) 0;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-ctl);
+    overflow: hidden;
   }
   .list {
     display: flex;

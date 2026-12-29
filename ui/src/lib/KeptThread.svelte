@@ -35,4 +35,5 @@
   on:openSession
   on:rewind
   on:pickModel
+  on:showTerminal
 />

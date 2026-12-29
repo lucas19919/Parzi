@@ -305,6 +305,20 @@ fn not_started(session_id: &str, e: &ParziError) -> ParziError {
 
 #[async_trait::async_trait]
 impl HarnessBridge for Pump {
+    async fn left_running_ended(&self, session_id: &str, what: &str, body: &str) {
+        let Ok(meta) = self.store.get(session_id) else {
+            return;
+        };
+        let msg = crate::inter::InterSessionMessage::new(
+            what,
+            meta.project.clone(),
+            InterKind::Text,
+            body,
+        );
+        let wake = meta.status != SessionStatus::Killed;
+        self.tell_and_wake(session_id, &msg, wake).await;
+    }
+
     async fn spawn(&self, caller_id: &str, spec: SpawnSpec) -> Result<String> {
         self.spawn_child(caller_id, spec).await
     }

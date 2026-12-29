@@ -1,6 +1,7 @@
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { DeskCmd, DeskTab } from "./desk";
+import type { TerminalInfo } from "./terminalRules";
 
 export interface SessionMeta {
   id: string;
@@ -470,9 +471,43 @@ export const brain = {
 export const onboard = {
   scan: () => invoke<Scan>("onboard_scan"),
   importTools: (notes: string[], folders: string[]) => invoke<ImportReport>("onboard_import", { notes, folders }),
-  install: (provider: string) => invoke<void>("agent_install", { provider }),
-  login: (provider: string) => invoke<boolean>("agent_login", { provider }),
+  install: (provider: string) => invoke<TerminalInfo>("agent_install", { provider }),
+  /** The terminal to finish it in, or null when it is done. */
+  login: (provider: string) => invoke<TerminalInfo | null>("agent_login", { provider }),
 };
+
+export type { TerminalInfo };
+
+/** The terminals in the side pane (src-tauri/src/terminal.rs). */
+export const terminal = {
+  /** The person's own shell, in folder `cwd`. */
+  open: (cwd: string) => invoke<TerminalInfo>("terminal_open", { cwd }),
+  list: () => invoke<TerminalInfo[]>("terminal_list"),
+  /** What it has shown from byte `from` on, base64. */
+  read: (id: string, from: number) => invoke<{ at: number; data: string } | null>("terminal_read", { id, from }),
+  write: (id: string, text: string) => invoke<boolean>("terminal_write", { id, text }),
+  resize: (id: string, rows: number, cols: number) => invoke<void>("terminal_resize", { id, rows, cols }),
+  /** Ends the program; what it showed stays. */
+  stop: (id: string) => invoke<boolean>("terminal_stop", { id }),
+  /** Ends it if it runs, and forgets it. */
+  close: (id: string) => invoke<void>("terminal_close", { id }),
+};
+
+export function onTerminal(cb: (t: TerminalInfo) => void) {
+  return listen<TerminalInfo>("parzi://terminal", (ev) => cb(ev.payload));
+}
+
+export function onTerminals(cb: (list: TerminalInfo[]) => void) {
+  return listen<TerminalInfo[]>("parzi://terminals", (ev) => cb(ev.payload));
+}
+
+export function onTerminalClosed(cb: (id: string) => void) {
+  return listen<string>("parzi://terminal-closed", (ev) => cb(ev.payload));
+}
+
+export function onTerminalOut(cb: (o: { id: string; at: number; data: string }) => void) {
+  return listen<{ id: string; at: number; data: string }>("parzi://terminal-out", (ev) => cb(ev.payload));
+}
 
 export interface PageEvent {
   tab: string;
@@ -511,6 +546,36 @@ export interface QuickShortcut {
   active: boolean;
   problem: string | null;
 }
+
+export interface NoticeClick {
+  id: string;
+  session: string;
+  /** "open", "reply", or the action of the button. */
+  action: string;
+  text: string;
+}
+
+/** Notifications outside the window (src-tauri/src/notices.rs). */
+export const notices = {
+  /** "front": Parzi is in front, so nothing was sent. "off": the system shows none. */
+  show: (notice: {
+    id: string;
+    session: string;
+    title: string;
+    lines: string[];
+    buttons: { action: string; label: string }[];
+    reply: string | null;
+    stays: boolean;
+    sound: boolean;
+    anyway?: boolean;
+  }) => invoke<"front" | "sent" | "off">("notice_show", { notice }),
+  clear: (id: string) => invoke<void>("notice_clear", { id }),
+  /** Null where Parzi cannot send any. */
+  allowed: () => invoke<boolean | null>("notice_allowed"),
+  systemSettings: () => invoke<void>("notice_settings"),
+  waiting: (count: number, badge: string) => invoke<void>("notice_waiting", { count, badge }),
+  onClick: (cb: (c: NoticeClick) => void) => listen<NoticeClick>("parzi://notice", (e) => cb(e.payload)),
+};
 
 export const quickShortcut = {
   get: () => invoke<QuickShortcut>("quick_shortcut"),

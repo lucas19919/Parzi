@@ -112,17 +112,30 @@ impl Pump {
         };
         let body = report(&child_meta, stopped, REPORT_CAP);
         let msg = inter::from_caller(&child_meta, InterKind::Text, body);
+        let wake = !stopped && parent_meta.status != SessionStatus::Killed;
+        self.tell_and_wake(&parent, &msg, wake).await;
+    }
+
+    /// Puts news in a session's thread and, unless its turn is still going,
+    /// wakes it with it.
+    pub(super) async fn tell_and_wake(
+        &self,
+        parent: &str,
+        msg: &inter::InterSessionMessage,
+        wake: bool,
+    ) {
+        let parent = parent.to_string();
         let (at, live) = {
             let mut h = self.handles.lock().await;
             h.retain(|_, x| !x.finished());
             let at = self.store.event_count(&parent).unwrap_or(0);
-            if let Err(e) = inter::deliver(&self.store, &parent, &msg) {
+            if let Err(e) = inter::deliver(&self.store, &parent, msg) {
                 tracing::warn!("report for {parent} not delivered: {e}");
                 return;
             }
             (at, h.contains_key(&parent))
         };
-        if live || stopped || parent_meta.status == SessionStatus::Killed {
+        if live || !wake {
             return;
         }
         if !self.wake_allowed(&parent) {
@@ -212,7 +225,7 @@ impl Pump {
             session_id: parent.to_string(),
             project: meta.project.clone(),
             model_spec: meta.model.clone(),
-            prompt: "Sessions you started in the background have ended; their reports are above."
+            prompt: "What you left running in the background has ended; the reports are above."
                 .into(),
             cwd: meta.cwd.clone(),
             effort: normalize_effort(&last.effort),
@@ -224,7 +237,7 @@ impl Pump {
             inbox_from: Some(from),
             cause: RunCause::Wake,
         };
-        tracing::info!(session = %parent, "woken by the sessions it started");
+        tracing::info!(session = %parent, "woken by what it left running");
         let _ = self.dispatch(q).await;
     }
 }

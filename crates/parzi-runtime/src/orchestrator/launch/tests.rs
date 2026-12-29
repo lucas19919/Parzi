@@ -7,6 +7,7 @@ fn every_session_gets_every_tool_and_the_shell() {
     for t in [
         "shell.exec",
         "shell.start",
+        "shell.ask",
         "shell.logs",
         "shell.kill",
         "wait",

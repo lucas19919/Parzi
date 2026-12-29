@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 use parzi_core::store::{Event, SessionMeta};
 use parzi_providers::ProviderStatus;
 use parzi_runtime::remote::{self, Link, Progress, SetupOptions, Target, Transport, REMOTE_BIN};
+use parzi_runtime::terminal::Info;
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::Mutex;
@@ -640,7 +641,7 @@ pub async fn remote_setup(
 }
 
 #[tauri::command]
-pub async fn remote_agent(provider: String, action: String) -> Result<(), String> {
+pub async fn remote_agent(provider: String, action: String) -> Result<Info, String> {
     let id = parzi_providers::canonical_id(&provider)
         .ok_or_else(|| format!("unknown agent {provider}"))?;
     let verb = match action.as_str() {
@@ -664,7 +665,12 @@ pub async fn remote_agent(provider: String, action: String) -> Result<(), String
     } else {
         format!("Sign in to {name} on {}", saved.target.label())
     };
-    crate::onboard::open_terminal(&title, &script)
+    crate::terminal::open_setup(
+        title,
+        "Answer here if it asks you something.".into(),
+        script,
+    )
+    .await
 }
 
 fn quote(arg: &str) -> String {

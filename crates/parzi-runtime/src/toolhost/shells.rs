@@ -9,7 +9,38 @@ use serde_json::Value;
 use super::calls::command_text;
 use super::paths::worktree_relative;
 use super::ToolHost;
+use crate::terminal::{is_terminal_id, terminals, Env, Info, Kind, Spec};
 use crate::tools::{bool_arg, int_arg};
+
+/// As much of a terminal's text as an agent is given.
+const TERMINAL_TEXT: usize = 12 * 1024;
+
+/// How a watched shell stands: running, exit code, the end of its output.
+struct ShellState {
+    running: bool,
+    exit: Option<i32>,
+    text: String,
+}
+
+/// Stops a terminal when the call that opened it is dropped, as Stop does.
+struct StopWithCall(Option<String>);
+
+impl Drop for StopWithCall {
+    fn drop(&mut self) {
+        if let Some(id) = self.0.take() {
+            std::thread::spawn(move || terminals().stop(&id));
+        }
+    }
+}
+
+/// How a finished terminal went, in a few words.
+fn how_it_ended(t: &Info) -> String {
+    match (t.stopped, t.exit) {
+        (true, _) => "the person or you stopped it before it ended".into(),
+        (false, Some(c)) => format!("exit {c}"),
+        (false, None) => "no exit code".into(),
+    }
+}
 
 impl ToolHost {
     fn shell_cwd(&self, args: &Value) -> std::result::Result<PathBuf, String> {
@@ -75,6 +106,12 @@ impl ToolHost {
                             }
                         };
                         head.push_str(&out.text);
+                        if (out.timed_out || out.exit != Some(0)) && Self::asked_nobody(&out.text) {
+                            head.push_str(&format!(
+                                "\n[it seems to have asked for something; if only the person can answer, run it with {}]",
+                                self.names.short("shell.ask")
+                            ));
+                        }
                         (true, head)
                     }
                     Err(e) => (false, format!("cannot run that: {e}")),
@@ -90,6 +127,20 @@ impl ToolHost {
                     Err(e) => (false, format!("cannot start that: {e}")),
                 }
             }
+            "shell.ask" => {
+                let cmd = command_text(args);
+                if cmd.trim().is_empty() {
+                    return needs("`cmd`: the command for the person to finish, as one string");
+                }
+                let timeout = int_arg(args, "timeout_ms")
+                    .or_else(|| int_arg(args, "timeout"))
+                    .map_or(crate::shell::FOREGROUND_MAX_TIMEOUT, Duration::from_millis)
+                    .clamp(Duration::from_secs(1), crate::shell::FOREGROUND_MAX_TIMEOUT);
+                let reason = str_arg("reason")
+                    .or_else(|| str_arg("description"))
+                    .unwrap_or_default();
+                self.ask_in_terminal(cmd, cwd, reason, timeout).await
+            }
             "shell.kill" => {
                 let id = str_arg("id").unwrap_or_default();
                 if id.trim().is_empty() {
@@ -97,6 +148,26 @@ impl ToolHost {
                         "an `id`: the one {} returned",
                         self.names.short("shell.start")
                     ));
+                }
+                if is_terminal_id(&id) {
+                    if self.own_terminal(&id).is_none() {
+                        return (false, format!("no terminal `{id}` in this session"));
+                    }
+                    let one = id.clone();
+                    let stopped = tokio::task::spawn_blocking(move || {
+                        terminals().mark_told(&one);
+                        terminals().stop(&one)
+                    })
+                    .await
+                    .unwrap_or(false);
+                    return (
+                        true,
+                        if stopped {
+                            format!("killed {id}")
+                        } else {
+                            format!("{id} is already done")
+                        },
+                    );
                 }
                 if self.p.shell.kill(&id) {
                     (true, format!("killed {id}"))
@@ -106,6 +177,144 @@ impl ToolHost {
             }
             _ => (false, format!("unknown shell tool `{name}`")),
         }
+    }
+
+    /// A command without a person ended at a question, and there is a window
+    /// to ask it in.
+    fn asked_nobody(text: &str) -> bool {
+        crate::desk::attached()
+            && text
+                .lines()
+                .rev()
+                .find(|l| !l.trim().is_empty())
+                .is_some_and(crate::terminal::speaks_of_a_prompt)
+    }
+
+    fn own_terminal(&self, id: &str) -> Option<Info> {
+        terminals()
+            .info(id)
+            .filter(|t| t.session.as_deref() == Some(self.p.session_id.as_str()))
+    }
+
+    /// Opens a terminal in the window for the person to answer, and waits
+    /// until its command ends.
+    async fn ask_in_terminal(
+        &self,
+        cmd: String,
+        cwd: PathBuf,
+        reason: String,
+        timeout: Duration,
+    ) -> (bool, String) {
+        let spec = Spec {
+            kind: Kind::Ask,
+            session: Some(self.p.session_id.clone()),
+            title: parzi_core::text::clip(&parzi_core::text::fold(&cmd), 60),
+            reason: parzi_core::text::clip(&parzi_core::text::fold(&reason), 300),
+            cmd: Some(cmd),
+            cwd,
+            env: Env::Only(self.p.shell.session_env()),
+        };
+        let opened = tokio::task::spawn_blocking(move || terminals().open(spec))
+            .await
+            .unwrap_or_else(|e| Err(std::io::Error::other(e.to_string())));
+        let id = match opened {
+            Ok(t) => t.id,
+            Err(e) => return (false, format!("cannot open a terminal: {e}")),
+        };
+        let mut with_call = StopWithCall(Some(id.clone()));
+        let end = terminals().ended(&id, timeout, TERMINAL_TEXT).await;
+        with_call.0 = None;
+        let Some((t, text)) = end else {
+            return (false, "the terminal is gone".into());
+        };
+        if t.running {
+            self.watch_terminal(&id);
+            let at = t.waiting.map_or(String::new(), |w| {
+                format!(", waiting for the person at `{w}`")
+            });
+            return (
+                true,
+                format!(
+                    "still open after {}s as {id}{at}. It keeps running. Go on with other work, sleep with {} (shells: [\"{id}\"]), or end your turn: Parzi wakes you when it ends.\n{text}",
+                    timeout.as_secs(),
+                    self.names.short("wait"),
+                ),
+            );
+        }
+        terminals().mark_told(&id);
+        if t.stopped {
+            return (
+                false,
+                format!("the person closed the terminal before the command ended; ask before trying again\n{text}"),
+            );
+        }
+        match t.exit {
+            Some(0) => (true, if text.is_empty() { "done".into() } else { text }),
+            _ => (true, format!("{}\n{text}", how_it_ended(&t))),
+        }
+    }
+
+    /// Tells the session how a terminal it no longer waits for ended.
+    fn watch_terminal(&self, id: &str) {
+        const LONG: Duration = Duration::from_secs(12 * 60 * 60);
+        // Longer than a look by `wait`, which reports it itself.
+        const SETTLE: Duration = Duration::from_secs(4);
+        let Some(harness) = self.p.harness.clone() else {
+            return;
+        };
+        let (id, session) = (id.to_string(), self.p.session_id.clone());
+        tokio::spawn(async move {
+            let Some((t, text)) = terminals().ended(&id, LONG, 1500).await else {
+                return;
+            };
+            tokio::time::sleep(SETTLE).await;
+            if t.running || terminals().told(&id) {
+                return;
+            }
+            terminals().mark_told(&id);
+            let body = format!(
+                "Terminal {id} (`{}`) ended: {}.\n{text}",
+                t.title,
+                how_it_ended(&t)
+            );
+            harness.left_running_ended(&session, &id, &body).await;
+        });
+    }
+
+    /// A background shell or a terminal of this session, by id.
+    fn shell_state(&self, id: &str, tail: usize) -> Option<ShellState> {
+        if is_terminal_id(id) {
+            let t = self.own_terminal(id)?;
+            if !t.running {
+                terminals().mark_told(id);
+            }
+            return Some(ShellState {
+                running: t.running,
+                exit: t.exit,
+                text: terminals().text(id, tail).unwrap_or_default(),
+            });
+        }
+        self.p.shell.logs(id, 0, tail).map(|t| ShellState {
+            running: t.running,
+            exit: t.exit,
+            text: t.text,
+        })
+    }
+
+    fn terminal_logs(&self, id: &str, tail: usize) -> (bool, String) {
+        let Some(t) = self.own_terminal(id) else {
+            return (false, format!("no terminal `{id}` in this session"));
+        };
+        let state = if t.running {
+            t.waiting.map_or("running".into(), |w| {
+                format!("running · waiting for the person at `{w}`")
+            })
+        } else {
+            terminals().mark_told(id);
+            format!("done ({})", how_it_ended(&t))
+        };
+        let text = terminals().text(id, tail).unwrap_or_default();
+        (true, format!("{state}\n{text}"))
     }
 
     pub(super) async fn execute_shell_logs(&self, args: &Value) -> (bool, String) {
@@ -124,6 +333,9 @@ impl ToolHost {
         let tail = int_arg(args, "tail")
             .map(|n| n.min(16_384) as usize)
             .unwrap_or(4096);
+        if is_terminal_id(id) {
+            return self.terminal_logs(id, tail);
+        }
         match self.p.shell.logs(id, offset, tail) {
             Some(t) => {
                 let state = match (t.running, t.exit) {
@@ -220,7 +432,7 @@ impl ToolHost {
         if shells.is_empty() && sessions.is_empty() && delay == 0 {
             return (
                 false,
-                "wait needs something to wait for: `shells` (ids from shell.start), `sessions` (ids from session.spawn or session.list), or `seconds`".into(),
+                "wait needs something to wait for: `shells` (ids from shell.start or shell.ask), `sessions` (ids from session.spawn or session.list), or `seconds`".into(),
             );
         }
         let deadline = std::time::Instant::now() + std::time::Duration::from_millis(timeout_ms);
@@ -233,7 +445,7 @@ impl ToolHost {
             let mut live_shells: Vec<String> = Vec::new();
             let mut unknown: Vec<String> = Vec::new();
             for id in &shells {
-                match self.p.shell.logs(id, 0, 1500) {
+                match self.shell_state(id, 1500) {
                     Some(t) if t.running => live_shells.push(id.clone()),
                     Some(t) => done_shells.push((id.clone(), t.exit, t.text)),
                     None => unknown.push(format!("shell {id}")),

@@ -7,6 +7,7 @@
   import { BILLING_OPTIONS, PROVIDER_ORDER, isUsable, nameOf, stateLabel, type Billing } from "../providerRows";
   import { updateConfig } from "../config";
   import { refreshRemoteBoard, remote, remoteBoard, remoteInfo } from "../remote";
+  import { focusOn, opened, terminalEnded } from "../terminals";
   import SegControl from "./SegControl.svelte";
   import { offeredLimits } from "../limits";
   import "./shared.css";
@@ -73,8 +74,10 @@
 
   async function remoteAction(id: string, action: "install" | "login") {
     try {
-      await remote.agent(id, action);
-      notify("Finish in the terminal window");
+      const t = opened(await remote.agent(id, action));
+      focusOn.set(t.id);
+      await terminalEnded(t.id);
+      await checkRemote(true);
     } catch (e) {
       notify(String(e), true);
     }

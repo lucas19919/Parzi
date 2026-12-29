@@ -31,7 +31,7 @@ use windows::Win32::System::Com::StructuredStorage::CreateStreamOnHGlobal;
 use windows::Win32::System::Com::{IStream, STREAM_SEEK_END, STREAM_SEEK_SET};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, GetKeyState, ReleaseCapture, VIRTUAL_KEY, VK_CONTROL, VK_F11, VK_J, VK_K,
-    VK_L, VK_LBUTTON, VK_MENU, VK_OEM_COMMA, VK_SHIFT, VK_T, VK_TAB, VK_W,
+    VK_L, VK_LBUTTON, VK_MENU, VK_N, VK_OEM_COMMA, VK_SHIFT, VK_T, VK_TAB, VK_W,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     SetWindowPos, HWND_BOTTOM, HWND_TOP, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
@@ -751,6 +751,7 @@ fn key_name(ctrl: bool, shift: bool, key: VIRTUAL_KEY) -> Option<&'static str> {
         (true, false, VK_K) => "ctrl+k",
         (true, false, VK_J) => "ctrl+j",
         (true, true, VK_T) => "ctrl+shift+t",
+        (true, true, VK_N) => "ctrl+shift+n",
         (true, false, VK_OEM_COMMA) => "ctrl+comma",
         (true, false, VK_TAB) => "ctrl+tab",
         (true, true, VK_TAB) => "ctrl+shift+tab",
@@ -868,6 +869,8 @@ mod tests {
         assert_eq!(key_name(true, false, VK_R), None);
         assert_eq!(key_name(false, false, VK_T), None);
         assert_eq!(key_name(true, true, VK_T), Some("ctrl+shift+t"));
+        assert_eq!(key_name(true, true, VK_N), Some("ctrl+shift+n"));
+        assert_eq!(key_name(true, false, VK_N), None);
         assert_eq!(
             key_message(r#"{"parzi":"key","key":"ctrl+k"}"#).as_deref(),
             Some("ctrl+k")

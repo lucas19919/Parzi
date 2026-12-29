@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   EMPTY_PANE, INFO_TAB, gainedInfo, keepsPane, opened, paneMode, readPane, settle, toggledInfo, toggledPane,
-  withFront, withItem, withNewTab, withoutItem, type PaneState,
+  withFront, withItem, withNewTab, withoutItem, withoutTerminals, type PaneState,
 } from "../src/lib/sidePane.ts";
 
 const page = { id: "p1", kind: "browser" as const };
@@ -131,4 +131,16 @@ test("opening keeps a full pane full and opens a closed one", () => {
 test("a fold made on Home is not carried into the session", () => {
   assert.equal(gainedInfo({ ...withPage, mode: "closed" }).mode, undefined);
   assert.equal(gainedInfo({ ...withPage, mode: "docked" }).mode, "docked");
+});
+
+test("terminals that are gone leave the pane, from an earlier run of the app too", () => {
+  const page: PaneItem = { id: "p1", kind: "browser" };
+  const old: PaneItem = { id: "term-tm-1-5", kind: "terminal", terminal: "tm-1" };
+  const now: PaneItem = { id: "term-tm-1-9", kind: "terminal", terminal: "tm-1" };
+  const p = { items: [page, old, now], active: old.id, mode: "docked" as const };
+  const next = withoutTerminals(p, new Set([now.id]), true);
+  assert.deepEqual(next.items.map((i) => i.id), ["p1", now.id]);
+  assert.equal(next.active, now.id);
+  assert.equal(withoutTerminals(next, new Set([now.id]), true), next, "nothing to drop changes nothing");
+  assert.equal(withoutTerminals({ items: [old], active: old.id, mode: "docked" }, new Set(), false).mode, "closed");
 });

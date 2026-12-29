@@ -24,9 +24,14 @@
   import { EMPTY_PANE, INFO_TAB, keepsPane, paneMode, savePanes } from "./lib/sidePane";
   import {
     bindComposerFocus, infoDefault, infoWidth, narrow, notePaneView, paneAdd, paneClose,
-    paneChatStarted, paneChatModel, paneSubagent, paneContext, paneDocs, paneMeetsInfo, paneNewTab, paneOpenFile, panes,
+    paneChatStarted, paneChatModel, paneSubagent, paneContext, paneDocs, paneForgetTerminals, paneMeetsInfo, paneNewTab, paneOpenFile, panes,
+    paneShell, paneTerminal, showTerminal,
     paneWidth, pickPane, resizePane, setPaneMode, toggleInfo, togglePane, DRAWER_ROOM, INFO_MAX, INFO_MIN, PANE_MAX, PANE_MIN,
   } from "./lib/paneStore";
+  import { nextOf, terminalNotice } from "./lib/noticeRules";
+  import { forget, showWaiting, watchNotices } from "./lib/notices";
+  import { homeless, paneIdOf, waitingFor, wants } from "./lib/terminalRules";
+  import { focusOn, terminalList, terminalsKnown, watchTerminals } from "./lib/terminals";
   import FileReader from "./lib/FileReader.svelte";
   import FindBar from "./lib/FindBar.svelte";
   import ImageViewer from "./lib/ImageViewer.svelte";
@@ -52,7 +57,7 @@
 
   import { sessionMarks, watchActivity, type SessionMark } from "./lib/activity";
 
-  import { toast, toastError } from "./lib/toast";
+  import { keyedToast, toast, toastError } from "./lib/toast";
   import { nameOf } from "./lib/providerRows";
   import { follower, type Place } from "./lib/follow";
   import ToEnd from "./lib/ToEnd.svelte";
@@ -62,7 +67,7 @@
 
   import { deskRows } from "./lib/desk";
   import { appActions, onKey, shortcut, type CommandHost } from "./lib/commands";
-  import { answerProposal, bindSessionHost, clearFinishedSessions, compact, dropQueued, fillDraft, fork, keepDraft, moveQueued, noteBranch, noteThreads, permissionMode, persistDrafts, pinSession, relocated, remove, resumeQueue, retryLast, rewindTo, send, sendHeldNow, sendReply, session, settle, showDraft, showSession, sideTask, startDraft, stop, threadList, unhold } from "./lib/sessionController";
+  import { announce, answerProposal, bindSessionHost, clearFinishedSessions, compact, dropQueued, fillDraft, fork, keepDraft, moveQueued, noteBranch, noteThreads, permissionMode, persistDrafts, pinSession, relocated, remove, resumeQueue, retryLast, rewindTo, send, sendHeldNow, sendReply, session, settle, showDraft, showSession, sideTask, startDraft, stop, threadList, unhold } from "./lib/sessionController";
 
   const reduced = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   const motion = reduced ? { duration: 0 } : { duration: DUR, easing: easeOut };
@@ -77,7 +82,7 @@
     Object.fromEntries<SessionMark>([
       ...Object.entries(unseen),
       ...[...working].map((id) => [id, "running"] as const),
-      ...[...approvals, ...questions, ...requests].map((x) => [x.session, "waiting"] as const),
+      ...[...approvals, ...questions, ...requests, ...askingTerminals].map((x) => [x.session, "waiting"] as const),
     ]),
   );
   let branch = "";
@@ -182,7 +187,14 @@
   $: openQuestion = questions.find((q) => q.session === shown) ?? null;
   $: proposal = !openQuestion && !!shown && meta?.id === shown && meta.proposal?.items?.length ? meta.proposal : null;
   $: openRequest = requests.find((r) => r.session === shown) ?? null;
-  $: asks = [...questions, ...requests.map((r) => ({ key: r.key, session: r.session, question: r.request, options: [] }))];
+  // Terminals an agent opened that wait for the person.
+  $: askingTerminals = waitingFor($terminalList).flatMap((t) => (t.session ? [{ ...t, session: t.session }] : []));
+  $: openTerminal = askingTerminals.find((t) => t.session === shown) ?? null;
+  $: asks = [
+    ...questions,
+    ...requests.map((r) => ({ key: r.key, session: r.session, question: r.request, options: [] })),
+    ...askingTerminals.map((t) => ({ key: t.id, session: t.session, question: wants(t), options: [] })),
+  ];
   $: parent = meta?.parent_id ? (threads.find((t) => t.id === meta?.parent_id) ?? null) : null;
   let lastFolder = "@@none@@";
   $: if (folder !== lastFolder) {
@@ -364,6 +376,25 @@
       easing: EASE_OUT,
     });
   }
+  // Another width breaks the lines anew, and what is being read would slide
+  // up or down with those above it: the first line in view stays put.
+  let heldAt = { width: "", id: shown };
+  $: holdText(`${paneShown && !paneDrawer}:${paneShowingInfo}`, shown);
+  function holdText(width: string, id: string | null) {
+    const was = heldAt;
+    heldAt = { width, id };
+    const el = scrollEl;
+    if (!el || was.width === width || was.id !== id) return;
+    const top = el.getBoundingClientRect().top;
+    const line = [...el.querySelectorAll<HTMLElement>(".msg > *")].find((n) => n.getBoundingClientRect().top >= top);
+    if (!line) return;
+    const y = line.getBoundingClientRect().top;
+    el.style.overflowAnchor = "none";
+    void tick().then(() => {
+      if (line.isConnected) el.scrollTop += line.getBoundingClientRect().top - y;
+      requestAnimationFrame(() => (el.style.overflowAnchor = ""));
+    });
+  }
   $: savePanes(Object.fromEntries(Object.entries($panes).filter(([k, v]) => keepsPane(v) && $tabs.some((t) => t.id === k))));
   $: if (paneActive?.kind === "file" && paneActive.path && !$paneDocs[paneActive.id]) void loadPaneDoc(paneActive);
   // The file in front of this tab's side pane goes with each message, as a
@@ -373,6 +404,72 @@
   $: contextFile = viewedFile && viewedFile !== contextOff && !comp.attachments.includes(viewedFile) ? viewedFile : "";
   // The pane's page leaves the screen with its PageView; the native view must go too.
   $: notePaneView(paneShown && paneActive?.kind === "browser", pageVisible);
+
+  // Terminals that agents and setups open go to the pane of the session (or,
+  // for a setup, the tab in front) by themselves; those that are gone leave
+  // it. After the update that brought them: it reads and sets the panes.
+  $: $terminalList, $terminalsKnown, $panes, $tabs, paneKey, setupOpen, queueMicrotask(tendTerminals);
+  function tendTerminals() {
+    if (!$terminalsKnown) return;
+    const hasInfo = (key: string) => {
+      const t = $tabs.find((x) => x.id === key);
+      return key === paneKey ? paneHasInfo : t?.kind === "page" || (t?.kind === "session" && !!t.sessionId);
+    };
+    paneForgetTerminals(new Set($terminalList.map(paneIdOf)), hasInfo);
+    const placed = new Set(Object.values($panes).flatMap((p) => p.items.map((i) => i.id)));
+    for (const t of homeless($terminalList, placed)) {
+      const home = t.session ? $tabs.find((x) => x.kind === "session" && !x.pane && x.sessionId === t.session)?.id : paneHere && !setupOpen ? paneKey : "";
+      if (home) paneTerminal(t, home);
+    }
+    // A shell the person left with `exit` takes its tab along; one that
+    // could not start stays, to show why.
+    for (const t of $terminalList) {
+      if (t.kind !== "shell" || t.running || (t.exit !== 0 && Date.now() - t.started < 3000)) continue;
+      const key = Object.keys($panes).find((k) => $panes[k].items.some((i) => i.id === paneIdOf(t)));
+      if (key) paneClose(paneIdOf(t), key, hasInfo(key));
+    }
+  }
+  // Says so when one starts to wait and the person is elsewhere, once for
+  // the questions that follow each other in it.
+  const toldOf = new Map<string, number>();
+  let asking = new Set<string>();
+  $: noteAsking(askingTerminals);
+  function noteAsking(list: typeof askingTerminals) {
+    const now = new Set(list.map((t) => t.id));
+    for (const id of asking) {
+      if (now.has(id)) continue;
+      keyedToast(`terminal:${id}`, null);
+      forget(`terminal:${id}`);
+    }
+    for (const t of list) {
+      if (asking.has(t.id) || Date.now() - (toldOf.get(t.id) ?? 0) < 20_000) continue;
+      toldOf.set(t.id, Date.now());
+      void announce(t.session, `needs you in the terminal: ${wants(t)}`, {
+        key: `terminal:${t.id}`,
+        news: "needs",
+        away: terminalNotice(wants(t)),
+        opened: () => void tick().then(() => showTerminal(t.id)),
+      });
+    }
+    asking = now;
+  }
+  // The sessions that wait for the person, the longest first; then what
+  // ended unseen.
+  $: needy = [...new Set([...approvals, ...questions, ...requests, ...askingTerminals].map((x) => x.session))];
+  $: showWaiting(needy.length);
+  function nextWaiting(): boolean {
+    const id = nextOf([...needy, ...Object.keys(unseen)], shown);
+    if (!id || (id === shown && tab.kind === "session" && !coverOn)) {
+      toast(id ? "Only this session is waiting for you." : "No agent is waiting for you.");
+      return false;
+    }
+    openSession(id);
+    return true;
+  }
+  function pickTab(id: string) {
+    pickPane(id);
+    focusOn.set(pane.items.find((i) => i.id === id)?.terminal ?? "");
+  }
 
   // The subagents the shown session started, for the pane's Subagents card.
   $: subagents = subagentsOf(live.events.length ? [...events, ...live.events] : events, streaming);
@@ -474,6 +571,7 @@
     question: openQuestion,
     proposal,
     request: openRequest,
+    terminal: openTerminal,
     askerTitle: threads.find((t) => t.id === (openQuestion?.session ?? openRequest?.session ?? approval?.session ?? shown))?.title ?? "",
     agentName: nameOf(threads.find((t) => t.id === shown)?.model.split("/")[0] ?? ""),
     streaming,
@@ -679,6 +777,7 @@
     toggleManager: () => toggleManager(),
     toggleSettings: () => toggleSettings(),
     newSession: () => newSession(),
+    nextWaiting,
     hasSession: () => hasSession,
     infoShown: () => infoShown,
     openPage: (url) => openPage(url),
@@ -739,6 +838,8 @@
       openFile: (path, opts) => void openFile(path, opts),
     });
     const unActivity = watchActivity();
+    void watchTerminals();
+    const unNotices = watchNotices((id) => openSession(id), () => (tab.kind === "session" ? shown : null));
     const unActions = defineActions(appActions(commands));
     selectTab($activeId);
     void hydrateRestoredFiles();
@@ -778,6 +879,7 @@
     checkForUpdatesSoon();
     return () => {
       unActivity();
+      unNotices();
       unActions();
       unClear();
       unUsage();
@@ -821,7 +923,7 @@
         infoOnly={pageStage}
         infoCount={familyActive}
         maximized={paneMax}
-        on:pick={(e) => pickPane(e.detail.id)}
+        on:pick={(e) => pickTab(e.detail.id)}
         on:close={(e) => paneClose(e.detail.id)}
         on:launcher={() => paneNewTab()}
         on:maximize={() => setPaneMode(paneMax ? "docked" : "maximized")}
@@ -955,11 +1057,12 @@
                 on:rewind={(e) => void rewindTo(e.detail.nth, e.detail.text)}
                 on:pickModel={pickAndRetry}
                   on:openSession={(e) => openSession(e.detail.id)}
+                  on:showTerminal={(e) => showTerminal(e.detail.id)}
                 />
               </div>
                 {/if}
               {/each}
-              <ToEnd show={threadUp && moreBelow} waits={!!(approval ?? openQuestion ?? proposal ?? openRequest)} on:click={() => follow.toBottom(true)} />
+              <ToEnd show={threadUp && moreBelow} waits={!!(approval ?? openQuestion ?? proposal ?? openRequest ?? openTerminal)} on:click={() => follow.toBottom(true)} />
             </div>
             {/if}
             </section>
@@ -982,7 +1085,10 @@
               drawer={isNarrow && !paneMax}
               key={paneKey}
               on:reveal={() => togglePane(true)}
-              on:add={(e) => paneAdd(e.detail.kind, e.detail.url, e.detail.from)}
+              on:add={(e) =>
+                e.detail.kind === "terminal"
+                  ? void paneShell(folder || (tab.cwd ?? ""), e.detail.from).catch(toastError)
+                  : paneAdd(e.detail.kind, e.detail.url, e.detail.from)}
               on:openSubagent={(e) => paneSubagent(e.detail.id, e.detail.title)}
               on:pick={(e) => pickPane(e.detail.id)}
               on:close={(e) => paneClose(e.detail.id)}

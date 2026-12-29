@@ -216,6 +216,10 @@ function describe(rawName: string, rawArgs: unknown): ToolWords {
       return shell(cmd);
     case "shell.start":
       return shell(cmd, true);
+    case "shell.ask":
+      return cmd
+        ? words("run", "Asked you to finish", "Waiting for you to finish", cmd, mainCommand(cmd), true, cmd)
+        : words("run", "Asked you in the terminal", "Waiting for you in the terminal");
     case "shell.logs":
       return words("run", "Read command output", "Reading command output");
     case "shell.kill":

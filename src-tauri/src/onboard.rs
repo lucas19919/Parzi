@@ -2,13 +2,14 @@ use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Component, Path, PathBuf};
-use std::process::Command;
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
 
+use crate::terminal::open_setup;
 use crate::AppState;
 use parzi_core::brain::yaml_unquote;
+use parzi_runtime::terminal::Info;
 
 mod import;
 mod scan;
@@ -94,24 +95,37 @@ pub async fn onboard_import(
 }
 
 #[tauri::command]
-pub async fn agent_install(provider: String) -> Result<(), String> {
+pub async fn agent_install(provider: String) -> Result<Info, String> {
     let script = parzi_providers::install_script(&provider)
         .ok_or_else(|| format!("no install is known for {provider}"))?;
     let name = parzi_providers::display_name(&provider);
-    open_terminal(&format!("Install {name}"), &script)
+    open_setup(
+        format!("Install {name}"),
+        "Answer here if it asks you something.".into(),
+        script,
+    )
+    .await
 }
 
+/// Signs in through the browser and returns nothing, or returns the terminal
+/// the person finishes it in.
 #[tauri::command]
 pub async fn agent_login(
     app: AppHandle,
     state: State<'_, AppState>,
     provider: String,
-) -> Result<bool, String> {
+) -> Result<Option<Info>, String> {
     let cfg = state.orch.config();
     match parzi_providers::login_script(&provider, &cfg) {
         Some(script) => {
             let name = parzi_providers::display_name(&provider);
-            open_terminal(&format!("Sign in to {name}"), &script).map(|()| false)
+            open_setup(
+                format!("Sign in to {name}"),
+                "Follow the steps here to sign in.".into(),
+                script,
+            )
+            .await
+            .map(Some)
         }
         None => {
             let step = |step: &str| {
@@ -123,54 +137,10 @@ pub async fn agent_login(
             step("starting");
             parzi_providers::sign_in(&provider, &cfg, || step("browser"))
                 .await
-                .map(|()| true)
+                .map(|()| None)
                 .map_err(|e| e.message)
         }
     }
-}
-
-#[cfg(windows)]
-pub(crate) fn open_terminal(title: &str, script: &str) -> Result<(), String> {
-    use std::os::windows::process::CommandExt;
-    const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
-    let title = title.replace('\'', "''");
-    Command::new("powershell.exe")
-        .args([
-            "-NoProfile",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-NoExit",
-            "-Command",
-        ])
-        .arg(format!("$Host.UI.RawUI.WindowTitle = '{title}'; {script}"))
-        .creation_flags(CREATE_NEW_CONSOLE)
-        .spawn()
-        .map(drop)
-        .map_err(|e| format!("could not open a terminal: {e}"))
-}
-
-#[cfg(target_os = "macos")]
-pub(crate) fn open_terminal(_title: &str, script: &str) -> Result<(), String> {
-    let script = script.replace('\\', "\\\\").replace('"', "\\\"");
-    let tell = format!("tell application \"Terminal\" to do script \"{script}\"");
-    let mut child = Command::new("osascript")
-        .args([
-            "-e",
-            tell.as_str(),
-            "-e",
-            "tell application \"Terminal\" to activate",
-        ])
-        .spawn()
-        .map_err(|e| format!("could not open Terminal: {e}"))?;
-    std::thread::spawn(move || {
-        let _ = child.wait();
-    });
-    Ok(())
-}
-
-#[cfg(not(any(windows, target_os = "macos")))]
-pub(crate) fn open_terminal(_title: &str, script: &str) -> Result<(), String> {
-    Err(format!("Open a terminal and run: {script}"))
 }
 
 struct Env {

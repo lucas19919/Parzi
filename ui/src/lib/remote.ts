@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { writable } from "svelte/store";
-import type { Project, ProviderStatus } from "./api";
+import type { Project, ProviderStatus, TerminalInfo } from "./api";
 
 export interface RemoteInfo {
   label: string;
@@ -36,7 +36,7 @@ export const remote = {
   setup: (user: string, host: string, password: string, notes: boolean) =>
     invoke<RemoteInfo>("remote_setup", { user, host, password: password || null, notes }),
   forget: () => invoke<void>("remote_forget"),
-  agent: (provider: string, action: "install" | "login") => invoke<void>("remote_agent", { provider, action }),
+  agent: (provider: string, action: "install" | "login") => invoke<TerminalInfo>("remote_agent", { provider, action }),
   providers: (refresh = false) => invoke<ProviderStatus[]>("remote_providers", { refresh }),
   projects: () => invoke<Project[]>("remote_projects"),
   projectFolder: (slug: string | null, title: string, folder: string) =>

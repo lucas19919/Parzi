@@ -16,6 +16,8 @@ test("shortcuts need Ctrl or Cmd, except F11", () => {
 test("shifted shortcuts and the odd keys get their own names", () => {
   assert.equal(press("T", { ctrl: true, shift: true }), "ctrl+shift+t");
   assert.equal(press("A", { ctrl: true, shift: true }), "ctrl+shift+a");
+  assert.equal(press("N", { ctrl: true, shift: true }), "ctrl+shift+n");
+  assert.equal(press("n", { ctrl: true }), "");
   assert.equal(press("Tab", { ctrl: true }), "ctrl+tab");
   assert.equal(press("Tab", { ctrl: true, shift: true }), "ctrl+shift+tab");
   assert.equal(press(",", { ctrl: true }), "ctrl+comma");

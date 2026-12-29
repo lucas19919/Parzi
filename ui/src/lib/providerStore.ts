@@ -1,7 +1,8 @@
 import { writable, get } from "svelte/store";
-import { api, onboard, onProviders, onSignIn, type ProviderStatus } from "./api";
+import { api, onboard, onProviders, onSignIn, type ProviderStatus, type TerminalInfo } from "./api";
 import { nameOf } from "./providerRows";
-import { toastError } from "./toast";
+import { focusOn, opened, terminalEnded } from "./terminals";
+import { toast, toastError } from "./toast";
 
 export const board = writable<ProviderStatus[]>([]);
 const boardLoaded = writable(false);
@@ -14,9 +15,9 @@ export interface SetupWait {
 }
 export const setupWaits = writable<Map<string, SetupWait>>(new Map());
 
-const WATCH_EVERY = 5_000;
-const INSTALL_WAIT = 600_000;
-const SIGN_IN_WAIT = 180_000;
+/** Each look starts the agent's own program, so it is not looked at for ever. */
+const WATCH_EVERY = 15_000;
+const WATCH_LOOKS = 20;
 const START_ETA = 75_000;
 const STALE_SECS = 120;
 
@@ -124,25 +125,32 @@ export async function refreshStale(maxAge = STALE_SECS): Promise<void> {
 
 const stateOf = (id: string) => get(board).find((b) => b.provider === id)?.state;
 
-async function watch(id: string, from: string | undefined, ms: number) {
-  const until = Date.now() + ms;
-  while (Date.now() < until) {
-    await new Promise((r) => setTimeout(r, WATCH_EVERY));
+/** Waits until the terminal's program ends, or the agent is seen to be ready
+ *  before that. False when the program failed. */
+async function watch(id: string, from: string | undefined, t: TerminalInfo): Promise<boolean> {
+  focusOn.set(opened(t).id);
+  const ended = terminalEnded(t.id);
+  for (let look = 0; ; look++) {
+    const pause = look < WATCH_LOOKS ? [new Promise<undefined>((r) => setTimeout(() => r(undefined), WATCH_EVERY))] : [];
+    const end = await Promise.race([ended, ...pause]);
     const fresh = await refreshBoard([id]).catch(() => [] as ProviderStatus[]);
+    if (end !== undefined) return !end || end.stopped || end.exit === 0;
     const now = fresh.find((b) => b.provider === id)?.state;
-    if (now && now !== from) return;
+    if (now && now !== from) return true;
   }
 }
 
-async function act(id: string, wait: SetupWait, work: () => Promise<number>) {
+async function act(id: string, wait: SetupWait, work: () => Promise<TerminalInfo | null>) {
   listen();
   if (get(setupWaits).has(id)) return;
   const from = stateOf(id);
   setWait(id, wait);
   try {
-    const ms = await work();
-    if (ms) await watch(id, from, ms);
-    else await refreshBoard([id]);
+    const t = await work();
+    if (!t) await refreshBoard([id]);
+    else if (!(await watch(id, from, t))) {
+      toast(`${wait.action === "install" ? "The install of" : "The sign-in to"} ${nameOf(id)} didn't finish. The terminal shows why.`, true);
+    }
   } catch (e) {
     toastError(e);
   } finally {
@@ -151,15 +159,10 @@ async function act(id: string, wait: SetupWait, work: () => Promise<number>) {
 }
 
 export const installAgent = (id: string) =>
-  act(id, { action: "install", note: "Installing in the terminal window…", eta: 0 }, async () => {
-    await onboard.install(id);
-    return INSTALL_WAIT;
-  });
+  act(id, { action: "install", note: "Installing in the terminal…", eta: 0 }, () => onboard.install(id));
 
 export const signInAgent = (id: string) =>
-  act(id, { action: "sign_in", note: "Finish signing in in the window that opens…", eta: 0 }, async () =>
-    (await onboard.login(id)) ? 0 : SIGN_IN_WAIT,
-  );
+  act(id, { action: "sign_in", note: "Finish signing in…", eta: 0 }, () => onboard.login(id));
 
 export function nextStep(p: ProviderStatus | undefined): { label: string; run: (id: string) => Promise<void> } | null {
   switch (p?.state) {

@@ -168,6 +168,10 @@ pub fn humanize_tool_call(name: &str, args: &serde_json::Value) -> String {
             "Starting {}",
             one_line(&command_arg(args).unwrap_or_else(|| "a command".into()), 60)
         ),
+        "shell.ask" => format!(
+            "Asking you to finish {}",
+            one_line(&command_arg(args).unwrap_or_else(|| "a command".into()), 60)
+        ),
         "shell.logs" => "Reading command output".into(),
         "shell.kill" => "Stopping a command".into(),
         "wait" => {

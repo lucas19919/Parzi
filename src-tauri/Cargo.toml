@@ -40,7 +40,11 @@ sysinfo = { version = "0.40.5", default-features = false, features = ["system"] 
 
 [target."cfg(windows)".dependencies]
 webview2-com = "0.38"
+# `windows` 0.61 writes its COM objects with this one.
+windows-core = "0.61"
 windows = { version = "0.61", features = [
+    "Data_Xml_Dom",
+    "UI_Notifications",
     "Win32_Foundation",
     "Win32_Graphics_Dwm",
     "Win32_Security",
@@ -51,8 +55,10 @@ windows = { version = "0.61", features = [
     "Win32_System_Kernel",
     "Win32_System_LibraryLoader",
     "Win32_System_Memory",
+    "Win32_System_Registry",
     "Win32_System_Threading",
     "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Notifications",
     "Win32_UI_WindowsAndMessaging",
 ] }
 

@@ -6,7 +6,9 @@ use std::time::Duration;
 
 use parzi_core::paths::same_path;
 
-const BUDGET: Duration = Duration::from_secs(3);
+/// A run never waits longer for git. The tests do: they check what it says,
+/// also while a virus scanner holds up every new program for a minute.
+const BUDGET: Duration = Duration::from_secs(if cfg!(test) { 120 } else { 3 });
 const MAX_ENTRIES: usize = 5_000;
 const HASH_UP_TO: u64 = 256 * 1024;
 const HASH_FILES: usize = 500;

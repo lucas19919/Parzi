@@ -194,6 +194,7 @@ impl Orchestrator {
         if let Some(reg) = reg {
             reg.kill_all();
         }
+        crate::terminal::terminals().close_session(id);
     }
 
     #[must_use]

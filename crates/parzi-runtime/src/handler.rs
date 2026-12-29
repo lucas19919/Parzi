@@ -146,6 +146,9 @@ pub trait HarnessBridge: Send + Sync {
     fn provider_statuses(&self) -> Vec<parzi_providers::ProviderStatus> {
         vec![]
     }
+    /// Something the session left running has ended: `body` says how. The
+    /// session is woken with it when its turn is over.
+    async fn left_running_ended(&self, _session_id: &str, _what: &str, _body: &str) {}
 }
 
 pub(crate) fn user_event_text(

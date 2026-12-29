@@ -201,6 +201,28 @@ async fn children_ending_together_wake_the_parent_once_with_its_posture() {
 }
 
 #[tokio::test]
+async fn a_terminal_that_ends_wakes_the_idle_session_that_left_it_open() {
+    let rig = rig(1).await;
+    rig.orch
+        .harness()
+        .left_running_ended(
+            &rig.lead,
+            "tm-1",
+            "Terminal tm-1 (`gh auth login`) ended: exit 0.",
+        )
+        .await;
+    rig.quiet(1).await;
+    let woke = rig.woken();
+    assert_eq!(woke.len(), 1, "{woke:?}");
+    assert!(
+        woke[0].prompt.contains("(`gh auth login`) ended: exit 0."),
+        "{}",
+        woke[0].prompt
+    );
+    rig.release.add_permits(1);
+}
+
+#[tokio::test]
 async fn a_stopped_parent_hears_but_sleeps() {
     let rig = rig(1).await;
     rig.orch.kill(&rig.lead).await.unwrap();

@@ -431,7 +431,7 @@ impl ShellRegistry {
     /// What a command gets on top of the usual environment: the session's
     /// tool server, and Parzi's own `bin` folder (where the app leaves a
     /// `parzi` for `parzi connector` when no CLI is installed) on its PATH.
-    fn session_env(&self) -> HashMap<String, String> {
+    pub(crate) fn session_env(&self) -> HashMap<String, String> {
         let mut env = crate::mcp::child_env(&HashMap::new());
         if let Some(url) = self.reg().link.clone() {
             env.insert(crate::connector_cli::URL_VAR.into(), url);

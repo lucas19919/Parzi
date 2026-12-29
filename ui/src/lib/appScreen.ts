@@ -82,14 +82,15 @@ function whereOf(el: Element): string {
   return names.join(" › ");
 }
 
-/** Every visible control, numbered, as an agent reads it. */
+/** Every visible control, numbered, as an agent reads it. Not a terminal
+ *  (data-no-agent): commands of its own have to be approved. */
 export function screen(query = "", where = ""): string {
   refs = new Map();
   const q = query.trim().toLowerCase();
   const rows: string[] = [];
   let n = 0;
   for (const el of document.querySelectorAll(INTERACTIVE)) {
-    if (!visible(el) || el.closest("[inert], [aria-hidden='true']")) continue;
+    if (!visible(el) || el.closest("[inert], [aria-hidden='true'], [data-no-agent]")) continue;
     const label = labelOf(el);
     const role = roleOf(el);
     if (!label && role === "button") continue;

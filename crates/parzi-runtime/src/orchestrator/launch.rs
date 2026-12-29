@@ -438,6 +438,7 @@ impl Orchestrator {
             "ask.user",
             "shell.exec",
             "shell.start",
+            "shell.ask",
             "shell.logs",
             "shell.kill",
             "wait",

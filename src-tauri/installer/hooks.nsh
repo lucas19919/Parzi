@@ -279,6 +279,11 @@ FunctionEnd
 ; rerun this uninstaller with /UPDATE, and passive runs skip the confirm
 ; page, so the box stays unticked there.
 !macro NSIS_HOOK_POSTUNINSTALL
+  ; What the app told Windows about its notifications (src/notices/toast.rs).
+  ${If} $UpdateMode <> 1
+    DeleteRegKey HKCU "Software\Classes\AppUserModelId\com.parzi.app"
+    DeleteRegKey HKCU "Software\Classes\CLSID\{6F1D2C0A-93B4-4D57-8F0E-2B7A51C9E604}"
+  ${EndIf}
   ${If} $DeleteAppDataCheckboxState = 1
   ${AndIf} $UpdateMode <> 1
   ${AndIf} $PROFILE != ""

@@ -37,6 +37,8 @@ export interface CommandHost {
   toggleManager(): void;
   toggleSettings(): void;
   newSession(): void;
+  /** Goes to the next session that waits for the person, or ended unseen; false when none does. */
+  nextWaiting(): boolean;
   // For the named actions:
   hasSession(): boolean;
   infoShown(): boolean;
@@ -61,6 +63,7 @@ export function shortcut(name: string, h: CommandHost): boolean {
   else if (name === "ctrl+j" || name === "ctrl+shift+a") toggleInfo(undefined, { focus: true });
   else if (name === "ctrl+b" && h.paneKey()) togglePane(undefined, { focus: true });
   else if (name === "ctrl+shift+t") reopenClosed();
+  else if (name === "ctrl+shift+n") h.nextWaiting();
   else if (name === "f11") void h.setImmersive(!h.immersive());
   else if (name === "ctrl+l") {
     if (h.tab().kind === "page") {
@@ -157,6 +160,7 @@ export function appActions(h: CommandHost): AppAction[] {
         return `Opened "${hit.title}".`;
       },
     },
+    { id: "sessions.next", title: "Go to the next session that waits for the person", run: () => (h.nextWaiting() ? "Opened it." : "No session waits.") },
     { id: "session.stop", title: "Stop the current session's run", when: () => h.hasSession(), run: async () => { await stop(); return "Stopped."; } },
     { id: "session.fork", title: "Branch the current session into a copy", when: () => h.hasSession(), run: async () => { await fork(); return "Forked the session."; } },
     { id: "session.compact", title: "Summarise the current session to free context", when: () => h.hasSession(), run: async () => { await compact(); return "Compacting the session."; } },

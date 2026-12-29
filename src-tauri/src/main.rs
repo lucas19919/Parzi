@@ -22,6 +22,7 @@ mod control;
 mod files;
 mod job;
 mod memory;
+mod notices;
 mod onboard;
 mod pagectl;
 mod quick;
@@ -34,6 +35,7 @@ mod sessions;
 mod settings;
 #[cfg(all(windows, target_arch = "x86_64"))]
 mod stuck;
+mod terminal;
 mod updates;
 mod watchdog;
 mod worktree;
@@ -435,6 +437,7 @@ fn main() {
                 }
             }
             quick::register(app.handle());
+            notices::start(app.handle());
             watchdog::start(app.handle());
             memory::start();
             std::thread::spawn(connector_shim::install);
@@ -444,6 +447,7 @@ fn main() {
             tauri::async_runtime::spawn(async move {
                 forward_host_bus(bus_app, bus_rx).await;
             });
+            tauri::async_runtime::spawn(terminal::forward(app.handle().clone()));
             let board = o.clone();
             let board_app = app.handle().clone();
             tauri::async_runtime::spawn(async move {
@@ -485,6 +489,11 @@ fn main() {
                     quick::quick_shortcut,
                     quick::quick_shortcut_set,
                     quick::quick_shortcut_pause,
+                    notices::notice_show,
+                    notices::notice_clear,
+                    notices::notice_allowed,
+                    notices::notice_settings,
+                    notices::notice_waiting,
                     app_version,
                     memory::app_memory,
                     restart_app,
@@ -602,6 +611,13 @@ fn main() {
                     remote::remote_sync,
                     remote::remote_agent,
                     remote::remote_forget,
+                    terminal::terminal_open,
+                    terminal::terminal_list,
+                    terminal::terminal_read,
+                    terminal::terminal_write,
+                    terminal::terminal_resize,
+                    terminal::terminal_stop,
+                    terminal::terminal_close,
                 ]);
             move |invoke| {
                 watchdog::note_call(invoke.message.command());
@@ -627,6 +643,7 @@ fn main() {
             if matches!(event, tauri::RunEvent::Exit) {
                 control::clear_gui_file();
                 mark_closed();
+                notices::stop();
                 if let Some(state) = app.try_state::<AppState>() {
                     let mcp = state.orch.mcp().clone();
                     let (tx, rx) = std::sync::mpsc::sync_channel(1);

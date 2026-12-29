@@ -16,7 +16,7 @@
   import { replyPictures } from "./replyPictures";
   import WorkedTurn from "./WorkedTurn.svelte";
   import Icon from "./Icon.svelte";
-  import { api, type AgentRequest, type ChatEvent, type Proposal, type ProviderStatus, type Question, type SessionMeta } from "./api";
+  import { api, type AgentRequest, type ChatEvent, type Proposal, type ProviderStatus, type Question, type SessionMeta, type TerminalInfo } from "./api";
   import { provideSessionLinks } from "./sessionLinks";
   import type { Approval } from "./live";
   import { splitQuotes } from "./oldQuotes";
@@ -51,6 +51,8 @@
   /** A plan the agent proposed, waiting on the session for an Accept. */
   export let proposal: Proposal | null = null;
   export let request: AgentRequest | null = null;
+  /** A terminal of this session that waits for the person. */
+  export let terminal: TerminalInfo | null = null;
   export let askerTitle = "";
   export let agentName = "";
   let rawOpen = false;
@@ -73,6 +75,7 @@
     openSession: { id: string };
     rewind: { nth: number; text: string; quotes: Quote[] };
     pickModel: void;
+    showTerminal: { id: string };
   }>();
 
   /** Every session, so a step that names one by id can show its title. */
@@ -155,7 +158,7 @@
    *  that turn failed. Read with bind:marks. */
   export let marks: { key: string; label: string; tone: "" | "wait" | "bad" }[] = [];
   const mine = (x: { session?: string } | null) => !!x && (!x.session || x.session === session);
-  $: waitsOnYou = !!proposal || mine(question) || mine(approval) || mine(request);
+  $: waitsOnYou = !!proposal || mine(question) || mine(approval) || mine(request) || !!terminal;
   // Turns are built again with each streamed frame; the marks hardly ever
   // change, and a new list would make the dot column re-measure the thread.
   $: marks = sameMarks(
@@ -168,8 +171,9 @@
       return [{ key: t.key, label, tone } as (typeof marks)[number]];
     }),
   );
-  function sameMarks(prev: typeof marks, next: typeof marks): typeof marks {
-    const same = prev.length === next.length && next.every((m, i) => m.key === prev[i].key && m.label === prev[i].label && m.tone === prev[i].tone);
+  // A thread just added is handed back "none yet" once, before its first marks arrive.
+  function sameMarks(prev: typeof marks | undefined, next: typeof marks): typeof marks {
+    const same = !!prev && prev.length === next.length && next.every((m, i) => m.key === prev[i].key && m.label === prev[i].label && m.tone === prev[i].tone);
     return same ? prev : next;
   }
 
@@ -639,6 +643,18 @@
         <button class="btn primary" on:click={() => vote(true)}>Allow</button>
         <button class="btn" on:click={() => vote(false)}>Deny</button>
         <button class="raw-toggle" aria-expanded={rawOpen} on:click={() => (rawOpen = !rawOpen)}>{rawOpen ? "Hide details" : "Details"}</button>
+      </div>
+    </div>
+  {/if}
+
+  {#if terminal}
+    {@const at = terminal}
+    <div class="approval" role="group" aria-label="Terminal waiting for you" transition:fade={spring}>
+      <div class="ask-line"><span class="who">{agentName || "The agent"}</span> needs you in the terminal</div>
+      {#if at.reason}<div>{at.reason}</div>{/if}
+      {#if at.waiting}<div class="ask-detail mono">{at.waiting}</div>{/if}
+      <div class="approval-actions">
+        <button class="btn primary" on:click={() => dispatch("showTerminal", { id: at.id })}>Go to terminal</button>
       </div>
     </div>
   {/if}
