@@ -50,7 +50,7 @@ fn cancel_notice(text: &str) -> bool {
 }
 
 impl EngineRun {
-    pub(super) async fn turn(&self, text: &str, compact: bool) -> Outcome {
+    pub(super) async fn turn(&self, text: &str, pictures: &[PathBuf], compact: bool) -> Outcome {
         let registration = self
             .p
             .mcp
@@ -66,7 +66,7 @@ impl EngineRun {
             instructions: Some(self.p.instructions.clone()).filter(|i| !i.trim().is_empty()),
             resume: self.resume.lock().ok().and_then(|r| r.clone()),
             prompt: text.to_string(),
-            images: if compact { vec![] } else { self.images() },
+            images: pictures.to_vec(),
             tools: registration.as_ref().map(|r| r.server.clone()),
             compact,
         };

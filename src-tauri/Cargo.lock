@@ -2831,6 +2831,7 @@ dependencies = [
  "ureq",
  "uuid",
  "vt100",
+ "windows 0.61.3",
 ]
 
 [[package]]

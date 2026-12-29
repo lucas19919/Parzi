@@ -14,7 +14,6 @@ export const PERMS: { id: string; title: string; label: string; icon: IconName }
 
 export const SLASH = [
   { name: "new", hint: "New session" },
-  { name: "fork", hint: "Branch this session" },
   { name: "compact", hint: "Summarize to free context" },
   { name: "stop", hint: "Stop the run" },
   { name: "model", hint: "Pick a model" },

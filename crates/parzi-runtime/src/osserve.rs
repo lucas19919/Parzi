@@ -578,7 +578,6 @@ async fn dispatch(state: &State, req: &Value) -> Value {
         }
         "session.events" => session_events(&state.orch, req),
         "session.kill" => rpc::session_kill(&state.orch, req).await,
-        "session.fork" => rpc::session_fork(&state.orch, req),
         "session.rename" => rpc::session_rename(&state.orch, req),
         "session.delete" => rpc::session_delete(&state.orch, req).await,
         "session.send" => session_send(state, req).await,
@@ -701,9 +700,6 @@ async fn session_compact(orch: &Orchestrator, req: &Value) -> Value {
 
 async fn session_send(state: &State, req: &Value) -> Value {
     let message = str_arg(req, "message");
-    if message.is_empty() {
-        return fail("empty message");
-    }
     let target = str_arg(req, "target");
     let model = str_arg(req, "model");
     let cwd = str_arg(req, "cwd");
@@ -715,6 +711,9 @@ async fn session_send(state: &State, req: &Value) -> Value {
         .cloned()
         .and_then(|v| serde_json::from_value(v).ok())
         .unwrap_or_default();
+    if message.is_empty() && attachments.is_empty() {
+        return fail("empty message");
+    }
     let approver: Arc<dyn Approver> = if yes {
         Arc::new(AutoApprover)
     } else {

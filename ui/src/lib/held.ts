@@ -1,3 +1,5 @@
+import { splitQuoted } from "./quotes.ts";
+
 export interface HeldItem {
   id: string;
   tab: string;
@@ -21,7 +23,7 @@ export function heldId(): string {
 }
 
 export function heldLabel(item: { text: string }): string {
-  return item.text.trim();
+  return splitQuoted(item.text).text.trim();
 }
 
 function write(queue: HoldQueue, sid: string, items: HeldItem[]): HoldQueue {

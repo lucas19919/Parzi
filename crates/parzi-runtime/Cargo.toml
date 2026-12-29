@@ -32,6 +32,15 @@ portable-pty = "0.9"
 anyhow = "1"
 vt100 = "0.18"
 
+[target."cfg(windows)".dependencies]
+# Draws PDF pages (pdf_pages.rs). The same version as src-tauri's.
+windows = { version = "0.61", features = [
+    "Data_Pdf",
+    "Foundation",
+    "Graphics_Imaging",
+    "Storage_Streams",
+] }
+
 [dev-dependencies]
 reqwest = { version = "0.12", default-features = false, features = ["json"] }
 tempfile = "3"

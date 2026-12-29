@@ -48,7 +48,7 @@
         <button class="agent" class:working={s.running} class:bad={!s.running && !s.ok} use:tooltip={s.title} on:click={() => dispatch("openSubagent", { id: s.id, title: s.title })}>
           <span class="mark">
             {#if s.running}
-              <svg class="spin" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.5" /></svg>
+              <span class="spinner" aria-hidden="true" />
             {:else}
               <Icon name={s.ok ? "check" : "close"} size={12} />
             {/if}
@@ -173,22 +173,5 @@
     overflow: hidden;
     overflow-wrap: anywhere;
     color: var(--muted);
-  }
-  .spin {
-    width: 12px;
-    height: 12px;
-    animation: spin 0.8s linear infinite;
-  }
-  .spin circle {
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.5;
-    stroke-dasharray: 18 10;
-    stroke-linecap: round;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .spin {
-      animation: none;
-    }
   }
 </style>

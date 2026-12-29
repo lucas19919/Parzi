@@ -1,4 +1,4 @@
-import type { ChatEvent } from "./api";
+import type { ChatEvent, UiEvent } from "./api";
 
 /** What a running turn has sent that the store may not have yet, in the
  *  same shape as saved events, so one timeline draws both. */
@@ -74,6 +74,56 @@ export function addEvent(s: Live, e: ChatEvent): Live {
     return { ...t, events: [...kept, e] };
   }
   return { ...t, events: [...t.events, e] };
+}
+
+/** What a run event adds to the turn being written; the same turn when it adds nothing. */
+export function applyRun(s: Live, e: UiEvent): Live {
+  switch (e.kind) {
+    case "text":
+      return addText(s, e.text, e.upto);
+    case "reasoning":
+      return addReasoning(s, e.text);
+    case "tool_call":
+      return addCall(s, e.id, e.name, e.args);
+    case "tool_result":
+      return addResult(s, e.id, e.name, e.ok, e.ms, e.output ?? "");
+    case "artifact":
+      return addEvent(s, { kind: "artifact", id: e.id, title: e.title, artifact_kind: e.artifact_kind, version: e.version, payload: e.payload, at: now() });
+    case "todo":
+      // The store keeps the plan card in the same place; it is not shown.
+      return addEvent(s, { kind: "widget", fence: "parzi-todo", payload: e.todo });
+    default:
+      return s;
+  }
+}
+
+/** Lets the text that waits in a live turn onto the screen at an even pace.
+ *  It arrives in bursts; the pace is measured in time, not frames: at least
+ *  600 characters a second, faster when behind so the backlog clears in
+ *  about a tenth of a second. The same speed at 60 or 120Hz. */
+export function pacer(read: () => Live, write: (s: Live) => void): { go: () => void; stop: () => void } {
+  let frame = 0;
+  let last = 0;
+  const step = (at: number) => {
+    frame = 0;
+    const s = read();
+    if (!s.pending) return;
+    const dt = Math.min(64, last ? at - last : 16);
+    last = at;
+    write(reveal(s, Math.max(Math.ceil(dt * 0.6), Math.ceil((s.pending.length * dt) / 100))));
+    if (read().pending) frame = requestAnimationFrame(step);
+    else last = 0;
+  };
+  return {
+    go() {
+      if (!frame && read().pending) frame = requestAnimationFrame(step);
+    },
+    stop() {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      last = 0;
+    },
+  };
 }
 
 /** A reply `get_thread` returned that the store does not have yet. */

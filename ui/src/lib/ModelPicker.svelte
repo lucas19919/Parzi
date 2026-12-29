@@ -175,7 +175,7 @@
     <div class="search">
       <Icon name="search" size={12} />
       <input bind:this={searchEl} bind:value={query} on:keydown={onKey} aria-label="Search models" placeholder="Search models" spellcheck="false" />
-      {#if busy}<span class="spin" use:tooltip={"Checking your agents"} />{/if}
+      {#if busy}<span class="spinner" use:tooltip={"Checking your agents"} />{/if}
     </div>
     <div class="list" bind:this={listEl} data-ui-list>
       {#each groups as g, gi (g.key)}
@@ -278,15 +278,6 @@
     box-shadow: none !important;
     color: var(--text);
     font-size: var(--fs-md);
-  }
-  .spin {
-    width: 12px;
-    height: 12px;
-    flex: none;
-    border-radius: 50%;
-    border: 2px solid var(--line);
-    border-top-color: var(--muted);
-    animation: spin 0.8s linear infinite;
   }
   .list {
     flex: 1;

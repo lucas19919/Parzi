@@ -1,5 +1,5 @@
 <script lang="ts">
-  import Icon from "./Icon.svelte";
+  import FoldLine from "./FoldLine.svelte";
   import { mdHtml, richReady } from "./md";
   import { headline } from "./timeline";
 
@@ -16,10 +16,7 @@
 </script>
 
 <div class="thinking">
-  <button class="head" aria-expanded={open} on:click={() => (open = !open)}>
-    <span class="chev" class:open><Icon name="chevDown" size={12} /></span>
-    <span class="verb" class:shine={live}>{line}</span>
-  </button>
+  <FoldLine {open} {line} {live} on:click={() => (open = !open)} />
   <div class="fold" class:open inert={!open}>
     <div class="fold-in">
       {#if drawn}<div class="words">{@html mdHtml(text, $richReady)}</div>{/if}
@@ -32,43 +29,6 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
-  }
-  .head {
-    align-self: flex-start;
-    display: inline-flex;
-    align-items: center;
-    gap: calc(var(--space) * 2);
-    min-height: var(--h);
-    padding: 0;
-    background: none;
-    border: none;
-    color: var(--muted);
-    font: inherit;
-    font-size: var(--fs-md);
-    max-width: 100%;
-    text-align: left;
-    cursor: pointer;
-  }
-  .head:hover {
-    color: var(--text);
-  }
-  .verb {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .chev {
-    display: inline-flex;
-    flex: none;
-    width: 16px;
-    justify-content: center;
-    color: var(--faint);
-    transform: rotate(-90deg);
-    transition: transform var(--dur) var(--ease-out);
-  }
-  .chev.open {
-    transform: none;
   }
   .words {
     max-height: 320px;

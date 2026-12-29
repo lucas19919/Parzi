@@ -412,10 +412,6 @@ impl Orchestrator {
         Ok(())
     }
 
-    pub fn fork(&self, id: &str, at_step: Option<usize>) -> Result<SessionMeta> {
-        self.store.fork(id, at_step)
-    }
-
     pub fn rewind(&self, id: &str, nth: usize) -> Result<SessionMeta> {
         self.store.rewind(id, nth)
     }

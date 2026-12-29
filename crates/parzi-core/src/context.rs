@@ -91,20 +91,31 @@ fn read_image(path: &std::path::Path) -> Option<Vec<u8>> {
     std::fs::read(path).ok()
 }
 
+/// What an agent is given of a file that is not a picture: its beginning, or
+/// where to find it when its bytes are no text.
 fn read_text_head(path: &std::path::Path) -> Option<String> {
     use std::io::Read;
+    if path.is_dir() {
+        return Some(format!("(A folder. Look into it at {}.)", path.display()));
+    }
     let mut bytes = vec![];
     std::fs::File::open(path)
         .ok()?
         .take(TEXT_READ_CAP)
         .read_to_end(&mut bytes)
         .ok()?;
-    Some(
-        String::from_utf8_lossy(&bytes)
-            .chars()
-            .take(TEXT_CHARS)
-            .collect(),
-    )
+    if bytes.contains(&0) || bytes.starts_with(b"%PDF-") {
+        return Some(format!("(Not a text file. Open it at {}.)", path.display()));
+    }
+    let text = String::from_utf8_lossy(&bytes);
+    let mut head: String = text.chars().take(TEXT_CHARS).collect();
+    if head.len() < text.len() || bytes.len() as u64 == TEXT_READ_CAP {
+        head.push_str(&format!(
+            "\n(Only the beginning. The whole file is at {}.)",
+            path.display()
+        ));
+    }
+    Some(head)
 }
 
 pub fn encode_image_file(path: &std::path::Path) -> Option<ImageData> {
@@ -145,13 +156,34 @@ pub fn encode_picture_file(path: &std::path::Path) -> Option<ImageData> {
     })
 }
 
+/// Files one message can carry: the composer's eight and the one open beside
+/// the chat, with room to spare.
+const MAX_ATTACHED: usize = 16;
+
+/// Why a file cannot go with a message, for the person; `None` when it can.
+#[must_use]
+pub fn attachment_problem(cwd: &std::path::Path, path: &str) -> Option<&'static str> {
+    let full = cwd.join(path);
+    if crate::paths::is_network_path(&full.to_string_lossy()) {
+        return Some("it is on a network drive");
+    }
+    let Ok(meta) = std::fs::metadata(&full) else {
+        return Some("it could not be found");
+    };
+    if image_media_type(path).is_some() && meta.is_file() && meta.len() > IMAGE_FILE_CAP {
+        return Some("pictures can be up to 20 MB");
+    }
+    None
+}
+
 pub fn read_attachments(cwd: &std::path::Path, paths: &[String]) -> Vec<AttachedFile> {
     paths
         .iter()
-        .take(8)
+        .take(MAX_ATTACHED)
         .filter_map(|p| {
             let full = cwd.join(p);
-            if crate::paths::is_network_path(&full.to_string_lossy()) {
+            if let Some(why) = attachment_problem(cwd, p) {
+                tracing::warn!("attachment left out, {why}: {}", full.display());
                 return None;
             }
             if image_media_type(p).is_some() {

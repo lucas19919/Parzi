@@ -2,11 +2,11 @@ import { ask } from "@tauri-apps/plugin-dialog";
 import { get, writable } from "svelte/store";
 import { api, brain, type AgentRequest, type ChatEvent, type Question, type SessionMeta, type UiEvent } from "./api";
 import type { SessionMark } from "./activity";
-import { draftKey, flushDrafts, loadDrafts, sameDraft, saveDrafts, withDraft } from "./drafts";
-import { attachedPaths } from "./format";
+import { draftAt, draftKey, dropDraftAt, flushDrafts, keepDraftAt } from "./drafts";
+import { attachedPaths, saidIn, withAttached } from "./format";
 import { flushHeld, loadHeld, MAX_HELD, saveHeld, stillWorking, type HeldItem } from "./held";
 import type { Approval } from "./live";
-import { addCall, addEvent, addReasoning, addResult, addText, emptyLive, isUnsaved, reconcile, reveal, sameEvents, type Live } from "./liveEvents";
+import { applyRun, emptyLive, isUnsaved, pacer, reconcile, sameEvents, type Live } from "./liveEvents";
 import { approvalNotice, endedNotice, questionNotice, requestNotice, type NoticeText } from "./noticeRules";
 import { forget, ring, sawSession, tell, type Told } from "./notices";
 import { freshNotice } from "./notifyPrefs";
@@ -18,6 +18,7 @@ import { nameOf } from "./providerRows";
 import { flushReaderScroll } from "./readerScroll";
 import { isRemote, remoteInfo } from "./remote";
 import { echoOf, initialSends, isBusy, isWorking, phaseOf, step, tabKey, workingSet, type Effect, type Outcome, type SendEvent, type Sends, type Step } from "./sendState";
+import { part } from "./storePart";
 import { activeId, activeTab, addTab, closeTab, patchTab, tabs } from "./tabStore";
 import { ensureComposer, rememberModel, sessionTab, type Tab } from "./tabs";
 import { coalesce } from "./threadList";
@@ -25,7 +26,7 @@ import { keyedToast, toast, toastError } from "./toast";
 
 /** The session on screen and every run behind it: what the thread holds,
  *  the turn streaming in, what waits on the person (approvals, questions,
- *  requests), sending, queueing, stopping, forking, rewinding and retrying,
+ *  requests), sending, queueing, stopping, rewinding and retrying,
  *  and the composer's drafts. The window shows it; what the window itself
  *  owns (the composer box, scrolling, which file is in view) it lends
  *  through bindSessionHost. */
@@ -41,7 +42,8 @@ export interface SessionState {
   /** How a session's last run ended, kept until someone opens it. */
   unseen: Record<string, SessionMark>;
   context: { used: number; limit: number };
-  compacting: boolean;
+  /** The session being summarised, "" when none is. */
+  compacting: string;
   /** What the running turn on screen sent that the store may not have yet. */
   live: Live;
   // Sending, queueing and stopping, per session (lib/sendState.ts). `act` is
@@ -60,7 +62,7 @@ const state: SessionState = {
   requests: [],
   unseen: {},
   context: { used: 0, limit: 0 },
-  compacting: false,
+  compacting: "",
   live: emptyLive(),
   sends: initialSends(loadHeld()),
   closing: "",
@@ -74,6 +76,14 @@ const s = new Proxy(state, {
     return true;
   },
 });
+
+/** The parts a side chat follows: they speak up only when they change, not
+ *  with every word of the reply in front. */
+export const sendsNow = part(session, (all) => all.sends);
+export const approvalsNow = part(session, (all) => all.approvals);
+export const questionsNow = part(session, (all) => all.questions);
+export const requestsNow = part(session, (all) => all.requests);
+export const compactingNow = part(session, (all) => all.compacting);
 
 /** Every session the engine knows, as the list has them. */
 export const threadList = writable<SessionMeta[]>([]);
@@ -116,6 +126,49 @@ export function bindSessionHost(h: SessionHost) {
 
 const tab = (): Tab => activeTab() ?? get(tabs)[0];
 
+/** A chat drawn beside the one in front (a side chat). It keeps its own
+ *  messages; what happens to its session reaches it here. */
+export interface ChatView {
+  /** It is on screen, not in a pane that is shut. */
+  visible(): boolean;
+  /** User messages it has from the store. */
+  users(): number;
+  /** Reads its session again. With `swap`, what the turn streamed makes way for what was saved. */
+  reload(swap: boolean): Promise<void>;
+  event(e: UiEvent): void;
+  /** Its session goes on under another id. */
+  moved(id: string): void;
+}
+const views = new Map<string, ChatView>();
+
+/** Follows `id` for a side chat; returns the undo. */
+export function watchChat(id: string, view: ChatView): () => void {
+  views.set(id, view);
+  if (view.visible()) seen(id);
+  return () => {
+    if (views.get(id) === view) views.delete(id);
+  };
+}
+
+/** The person has this session in front of them, in its tab or a side chat. */
+const lookedAt = (id: string): boolean => (id === s.shown && tab().kind === "session") || !!views.get(id)?.visible();
+
+/** Someone opened it: how its last run ended is no news any more. */
+function seen(id: string) {
+  sawSession(id);
+  if (s.unseen[id]) s.unseen = Object.fromEntries(Object.entries(s.unseen).filter(([k]) => k !== id));
+}
+
+/** Reads a session again wherever it is drawn. */
+async function reloadChat(id: string, swap: boolean): Promise<void> {
+  await Promise.all([id === s.shown ? reload(swap ? clearLive : undefined) : undefined, views.get(id)?.reload(swap)]);
+}
+
+/** The remote is back: its sessions on screen are read again. */
+export function reloadRemote() {
+  for (const id of new Set([s.shown ?? "", ...views.keys()])) if (isRemote(id)) void reloadChat(id, false);
+}
+
 /** The thread on screen, with the message just sent until the store has it. */
 export function eventsNow(): ChatEvent[] {
   const t = tab();
@@ -149,15 +202,10 @@ export function noteBranch(name: string) {
   if (s.shown) threadList.update((list) => list.map((t) => (t.id === s.shown ? { ...t, branch: name } : t)));
 }
 
-/** The thread as the store has it; `events` adds the message still on its way. */
-/** How a session's last run ended, kept until someone opens it. */
-/** What the running turn on screen sent that the store may not have yet. */
-let revealing = 0;
-
-// Sending, queueing and stopping, per session (lib/sendState.ts). `act` is
-// the only writer; in functions read `sends` itself, since the values
-// derived here only catch up after the update.
-/** The session whose ended turn stays on screen until its saved reply is in. */
+const pace = pacer(
+  () => s.live,
+  (live) => (s.live = live),
+);
 
 function act(ev: SendEvent): Step {
   const r = step(s.sends, ev, Date.now());
@@ -187,27 +235,17 @@ function persistDrafts() {
   flushReaderScroll();
 }
 
-let drafts = loadDrafts();
-
 function fillDraft(t: Tab) {
   const c = t.composer;
   if (t.kind !== "session" || c.input.trim() || c.attachments.length) return;
-  const d = drafts[draftKey(t)];
+  const d = draftAt(draftKey(t));
   if (!d) return;
   c.input = d.input;
   c.attachments = [...d.attachments];
 }
 
 function keepDraft(t: Tab | undefined, d: { input: string; attachments: string[] }) {
-  if (t?.kind !== "session") return;
-  const key = draftKey(t);
-  if (sameDraft(drafts[key], d)) return;
-  drafts = withDraft(drafts, key, d);
-  saveDrafts(drafts);
-}
-
-function forgetDraft(t: Tab) {
-  keepDraft(t, { input: "", attachments: [] });
+  if (t?.kind === "session") keepDraftAt(draftKey(t), d);
 }
 
 let navSeq = 0;
@@ -235,9 +273,7 @@ async function moved(id: string) {
 }
 
 function clearLive() {
-  cancelAnimationFrame(revealing);
-  revealing = 0;
-  revealAt = 0;
+  pace.stop();
   s.live = emptyLive();
 }
 
@@ -285,8 +321,7 @@ async function showSession(id: string) {
   const targetTab = get(tabs).find((t) => t.id === at);
   host.keepPlace();
   s.shown = id;
-  sawSession(id);
-  if (s.unseen[id]) s.unseen = Object.fromEntries(Object.entries(s.unseen).filter(([k]) => k !== id));
+  seen(id);
   clearLive();
   const cached = threadCache.get(id);
   if (cached) {
@@ -347,13 +382,13 @@ function showStored(id: string, ev: ChatEvent[]) {
   storedFor = id;
   if (id === s.shown) {
     s.live = r.live;
-    if (s.live.pending && !revealing) revealing = requestAnimationFrame(revealLive);
+    pace.go();
   }
 }
 /** User messages the store had for a session when last read. */
 function usersOf(id: string): number {
   if (id === s.shown) return usersIn(s.stored);
-  return usersIn(threadCache.get(id)?.events ?? []);
+  return views.get(id)?.users() ?? usersIn(threadCache.get(id)?.events ?? []);
 }
 
 async function reload(swap?: () => void) {
@@ -376,7 +411,7 @@ async function reload(swap?: () => void) {
   s.context = { used: m.context_tokens ?? s.context.used, limit: m.context_limit ?? s.context.limit };
 }
 
-/** The Environment card moved the session to another host.folder() or project. */
+/** The Environment card moved the session to another folder or project. */
 function relocated(m: SessionMeta) {
   if (m.id === s.shown) void reload();
   void refreshThreads();
@@ -416,18 +451,80 @@ function sendText(target: Tab, text: string, files: string[] = [], resend = fals
   return send({ target, text, files, resend });
 }
 
-/** Sends the composer's draft, or given words from a tab() (sendText). With
- *  `resend`, the words are the session's last message, already in the
- *  thread: the engine s.sends it again without recording it twice. */
+type Message = Omit<HeldItem, "id">;
+
+interface HandOver {
+  /** The words are the session's last message, already in the thread: the
+   *  engine sends it again without recording it twice. */
+  resend?: boolean;
+  /** The session a new one sits beside. */
+  parent?: string;
+  worktree?: string;
+  /** Goes to the agent with the message; the thread doesn't show it. */
+  brief?: string;
+}
+
+type Sent = { went: "sent"; sid: string } | { went: "held" } | { went: "full" } | { went: "failed"; error: unknown };
+
+/** Hands a message to the engine, or queues it while the session is at
+ *  work. `sid` is null for a session this message starts, kept under `key`
+ *  until it has an id. */
+async function handOver(key: string, sid: string | null, m: Message, o: HandOver = {}): Promise<Sent> {
+  if (isBusy(s.sends, key)) return act({ type: "hold", key, item: m }).ok ? { went: "held" } : { went: "full" };
+  // The engine resends only on this PC; elsewhere it goes as a new message.
+  const again = !!o.resend && !!sid && !m.remote;
+  const shown = withAttached(m.text, m.files);
+  act({ type: "begin", key, text: shown, users: sid ? usersOf(key) : 0, again });
+  const args = { model: m.model, cwd: m.cwd, effort: m.effort, attachments: m.files, mode: m.mode };
+  try {
+    if (again) await api.resendLast({ sessionId: sid, ...args });
+    const to = again
+      ? sid
+      : await api.sendMessage({
+          sessionId: sid,
+          prompt: [m.text, o.brief].filter(Boolean).join("\n\n"),
+          remote: m.remote,
+          parent: o.parent,
+          worktree: o.worktree,
+          ...args,
+        });
+    act({ type: "started", key, sid: to });
+    void refreshThreads();
+    return { went: "sent", sid: to };
+  } catch (error) {
+    // The engine is still letting go of the last run: the message waits in the queue.
+    const still = !!sid && stillWorking(error);
+    const kept = act({ type: "failed", key, item: still ? m : undefined, stillWorking: still }).ok;
+    if (!still) return { went: "failed", error };
+    console.info("queue: still working; the message stays queued", { session: key });
+    return { went: kept ? "held" : "full" };
+  }
+}
+
+export const QUEUE_FULL = `The queue holds ${MAX_HELD} messages`;
+
+/** Sends from a side chat, whose pane tab `item` stands for its session until it has one. */
+export async function sendSide(item: string, sid: string, m: Omit<Message, "tab">, o: HandOver = {}): Promise<Sent> {
+  const key = sid || tabKey(item);
+  // Its first message is still on its way: there is nothing to queue behind yet.
+  if (!sid && isBusy(s.sends, key)) return { went: "full" };
+  return handOver(key, sid || null, { tab: item, ...m }, o);
+}
+
+/** Sends the composer's draft, or given words from a tab() (sendText). */
 async function send(given?: { target: Tab; text: string; files: string[]; resend?: boolean }) {
   const target = given?.target ?? tab();
   target.composer = ensureComposer(target.composer);
   const draft = target.composer;
   const prompt = (given ? given.text : draft.input).trim();
-  if (!prompt) return;
+  const files = given ? given.files : [...draft.attachments];
+  if (!given && host.contextFile() && target.id === get(activeId)) files.push(host.contextFile());
+  // The file open beside the chat is no message of its own.
+  if (!prompt && !(given ? given.files : draft.attachments).length) return;
   /** Empties the composer, when it was the draft that went. */
   const clearDraft = () => {
     if (given) return;
+    dropDraftAt(draftKey(target));
     draft.input = "";
     draft.attachments = [];
     host.composerChanged();
@@ -442,8 +539,6 @@ async function send(given?: { target: Tab; text: string; files: string[]; resend
   // the window last drew.
   const plans = target.sessionId && metaOf(target.sessionId)?.proposal?.items?.length ? target.sessionId : "";
   if (plans && !(await settleProposal(plans, false))) return;
-  const files = given ? given.files : [...draft.attachments];
-  if (!given && host.contextFile() && target.id === get(activeId)) files.push(host.contextFile());
   const place = placeOf(target);
   const agentOf = (model: string) => model.split("/")[0];
   const sessionModel = get(threadList).find((t) => t.id === target.sessionId)?.model ?? "";
@@ -451,75 +546,37 @@ async function send(given?: { target: Tab; text: string; files: string[]; resend
   // session and its history stay, the new agent is handed the conversation.
   const otherAgent = !!sessionModel && !!draft.model && agentOf(sessionModel) !== agentOf(draft.model);
   const fresh = !target.sessionId;
-  const where = place.cwd;
   const key = target.sessionId ?? tabKey(target.id);
-  const item = { tab: target.id, text: prompt, files, model: draft.model, effort: draft.effort, mode: get(permissionMode), cwd: where, remote: place.remote };
-  if (isBusy(s.sends, key)) {
-    // A new tab()'s first message is still on its way: there is nothing to queue behind yet.
-    if (fresh) return;
-    if (!act({ type: "hold", key, item }).ok) {
-      toast(`The queue holds ${MAX_HELD} messages`);
-      return;
-    }
-    clearDraft();
-    return;
-  }
+  const item: Message = { tab: target.id, text: prompt, files, model: draft.model, effort: draft.effort, mode: get(permissionMode), cwd: place.cwd, remote: place.remote };
+  const busy = isBusy(s.sends, key);
+  // A new tab()'s first message is still on its way: there is nothing to queue behind yet.
+  if (busy && fresh) return;
   const wasDraft = get(threadList).find((t) => t.id === target.sessionId)?.status === "draft";
-  if (target.sessionId && otherAgent && !wasDraft) toast(`${nameOf(agentOf(draft.model))} takes over this thread, with the conversation so far`);
-  const resend = !!given?.resend && !fresh;
-  // A resend adds no message to the thread, so nothing waits for one.
-  act({ type: "begin", key, text: prompt, users: fresh ? 0 : usersOf(key) - (resend ? 1 : 0) });
-  if (!given) forgetDraft(target);
+  if (!busy && target.sessionId && otherAgent && !wasDraft) toast(`${nameOf(agentOf(draft.model))} takes over this thread, with the conversation so far`);
+  const going = handOver(key, target.sessionId ?? null, item, { resend: given?.resend, worktree: fresh && !place.remote ? draft.worktree : undefined });
   clearDraft();
-  void host.scrollToBottom(true);
-  try {
-    if (resend && target.sessionId) {
-      await api.resendLast({
-        sessionId: target.sessionId,
-        model: draft.model,
-        cwd: where,
-        effort: draft.effort,
-        attachments: files,
-        mode: get(permissionMode),
-      });
-    }
-    const sid = resend && target.sessionId ? target.sessionId : await api.sendMessage({
-      sessionId: fresh ? null : target.sessionId,
-      model: draft.model,
-      prompt,
-      cwd: where,
-      effort: draft.effort,
-      attachments: files,
-      mode: get(permissionMode),
-      remote: place.remote,
-      worktree: !target.sessionId && !place.remote ? draft.worktree : undefined,
-    });
-    act({ type: "started", key, sid });
+  if (!busy) void host.scrollToBottom(true);
+  const sent = await going;
+  if (sent.went === "held") return;
+  if (sent.went === "sent") {
     rememberModel(draft.model, draft.effort);
-    if (fresh) patchTab(target.id, { sessionId: sid, title: (prompt || "New session").slice(0, 40) });
-    else if (sid !== target.sessionId) patchTab(target.id, { sessionId: sid });
+    if (fresh) patchTab(target.id, { sessionId: sent.sid, title: (prompt || "Picture").slice(0, 40) });
+    else if (sent.sid !== target.sessionId) patchTab(target.id, { sessionId: sent.sid });
     if (get(activeId) === target.id) {
-      s.shown = sid;
+      s.shown = sent.sid;
       await reload();
     }
-    void refreshThreads();
-  } catch (e) {
-    // The engine is still letting go of the last run: the message waits in the queue.
-    const still = !fresh && stillWorking(e);
-    if (act({ type: "failed", key, item: still ? item : undefined, stillWorking: still }).ok && still) {
-      console.info("queue: still working; the message stays queued", { session: key });
-      return;
-    }
-    // What failed goes back to the composer, unless the person is
-    // already typing something else there.
-    if (!draft.input.trim() && !draft.attachments.length) {
-      draft.input = prompt;
-      draft.attachments = files;
-      host.composerChanged();
-    }
-    if (still) toast(`The queue holds ${MAX_HELD} messages`);
-    else toastError(e);
+    return;
   }
+  // What failed goes back to the composer, unless the person is already
+  // typing something else there. The open file goes along by itself again.
+  if (!draft.input.trim() && !draft.attachments.length) {
+    draft.input = prompt;
+    draft.attachments = files.filter((f) => given || f !== host.contextFile());
+    host.composerChanged();
+  }
+  if (sent.went === "full") toast(QUEUE_FULL);
+  else toastError(sent.error);
 }
 
 /** What the window knows of a session: the one on screen, or the list's. */
@@ -528,7 +585,7 @@ function metaOf(sid: string): SessionMeta | null {
 }
 
 /** Where a message from this tab() runs: the remote or this PC, and in
- *  which host.folder() (a session's own, or the one picked for a new one). */
+ *  which folder (a session's own, or the one picked for a new one). */
 function placeOf(t: Tab): { remote: boolean; cwd: string } {
   const sid = t.sessionId;
   const remote = sid ? isRemote(sid) : !!get(remoteInfo) && (t.composer.remote ?? host.preferRemote());
@@ -548,15 +605,21 @@ function restore(sid: string, h: HeldItem) {
   }
 }
 
+/** Takes a message out of a session's queue. */
+export function takeHeld(sid: string, itemId?: string): HeldItem | undefined {
+  return act({ type: "take", key: sid, itemId }).item;
+}
+
 function unhold(sid: string, itemId?: string) {
-  const { item } = act({ type: "take", key: sid, itemId });
+  const item = takeHeld(sid, itemId);
   if (item) restore(sid, item);
 }
 
 /** Hands a queued message to the engine; the send state already counts it as isSending(). */
 async function sendHeld(sid: string, h: HeldItem) {
-  if (sid === s.shown) await reload();
-  act({ type: "echo", key: sid, text: h.text, users: usersOf(sid) });
+  // The turn before it stays on screen until what it saved is in.
+  await reloadChat(sid, true);
+  act({ type: "echo", key: sid, text: withAttached(h.text, h.files), users: usersOf(sid) });
   if (sid === s.shown) void host.scrollToBottom(true);
   try {
     const id = await api.sendMessage({
@@ -572,11 +635,10 @@ async function sendHeld(sid: string, h: HeldItem) {
     act({ type: "started", key: sid, sid: id });
     if (id !== sid) {
       for (const t of get(tabs).filter((t) => t.sessionId === sid)) patchTab(t.id, { sessionId: id });
+      views.get(sid)?.moved(id);
+      if (s.shown === sid) s.shown = id;
     }
-    if (s.shown === sid) {
-      s.shown = id;
-      await reload();
-    }
+    await reloadChat(id, false);
     void refreshThreads();
   } catch (e) {
     const still = stillWorking(e);
@@ -588,13 +650,10 @@ async function sendHeld(sid: string, h: HeldItem) {
   }
 }
 
-async function stop() {
-  if (!s.shown || !isWorking(s.sends, s.shown)) return;
-  const id = s.shown;
+/** Stops a session's run. What it wrote stays on screen until the saved
+ *  words are read back (stopSession). */
+function stop(id = s.shown ?? "") {
   act({ type: "stop", key: id });
-  clearLive();
-  await reload();
-  void refreshThreads();
 }
 
 function dropQueued(sid: string, itemId: string) {
@@ -610,10 +669,8 @@ function resumeQueue(sid: string) {
 }
 
 /** Stops the agent if it is at work and s.sends this queued message once it has let go. */
-function sendHeldNow(itemId?: string) {
-  if (!s.shown) return;
-  const r = act({ type: "sendNow", key: s.shown, itemId });
-  if (r.effects.some((fx) => fx.do === "kill")) clearLive();
+function sendHeldNow(itemId?: string, id = s.shown ?? "") {
+  act({ type: "sendNow", key: id, itemId });
 }
 
 /** Carries out a stop: the engine's kill returns once the run is gone. */
@@ -623,35 +680,24 @@ async function stopSession(id: string) {
   } catch (e) {
     toastError(e);
   }
-  act({ type: "stopped", key: id });
+  // A message that goes out now reads the session again itself (sendHeld).
+  if (!act({ type: "stopped", key: id }).effects.length) await reloadChat(id, true);
   void refreshThreads();
 }
 
-async function fork() {
-  if (!s.shown) return;
-  try {
-    const m = await api.forkThread(s.shown);
-    await refreshThreads();
-    addTab(sessionTab(m.id, m.title || "Fork"));
-    toast("Forked");
-  } catch (e) {
-    toastError(e);
-  }
-}
-
-async function compact() {
-  if (!s.shown) {
+async function compact(id = s.shown ?? "") {
+  if (!id) {
     toast("Nothing to compact yet");
     return;
   }
-  const id = s.shown;
-  s.compacting = true;
+  if (s.compacting) return;
+  s.compacting = id;
   let timer = 0;
   try {
     await Promise.race([
       (async () => {
         await api.compactThread(id);
-        await reload();
+        await reloadChat(id, false);
       })(),
       new Promise<never>((_, reject) => {
         timer = window.setTimeout(
@@ -664,7 +710,7 @@ async function compact() {
     toastError(e);
   } finally {
     clearTimeout(timer);
-    s.compacting = false;
+    s.compacting = "";
   }
 }
 
@@ -680,8 +726,9 @@ async function sideTask(fromHeld = false, itemId?: string) {
     ({ text, files } = taken);
   } else {
     text = tab().composer.input.trim();
-    files = host.contextFile() ? [...tab().composer.attachments, host.contextFile()] : [...tab().composer.attachments];
-    if (!text) return;
+    files = [...tab().composer.attachments];
+    if (!text && !files.length) return;
+    if (host.contextFile()) files.push(host.contextFile());
     tab().composer.input = "";
     tab().composer.attachments = [];
     host.composerChanged();
@@ -726,7 +773,7 @@ async function launchSide(parent: string, text: string, files: string[]): Promis
   act({ type: "started", key: id, sid: id });
   void refreshThreads();
   const busySame = !aimed.folder && isWorking(s.sends, parent);
-  toast(busySame ? "Side session started in this host.folder() too: the two may edit the same files" : `Side session started${aimed.title ? ` in ${aimed.title}` : ""}`);
+  toast(busySame ? "Side session started in this folder too: the two may edit the same files" : `Side session started${aimed.title ? ` in ${aimed.title}` : ""}`);
   return id;
 }
 
@@ -745,8 +792,7 @@ async function aimAt(text: string): Promise<{ text: string; folder: string; titl
   return { text: text.replace(m[0], m[1]).trim(), folder: p.folder, title: p.title };
 }
 
-
-async function rewindTo(nth: number, text: string) {
+async function rewindTo(nth: number, text: string, files: string[]) {
   const from = s.shown;
   const target = tab();
   if (!from || target.kind !== "session") return;
@@ -758,7 +804,8 @@ async function rewindTo(nth: number, text: string) {
       s.shown = m.id;
       await reload();
     }
-    tab().composer.input = text;
+    target.composer.input = text;
+    target.composer.attachments = files;
     host.composerChanged();
     host.focusComposer();
     void refreshThreads();
@@ -780,11 +827,7 @@ function retryLast() {
   const last = [...eventsNow()].reverse().find((e) => e.kind === "user");
   if (!last || last.kind !== "user" || isStreaming() || isSending()) return;
   // Resend the files the message carried, not just its words.
-  const text = last.text
-    .replace(/\n?\[attached: [^\]]+\]/, "")
-    .replace(/\n*<side-task[^>]*>[\s\S]*?<\/side-task>\n*/, "")
-    .trimEnd();
-  void sendText(tab(), text, attachedPaths(last.text), true);
+  void sendText(tab(), saidIn(last.text), attachedPaths(last.text), true);
 }
 
 async function remove(id: string) {
@@ -803,7 +846,7 @@ async function remove(id: string) {
   }
 }
 
-/** Pins a session to the top of the session manager; s.shown at once, undone if saving fails. */
+/** Pins a session to the top of the session manager; shown at once, undone if saving fails. */
 async function pinSession(id: string, pinned: boolean) {
   const was = get(threadList).find((t) => t.id === id)?.pinned ?? false;
   const put = (on: boolean) => (threadList.set(get(threadList).map((t) => (t.id === id ? { ...t, pinned: on } : t))));
@@ -837,20 +880,6 @@ async function clearFinishedSessions() {
   } catch (e) {
     toastError(e);
   }
-}
-
-// Text arrives in bursts; it is s.shown at an even pace measured in time,
-// not frames: at least 600 characters a second, faster when behind so the
-// backlog clears in about a tenth of a second. Same speed at 60 or 120Hz.
-let revealAt = 0;
-function revealLive(now: number) {
-  revealing = 0;
-  if (!s.live.pending) return;
-  const dt = Math.min(64, revealAt ? now - revealAt : 16);
-  revealAt = now;
-  s.live = reveal(s.live, Math.max(Math.ceil(dt * 0.6), Math.ceil((s.live.pending.length * dt) / 100)));
-  if (s.live.pending) revealing = requestAnimationFrame(revealLive);
-  else revealAt = 0;
 }
 
 const titleOf = (session: string) => get(threadList).find((t) => t.id === session)?.title || "Agent";
@@ -894,7 +923,7 @@ async function announce(session: string, what: string, n: News) {
     if (needs) ring(false);
     return;
   }
-  if ((session === s.shown && tab().kind === "session") || n.news === "done") return;
+  if (lookedAt(session) || n.news === "done") return;
   // The side column lists what is waiting; a toast would say it twice.
   if (!host.infoShown()) keyedToast(n.key ?? `news:${session}`, `${titleOf(session)} ${what}`, { session, ms: needs ? 10000 : 6000 });
   if (needs) ring(false);
@@ -919,7 +948,7 @@ async function answerAway(key: string, session: string, text: string) {
 
 /** Marks a run's end on its tab() until the session is opened. */
 function markEnded(session: string, mark: SessionMark) {
-  if (session === s.shown && tab().kind === "session") return;
+  if (lookedAt(session)) return;
   s.unseen = { ...s.unseen, [session]: mark };
 }
 
@@ -985,20 +1014,18 @@ function onEvent(e: UiEvent) {
     const outcome: Outcome =
       e.kind === "done" ? "done" : e.kind === "paused" ? "paused" : stopped(e.error) ? "stopped" : /exited before/i.test(e.error) ? "exited" : "failed";
     const was = isWorking(s.sends, e.session);
-    // A finished run s.sends the next queued message (sendHeld reloads first).
+    // A finished run sends the next queued message (sendHeld reloads first).
     const next = act({ type: "ended", key: e.session, outcome }).effects.some((fx) => fx.do === "deliver");
-    if (e.session === s.shown) {
-      if (next) clearLive();
-      else {
-        // The turn on screen ends once its saved message is in place: ending
-        // it first drops the working line and the s.live fold while the reply
-        // still shows, then the saved message pops in.
-        const id = e.session;
-        if (was) s.closing = id;
-        void reload(clearLive).finally(() => {
-          if (s.closing === id) s.closing = "";
-        });
-      }
+    if (!next) void views.get(e.session)?.reload(true);
+    if (e.session === s.shown && !next) {
+      // The turn on screen ends once its saved message is in place: ending
+      // it first drops the working line and the live fold while the reply
+      // still shows, then the saved message pops in.
+      const id = e.session;
+      if (was) s.closing = id;
+      void reload(clearLive).finally(() => {
+        if (s.closing === id) s.closing = "";
+      });
     }
     const bell = bellFor.delete(e.session);
     if (e.kind === "paused") {
@@ -1018,36 +1045,26 @@ function onEvent(e: UiEvent) {
   if (e.kind === "refreshed") {
     if (e.session !== s.shown) dropCachedThread(e.session);
     void renamed(e.session);
-    if (e.session === s.shown) void reload();
+    void reloadChat(e.session, false);
     return;
   }
   if (e.kind !== "context") act({ type: "activity", key: e.session });
   if (e.kind === "tool_result" && e.name === "session.rename" && e.ok) void renamed(e.session);
   if (e.kind === "tool_result" && (e.name === "project.switch" || e.name === "project.create") && e.ok) void moved(e.session);
+  views.get(e.session)?.event(e);
+  if (e.kind === "notice" && lookedAt(e.session) && freshNotice(e.session, e.text)) toast(e.text);
   if (e.session !== s.shown) return;
-  if (e.kind === "text") {
-    s.live = addText(s.live, e.text, e.upto);
-    if (!revealing) revealing = requestAnimationFrame(revealLive);
-  } else if (e.kind === "reasoning") {
-    s.live = addReasoning(s.live, e.text);
-  } else if (e.kind === "artifact") {
-    s.live = addEvent(s.live, { kind: "artifact", id: e.id, title: e.title, artifact_kind: e.artifact_kind, version: e.version, payload: e.payload, at: Math.floor(Date.now() / 1000) });
-  } else if (e.kind === "todo") {
-    // The store keeps the plan card in the same place; it is not s.shown.
-    s.live = addEvent(s.live, { kind: "widget", fence: "parzi-todo", payload: e.todo });
-  } else if (e.kind === "tool_call") {
-    s.live = addCall(s.live, e.id, e.name, e.args);
-  } else if (e.kind === "tool_result") {
-    s.live = addResult(s.live, e.id, e.name, e.ok, e.ms, e.output ?? "");
-  } else if (e.kind === "context") {
+  if (e.kind === "context") {
     s.context = { used: e.used, limit: e.limit };
-  } else if (e.kind === "notice") {
-    if (freshNotice(e.session, e.text)) toast(e.text);
+    return;
   }
+  const live = applyRun(s.live, e);
+  if (live !== s.live) s.live = live;
+  pace.go();
 }
 
 export {
-  act, aimAt, announce, answerProposal, clearFinishedSessions, clearLive, compact, dropCachedThread, dropQueued, fillDraft, forgetDraft, fork, keepDraft,
+  act, aimAt, announce, answerProposal, clearFinishedSessions, clearLive, compact, dropCachedThread, dropQueued, fillDraft, keepDraft,
   launchSide, markEnded, metaOf, moveQueued, noteThreads, onEvent, persistDrafts, pinSession, placeOf, refreshThreads, relocated, reload, remove, renamed,
   resumeQueue, retryLast, rewindTo, send, sendHeldNow, sendReply, sendText, settle, settleProposal, sideBrief, showDraft, showSession, sideTask, startDraft, stop, unhold,
 };

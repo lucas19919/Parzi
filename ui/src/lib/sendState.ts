@@ -47,7 +47,7 @@ export type SendEvent =
   /** Enter while the session is busy: the message joins the queue. */
   | { type: "hold"; key: string; item: Hold }
   /** A typed message goes to the engine now. */
-  | { type: "begin"; key: string; text: string; users: number }
+  | { type: "begin"; key: string; text: string; users: number; /** Already in the thread: nothing new to show. */ again?: boolean }
   /** What to show for a queued message being handed over. */
   | { type: "echo"; key: string; text: string; users: number }
   /** The engine took the message; `sid` is the session it runs in. */
@@ -196,7 +196,7 @@ export function step(s: Sends, ev: SendEvent, now: number): Step {
     }
     case "begin": {
       if (isBusy(s, ev.key)) return done(s, [], false);
-      return done(put(s, ev.key, { phase: "sending", since: now, echo: { text: ev.text, users: ev.users }, ended: null }));
+      return done(put(s, ev.key, { phase: "sending", since: now, echo: ev.again ? null : { text: ev.text, users: ev.users }, ended: null }));
     }
     case "echo": {
       if (phaseOf(s, ev.key) !== "sending") return done(s, [], false);

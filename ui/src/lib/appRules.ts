@@ -3,6 +3,7 @@
 
 import type { PageEvent, SessionMeta } from "./api";
 import { heldLabel } from "./held.ts";
+import { IMAGE } from "./omnibar/logic.ts";
 import { scrollKey } from "./readerScroll.ts";
 import { hostOf, type Tab } from "./tabs.ts";
 
@@ -58,7 +59,7 @@ export function sameDocId(a: string | undefined, b: string): boolean {
 export function heldRowsOf(items: { id: string; text: string; files: string[] }[]): { id: string; text: string; detail: string }[] {
   return items.map((item) => ({
     id: item.id,
-    text: heldLabel(item),
+    text: heldLabel(item) || (item.files.some((f) => IMAGE.test(f)) ? "Picture" : "File"),
     detail: item.files.length ? `${item.files.length} file${item.files.length === 1 ? "" : "s"}` : "",
   }));
 }

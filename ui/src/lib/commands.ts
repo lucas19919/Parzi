@@ -4,7 +4,7 @@ import { api } from "./api";
 import { togglePane, toggleInfo, paneLaunch, setPaneMode } from "./paneStore";
 import { board } from "./providerStore";
 import { effortsFor } from "./providerRows";
-import { compact, fork, permissionMode, stop, threadList } from "./sessionController";
+import { compact, permissionMode, stop, threadList } from "./sessionController";
 import { activeId, closeTab, reopenClosed, selectTab, stripTabs, tabs } from "./tabStore";
 import { toAddress, type Tab, type TabComposerState } from "./tabs";
 import { cycledTab, keyName, tabNamed } from "./keys";
@@ -162,7 +162,6 @@ export function appActions(h: CommandHost): AppAction[] {
     },
     { id: "sessions.next", title: "Go to the next session that waits for the person", run: () => (h.nextWaiting() ? "Opened it." : "No session waits.") },
     { id: "session.stop", title: "Stop the current session's run", when: () => h.hasSession(), run: async () => { await stop(); return "Stopped."; } },
-    { id: "session.fork", title: "Branch the current session into a copy", when: () => h.hasSession(), run: async () => { await fork(); return "Forked the session."; } },
     { id: "session.compact", title: "Summarise the current session to free context", when: () => h.hasSession(), run: async () => { await compact(); return "Compacting the session."; } },
     {
       id: "settings.open",

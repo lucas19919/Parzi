@@ -164,6 +164,14 @@ pub fn humanize_tool_call(name: &str, args: &serde_json::Value) -> String {
         },
         "desk.screenshot" => "Taking a screenshot of the window".into(),
         "models.list" => "Listing models".into(),
+        "look" => format!(
+            "Looking at {}",
+            args.get("path")
+                .and_then(|v| v.as_str())
+                .and_then(|p| p.rsplit(['/', '\\']).next())
+                .filter(|n| !n.is_empty())
+                .unwrap_or("a picture")
+        ),
         "shell.start" => format!(
             "Starting {}",
             one_line(&command_arg(args).unwrap_or_else(|| "a command".into()), 60)

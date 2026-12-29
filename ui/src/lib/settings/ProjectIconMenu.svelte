@@ -73,12 +73,6 @@
     gap: calc(var(--space) * 2);
     font-weight: 600;
   }
-  .truncate {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
   .swatches {
     display: grid;
     grid-template-columns: repeat(5, 1fr);

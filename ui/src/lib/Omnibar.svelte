@@ -11,7 +11,7 @@
 
 <script lang="ts">
   import { SLIDE, easeOut } from "./motion";
-  import { createEventDispatcher, onDestroy, tick } from "svelte";
+  import { createEventDispatcher, onDestroy, onMount, tick } from "svelte";
   import { slide } from "svelte/transition";
   import { open } from "@tauri-apps/plugin-dialog";
   import Icon from "./Icon.svelte";
@@ -24,7 +24,9 @@
   import { permissionBlocked } from "./permission";
   import { placeAbove } from "./popover";
   import { tooltip } from "./tooltip";
+  import { dropBox, taking, type DropBox } from "./dropFiles";
   import { limitsFor, ringWindow } from "./limits";
+  import { shortAttachment } from "./paths";
   import { setOverlay } from "./overlay";
   import QueueCard from "./omnibar/QueueCard.svelte";
   import WhereLine from "./omnibar/WhereLine.svelte";
@@ -214,10 +216,9 @@
 
   $: placeholder = placeholderFor({ hint, quotes: quotes.length, streaming, where: !!(folder || remoteCwd) });
   $: blind = !!model && (attachments ?? []).some((a) => IMAGE.test(a)) && !seesImages(model, board);
-  $: canSubmit = !!input.trim();
+  $: canSubmit = !!input.trim() || attachments.length > 0;
 
   function submit() {
-    const text = input.trim();
     if (!canSubmit) return;
     dispatch("send");
   }
@@ -243,7 +244,7 @@
       atIndex = stepIndex(atItems.length, atIndex, e.key === "ArrowDown" ? 1 : -1);
     } else if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && canSide) {
       e.preventDefault();
-      if (input.trim()) dispatch("side");
+      if (canSubmit) dispatch("side");
     } else if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       if (slashItems.length) runSlash(slashItems[slashIndex].name);
@@ -308,6 +309,39 @@
     if (next) attachments = next;
   }
 
+  // Files dragged onto the window (lib/windowEvents).
+  let boxEl: HTMLElement;
+  let mine: DropBox | null = null;
+  onMount(() => {
+    mine = {
+      el: boxEl,
+      add(paths) {
+        addAttachments(paths);
+        textarea?.focus();
+      },
+    };
+    return dropBox(mine);
+  });
+
+  // Each file is looked at once, however it came (a draft kept from
+  // yesterday too): one that cannot go leaves, and the composer says why.
+  let checkedIn = "";
+  let checked = new Set<string>();
+  $: void checkFiles(attachments, remote ? "" : folder);
+  async function checkFiles(list: string[], dir: string) {
+    if (dir !== checkedIn) checked = new Set();
+    checkedIn = dir;
+    const fresh = list.filter((a) => !checked.has(a));
+    if (!fresh.length) return;
+    for (const a of fresh) checked.add(a);
+    const bad = await api.checkAttachments(dir, fresh).catch(() => []);
+    if (!Array.isArray(bad) || !bad.length || dir !== checkedIn) return;
+    const gone = new Set(bad.map(([path]) => path));
+    for (const path of gone) checked.delete(path);
+    attachments = attachments.filter((a) => !gone.has(a));
+    attachError = bad.map(([path, why]) => `${shortAttachment(path)} was left out: ${why}.`).join(" ");
+  }
+
   async function pickFiles() {
     try {
       const picked = await open({ multiple: true, directory: false, defaultPath: folder || undefined });
@@ -357,11 +391,6 @@
     void stageImages(files);
   }
 
-  function onDrop(e: DragEvent) {
-    const files = e.dataTransfer?.files;
-    if (files?.length) void stageImages(files);
-  }
-
   function togglePerm() {
     effortOpen = false;
     permOpen = !permOpen;
@@ -397,7 +426,7 @@
   on:focusin={(e) => (within = steering(e.target))}
   on:focusout={(e) => (within = steering(e.relatedTarget) && e.currentTarget.contains(e.relatedTarget))}
 >
-  <QueueCard {queue} paused={queuePaused} on:unhold on:sideHeld on:sendHeldNow on:dropHeld on:moveHeld on:resumeQueue />
+  <QueueCard {queue} paused={queuePaused} {canSide} on:unhold on:sideHeld on:sendHeldNow on:dropHeld on:moveHeld on:resumeQueue />
 
   <WhereLine
     {started}
@@ -417,7 +446,7 @@
     on:branchMenu={toggleBranch}
   />
 
-  <div class="box" class:folded role="group" aria-label="Composer" on:dragover|preventDefault on:drop|preventDefault={onDrop}>
+  <div class="box" class:folded class:taking={!!mine && $taking === mine} role="group" aria-label="Composer" bind:this={boxEl}>
     <SuggestPop {slashItems} bind:slashIndex {atItems} {atIndex} on:run={(e) => runSlash(e.detail.name)} on:mention={(e) => pickMention(e.detail.item)} />
 
     <BlindNotice show={blind} name={blind ? shownOf(model, board).name : ""} on:change={() => picker?.show()} />
@@ -588,6 +617,10 @@
     backdrop-filter: var(--blur);
     border-radius: var(--radius);
     box-shadow: none;
+  }
+  /* What is dragged over the window lands here. */
+  .box.taking {
+    box-shadow: inset 0 0 0 1.5px var(--accent);
   }
   /* Folding: the tool row shrinks away and fades while the box keeps its
      foot, so the message line glides down onto the send button, which never
@@ -835,12 +868,6 @@
     .acts {
       gap: var(--space);
     }
-  }
-  .truncate {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    min-width: 0;
   }
 
   .quoted {

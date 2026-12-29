@@ -11,6 +11,7 @@ fn every_session_gets_every_tool_and_the_shell() {
         "shell.logs",
         "shell.kill",
         "wait",
+        "look",
         "browser.open",
         "browser.read",
         "browser.click",

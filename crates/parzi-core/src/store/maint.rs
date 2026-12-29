@@ -7,11 +7,6 @@ use super::{cascade_kill_ids, subtree_ids, SessionMeta, SessionStore};
 use crate::error::{ParziError, Result};
 
 impl SessionStore {
-    pub fn fork(&self, id: &str, at_step: Option<usize>) -> Result<SessionMeta> {
-        let title = format!("{} (fork)", self.get(id)?.title);
-        self.fork_as(id, at_step, &title)
-    }
-
     pub fn rewind(&self, id: &str, nth: usize) -> Result<SessionMeta> {
         let src = self.get(id)?;
         count_read(1);
@@ -30,7 +25,7 @@ impl SessionStore {
         }
         let keep = keep
             .ok_or_else(|| ParziError::Validation("that message is not in this session".into()))?;
-        let meta = self.fork_as(id, Some(keep), &src.title)?;
+        let meta = self.copy_upto(id, keep)?;
         // A side chat taken back stays under the session it sits beside.
         match src.parent_id.as_deref().filter(|p| !p.is_empty()) {
             Some(parent) => {
@@ -41,18 +36,15 @@ impl SessionStore {
         }
     }
 
-    fn fork_as(&self, id: &str, at_step: Option<usize>, title: &str) -> Result<SessionMeta> {
+    /// A new session with the first `keep` lines of this one's transcript and its settings.
+    fn copy_upto(&self, id: &str, keep: usize) -> Result<SessionMeta> {
         let src = self.get(id)?;
         count_read(1);
         let text = std::fs::read_to_string(self.events_path(id))
             .map_err(|_| ParziError::Store(format!("session not found: {id}")))?;
-        let meta = self.create(title, &src.project, &src.model)?;
+        let meta = self.create(&src.title, &src.project, &src.model)?;
         let mut kept = String::new();
-        for line in text
-            .lines()
-            .filter(|l| !l.trim().is_empty())
-            .take(at_step.unwrap_or(usize::MAX))
-        {
+        for line in text.lines().filter(|l| !l.trim().is_empty()).take(keep) {
             kept.push_str(line);
             kept.push('\n');
         }

@@ -3,6 +3,7 @@ import { addQuote, type Quote } from "./quotes";
 import { get, writable, type Writable } from "svelte/store";
 import { api, terminal, type TerminalInfo } from "./api";
 import { dropTabPrompts } from "./browserState";
+import { dropDraftAt, sideDraftKey } from "./drafts";
 import { readStore, writeStore } from "./storage";
 import { ensureComposer, hostOf, pageTab, type ArtifactDoc, type Tab } from "./tabs";
 import { bindPaneHooks, tabs } from "./tabStore";
@@ -270,17 +271,18 @@ export function paneForgetTerminals(there: Set<string>, hasInfo: (key: string) =
   }
 }
 
-/** A side chat's first message started its session: kept, so it reopens on it. */
-export function paneChatStarted(id: string, session: string, key = ctx().key) {
-  update(key, (p) => ({ ...p, items: p.items.map((i) => (i.id === id ? { ...i, session } : i)) }));
+/** Changes one item, in whichever pane holds it: a side chat's answer can
+ *  come while another tab is in front. */
+function patchItem(id: string, patch: Partial<PaneItem>) {
+  const key = Object.entries(get(panes)).find(([, p]) => p.items.some((i) => i.id === id))?.[0];
+  if (key) update(key, (p) => ({ ...p, items: p.items.map((i) => (i.id === id ? { ...i, ...patch } : i)) }));
 }
 
+/** The session a side chat goes on in: kept, so it reopens on it. "" starts it over. */
+export const paneChatStarted = (id: string, session: string) => patchItem(id, { session });
+
 /** A side chat's model choice, kept on its tab. */
-export function paneChatModel(id: string, model: string, effort: string, key = ctx().key) {
-  const have = at(key).items.find((i) => i.id === id);
-  if (!have || (have.model === model && have.effort === effort)) return;
-  update(key, (p) => ({ ...p, items: p.items.map((i) => (i.id === id ? { ...i, model, effort } : i)) }));
-}
+export const paneChatModel = (id: string, model: string, effort: string) => patchItem(id, { model, effort });
 
 /** A page in the side pane of tab `key`, made its front tab; one already
  *  there with the same id (or address) is reused. */
@@ -307,6 +309,7 @@ export function paneClose(id: string, key = ctx().key, hasInfo = ctx().hasInfo) 
   if (item.kind === "browser") closePage(id);
   if (item.kind === "terminal" && item.terminal) terminal.close(item.terminal).catch(() => {});
   if (item.kind === "file") paneDocs.update(({ [id]: _, ...rest }) => rest);
+  if (item.kind === "chat" || item.kind === "agent") dropDraftAt(sideDraftKey(id));
   const was = key === ctx().key && visible(key, hasInfo);
   setPane(key, withoutItem(p, id, hasInfo));
   if (was && !visible(key, hasInfo)) void tick().then(restoreFocus);
@@ -323,8 +326,9 @@ export function paneForgetPage(id: string, key: string, hasInfo: boolean) {
 export function dropPane(key: string) {
   const all = get(panes);
   if (!(key in all)) return;
-  for (const { terminal: id } of all[key].items) {
+  for (const { id: item, kind, terminal: id } of all[key].items) {
     if (id && terminalOf(id)?.kind === "shell") terminal.close(id).catch(() => {});
+    if (kind === "chat" || kind === "agent") dropDraftAt(sideDraftKey(item));
   }
   const { [key]: _, ...rest } = all;
   panes.set(rest);

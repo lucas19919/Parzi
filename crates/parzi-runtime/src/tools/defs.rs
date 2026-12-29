@@ -14,6 +14,7 @@ pub fn all_defs() -> Vec<ToolDef> {
     d.extend(project_defs());
     d.extend(shell_defs());
     d.extend(wait_defs());
+    d.push(look_def());
     d
 }
 
@@ -192,7 +193,7 @@ pub(super) fn browser_defs() -> Vec<ToolDef> {
         },
         ToolDef {
             name: "browser.shot".into(),
-            description: "Screenshot a page tab as a JPEG under ~/.parzi/shots. Returns the file path: open it with your own vision (Read) to see the pixels and verify layouts, diagrams, and rendered pages.".into(),
+            description: "Screenshot a page tab and see it, to verify layouts, diagrams and rendered pages. Also saved as a JPEG; you get its path.".into(),
             schema: serde_json::json!({
                 "type": "object",
                 "properties": {"tab": tab_arg()},
@@ -275,7 +276,7 @@ pub(super) fn desk_defs() -> Vec<ToolDef> {
         },
         ToolDef {
             name: "desk.screenshot".into(),
-            description: "Screenshot the Parzi window itself (its tabs, threads and panels; page tabs show as blank) as a JPEG under ~/.parzi/shots. Returns the path to open with your own vision.".into(),
+            description: "Screenshot the Parzi window itself (its tabs, threads and panels; page tabs show as blank) and see it. Also saved as a JPEG; you get its path.".into(),
             schema: serde_json::json!({
                 "type": "object",
                 "properties": {},
@@ -412,6 +413,21 @@ fn wait_defs() -> Vec<ToolDef> {
             }),
         },
     ]
+}
+
+fn look_def() -> ToolDef {
+    ToolDef {
+        name: "look".into(),
+        description: "See a picture file (PNG, JPEG, GIF, WebP) or the pages of a PDF with your own eyes. Use it for scans, handwriting, formulas, figures and layouts, and whenever a file viewer gives you bytes, no text or an error; no need to convert or OCR anything first. For a PDF, pages says which (up to 8 a call); without it you get the first ones and how many there are.".into(),
+        schema: serde_json::json!({
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "The file; relative to your folder, or a full path."},
+                "pages": {"type": "string", "description": "PDF pages, like 3, 2-5 or 1,4,6-8."},
+            },
+            "required": ["path"],
+        }),
+    }
 }
 
 fn question_defs() -> Vec<ToolDef> {

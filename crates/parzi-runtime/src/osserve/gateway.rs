@@ -102,7 +102,7 @@ fn needs(op: &str, req: &Value) -> Scope {
         | "brain.read" | "settings.get" | "mirror.list" | "mirror.events" => Scope::Read,
         // Approving every tool of a run at once is the person's call alone.
         "session.send" if req.get("yes").and_then(Value::as_bool) == Some(true) => Scope::Admin,
-        "session.send" | "session.kill" | "session.fork" | "session.rename" | "session.compact"
+        "session.send" | "session.kill" | "session.rename" | "session.compact"
         | "approval.answer" | "question.answer" | "mirror.adopt" => Scope::Operate,
         _ => Scope::Admin,
     }

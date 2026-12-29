@@ -169,17 +169,6 @@
 </div>
 
 <style>
-  .truncate {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    min-width: 0;
-  }
-  .menu-pop {
-    width: 260px;
-    padding: var(--space);
-    overflow-y: auto;
-  }
   .pop-empty {
     margin: 0;
     padding: calc(var(--space) * 2);
@@ -198,29 +187,6 @@
     flex: none;
     font-size: var(--fs-xs);
     color: var(--muted);
-  }
-  .opt {
-    display: flex;
-    align-items: center;
-    gap: calc(var(--space) * 2);
-    width: 100%;
-    height: var(--h-field);
-    padding: 0 calc(var(--space) * 2);
-    background: transparent;
-    border: none;
-    border-radius: var(--radius-ctl);
-    color: var(--text);
-    text-align: left;
-    cursor: pointer;
-  }
-  .opt:hover:not(.on) {
-    background: var(--hover);
-  }
-  .opt.on {
-    background: var(--selected);
-  }
-  .opt.on :global(svg) {
-    color: var(--accent);
   }
   .opt-row {
     display: flex;
@@ -269,10 +235,5 @@
   .opt-row .del.armed {
     color: var(--bad-text);
     font-weight: 600;
-  }
-  .name {
-    flex: 1;
-    min-width: 0;
-    font-size: var(--fs-md);
   }
 </style>

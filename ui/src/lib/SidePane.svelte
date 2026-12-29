@@ -112,8 +112,7 @@
     /** from: the New tab the pick fills, if any. */
     add: { kind: Launch; url?: string; from?: string };
     openSubagent: { id: string; title: string };
-    chatStarted: { id: string; session: string };
-    chatModel: { id: string; model: string; effort: string };
+    settings: { section: string };
     openSession: { id: string };
     pick: { id: string };
     close: { id: string };
@@ -256,22 +255,21 @@
           {#key `${current.id}:${docs[current.id].version}`}
             <FileReader doc={docs[current.id]} {folder} full />
           {/key}
-        {:else if current?.kind === "chat"}
+        {:else if current?.kind === "chat" || current?.kind === "agent"}
           {@const item = current}
+          {@const asked = item.kind === "agent" ? subagents.find((x) => x.id === item.agent) : undefined}
           {#key item.id}
             <SideChat
-              item={item.id}
-              pickedModel={item.model ?? ""}
-              pickedEffort={item.effort ?? ""}
-              session={item.session ?? ""}
+              {item}
+              seed={asked ? seedOf(asked) : []}
+              seedRunning={!!asked?.running}
               parent={chat?.parent ?? ""}
-              parentTitle={chat?.title ?? ""}
+              parentTitle={(item.kind === "agent" ? item.title : chat?.title) ?? ""}
               model={chat?.model ?? ""}
               effort={chat?.effort ?? ""}
               {folder}
-              on:started={(e) => dispatch("chatStarted", { id: item.id, session: e.detail.session })}
-              on:model={(e) => dispatch("chatModel", { id: item.id, ...e.detail })}
               on:open={(e) => dispatch("openSession", { id: e.detail.session })}
+              on:settings
             />
           {/key}
         {:else if current?.kind === "terminal"}
@@ -281,23 +279,6 @@
           {/key}
         {:else if current?.kind === "agents"}
           <SubagentsPane {subagents} on:openSubagent />
-        {:else if current?.kind === "agent"}
-          {@const item = current}
-          {@const s = subagents.find((x) => x.id === item.agent)}
-          {#key item.id}
-            <SideChat
-              session={item.session ?? ""}
-              seed={s ? seedOf(s) : []}
-              seedRunning={!!s?.running}
-              parent={chat?.parent ?? ""}
-              parentTitle={item.title ?? ""}
-              model={chat?.model ?? ""}
-              effort={chat?.effort ?? ""}
-              {folder}
-              on:started={(e) => dispatch("chatStarted", { id: item.id, session: e.detail.session })}
-              on:open={(e) => dispatch("openSession", { id: e.detail.session })}
-            />
-          {/key}
         {:else if current?.kind === "plan"}
           <div class="plan">
             <div class="plan-head">

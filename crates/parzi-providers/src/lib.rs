@@ -128,7 +128,15 @@ pub async fn sign_in(
         .await
 }
 
-pub(crate) fn image_base64(path: &std::path::Path) -> Option<(String, String)> {
+/// Whether a picture in a tool's result reaches the agent's model. Checked
+/// with each: Antigravity drops it, and one never checked counts as if it did.
+#[must_use]
+pub fn sees_tool_pictures(id: &str) -> bool {
+    matches!(canonical_id(id), Some("claude" | "codex" | "opencode"))
+}
+
+/// The media type of a picture agents take, by its name and size.
+fn picture_type(path: &std::path::Path) -> Option<&'static str> {
     const MAX: u64 = 20 * 1024 * 1024;
     let ext = path.extension()?.to_string_lossy().to_ascii_lowercase();
     let media = match ext.as_str() {
@@ -138,9 +146,19 @@ pub(crate) fn image_base64(path: &std::path::Path) -> Option<(String, String)> {
         "webp" => "image/webp",
         _ => return None,
     };
-    if std::fs::metadata(path).ok()?.len() > MAX {
-        return None;
-    }
+    (std::fs::metadata(path).ok()?.len() <= MAX).then_some(media)
+}
+
+/// A file that can go to an agent as a picture.
+#[must_use]
+pub fn is_picture(path: &std::path::Path) -> bool {
+    picture_type(path).is_some()
+}
+
+/// A picture as agents take it: its media type and its bytes in base64.
+#[must_use]
+pub fn image_base64(path: &std::path::Path) -> Option<(String, String)> {
+    let media = picture_type(path)?;
     let bytes = std::fs::read(path).ok()?;
     Some((
         media.to_string(),

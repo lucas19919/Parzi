@@ -2,7 +2,7 @@
 <svelte:options immutable />
 
 <script lang="ts">
-  import Icon from "./Icon.svelte";
+  import FoldLine from "./FoldLine.svelte";
   import Thinking from "./Thinking.svelte";
   import WorkGroup from "./WorkGroup.svelte";
   import { runFolds, type RunPart } from "./timeline";
@@ -37,11 +37,9 @@
   <!-- The line grows in when the second group arrives, as the rail does. -->
   <div class="fold" class:open={folds} inert={!folds}>
     <div class="fold-in">
-      <button class="head" aria-expanded={open} on:click={() => (chosen = !open)}>
-        <span class="chev" class:open><Icon name="chevDown" size={12} /></span>
-        <span class="verb" class:shine={running || waiting}>{line}</span>
+      <FoldLine {open} {line} live={running || waiting} on:click={() => (chosen = !open)}>
         {#if failed}<span class="bad">{failed} failed</span>{/if}
-      </button>
+      </FoldLine>
     </div>
   </div>
   <div class="fold" class:open inert={!open}>
@@ -68,43 +66,6 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
-  }
-  .head {
-    align-self: flex-start;
-    display: inline-flex;
-    align-items: center;
-    gap: calc(var(--space) * 2);
-    max-width: 100%;
-    min-height: var(--h);
-    padding: 0;
-    background: none;
-    border: none;
-    color: var(--muted);
-    font: inherit;
-    font-size: var(--fs-md);
-    text-align: left;
-    cursor: pointer;
-  }
-  .head:hover {
-    color: var(--text);
-  }
-  .chev {
-    display: inline-flex;
-    flex: none;
-    width: 16px;
-    justify-content: center;
-    color: var(--faint);
-    transform: rotate(-90deg);
-    transition: transform var(--dur) var(--ease-out);
-  }
-  .chev.open {
-    transform: none;
-  }
-  .verb {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .bad {
     flex: none;

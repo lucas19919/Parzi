@@ -155,12 +155,31 @@ pub(crate) fn user_event_text(
     prompt: &str,
     attachments: &[parzi_core::context::AttachedFile],
 ) -> String {
-    let mut text = prompt.to_string();
-    if !attachments.is_empty() {
-        let names: Vec<&str> = attachments.iter().map(|a| a.path.as_str()).collect();
-        text.push_str(&format!("\n[attached: {}]", names.join(", ")));
+    if attachments.is_empty() {
+        return prompt.to_string();
     }
-    text
+    // A comma or bracket in a name would read as the end of it.
+    let names: Vec<String> = attachments
+        .iter()
+        .map(|a| a.path.replace(',', "%2C").replace(']', "%5D"))
+        .collect();
+    let line = format!("[attached: {}]", names.join(", "));
+    if prompt.is_empty() {
+        line
+    } else {
+        format!("{prompt}\n{line}")
+    }
+}
+
+/// A recorded message without the "[attached: ...]" line above.
+pub(crate) fn strip_attached(text: &str) -> &str {
+    if text.starts_with("[attached: ") && !text.trim_end().contains('\n') {
+        return "";
+    }
+    match text.rfind("\n[attached: ") {
+        Some(at) if text.trim_end().ends_with(']') => &text[..at],
+        _ => text,
+    }
 }
 
 const HARNESS_DOC: &str = include_str!("../../../parzi.md");
@@ -265,6 +284,22 @@ pub fn system_parts_for(cwd: &str, project: Option<&str>) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_message_and_its_files_come_apart_again() {
+        let file = |path: &str| parzi_core::context::AttachedFile {
+            path: path.into(),
+            snippet: String::new(),
+            image: None,
+        };
+        let sent = user_event_text("fix this", &[file("a, b].png")]);
+        assert_eq!(sent, "fix this\n[attached: a%2C b%5D.png]");
+        assert_eq!(strip_attached(&sent), "fix this");
+        let wordless = user_event_text("", &[file("a.png")]);
+        assert_eq!(wordless, "[attached: a.png]");
+        assert_eq!(strip_attached(&wordless), "");
+        assert_eq!(strip_attached("no files"), "no files");
+    }
 
     #[test]
     fn harness_doc_has_every_section() {

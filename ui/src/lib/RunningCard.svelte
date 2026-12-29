@@ -114,7 +114,7 @@
     <button class="info-line row sub" class:quiet={tone !== "live" && tone !== "need"} use:tooltip={"Open this session"} on:click={() => dispatch("openSession", { id: h.id })}>
       <span class="mark">
         {#if tone === "live"}
-          <svg class="spin" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.5" /></svg>
+          <span class="spinner" aria-hidden="true" />
         {:else}
           <Icon name={tone === "need" ? "alert" : tone === "bad" ? "close" : tone === "ok" ? "check" : "chat"} size={12} />
         {/if}
@@ -138,7 +138,7 @@
       {@const short = stepIntent(s.label, s.running)}
       <div class="info-line" class:quiet={!s.running}>
         {#if s.running}
-          <span class="mark"><svg class="spin" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.5" /></svg></span>
+          <span class="mark"><span class="spinner" aria-hidden="true" /></span>
         {:else}
           <span class="mark"><Icon name={s.ok ? "check" : "close"} size={12} /></span>
         {/if}
@@ -150,7 +150,7 @@
       {@const short = commandIntent(j.cmd, j.urls, j.running)}
       <div class="info-line job" class:quiet={!j.running}>
         {#if j.running}
-          <span class="mark"><svg class="spin" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.5" /></svg></span>
+          <span class="mark"><span class="spinner" aria-hidden="true" /></span>
         {:else}
           <span class="mark"><Icon name={j.exit === 0 ? "check" : "close"} size={12} /></span>
         {/if}
@@ -194,23 +194,6 @@
     justify-content: center;
     width: 12px;
     height: 12px;
-  }
-  .spin {
-    width: 12px;
-    height: 12px;
-    animation: spin 0.8s linear infinite;
-  }
-  .spin circle {
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.5;
-    stroke-dasharray: 18 10;
-    stroke-linecap: round;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .spin {
-      animation: none;
-    }
   }
   .stop {
     width: 20px;

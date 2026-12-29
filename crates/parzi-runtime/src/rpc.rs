@@ -136,19 +136,6 @@ pub async fn session_kill(orch: &Orchestrator, req: &Value) -> Value {
 }
 
 #[must_use]
-pub fn session_fork(orch: &Orchestrator, req: &Value) -> Value {
-    let id = resolved!(orch, req);
-    let at = req
-        .get("at")
-        .and_then(Value::as_u64)
-        .and_then(|n| usize::try_from(n).ok());
-    match orch.fork(&id, at) {
-        Ok(meta) => json!({ "ok": true, "id": meta.id, "session": meta }),
-        Err(e) => fail(e.to_string()),
-    }
-}
-
-#[must_use]
 pub fn session_rename(orch: &Orchestrator, req: &Value) -> Value {
     let id = resolved!(orch, req);
     match orch.rename(&id, &str_arg(req, "title")) {

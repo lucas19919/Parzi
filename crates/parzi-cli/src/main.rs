@@ -247,12 +247,6 @@ enum SessionCmd {
         )]
         effort: String,
     },
-    #[command(about = "Fork a transcript into a new session")]
-    Fork {
-        id: String,
-        #[arg(long)]
-        at: Option<usize>,
-    },
     #[command(about = "Cancel a live run")]
     Kill { id: String },
     #[command(about = "Rename a session")]

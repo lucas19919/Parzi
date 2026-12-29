@@ -207,7 +207,7 @@
 <div class="art" class:bad class:reader class:outline={inline}>
   {#if !inline}
   <div class="head">
-    <button class="name" disabled={reader || bad} on:click={nameClick}>
+    <button class="heading" disabled={reader || bad} on:click={nameClick}>
       <Icon name={icon} size={12} />
       {#if !reader}<span class="title t-section">{title}</span>{/if}
     </button>
@@ -396,7 +396,7 @@
   .art:not(.reader) .head {
     border-bottom: 1px solid var(--edge);
   }
-  .name {
+  .heading {
     flex: 1;
     min-width: 0;
     display: flex;
@@ -409,10 +409,10 @@
     font: inherit;
     text-align: left;
   }
-  .name:not(:disabled) {
+  .heading:not(:disabled) {
     cursor: pointer;
   }
-  .name :global(svg) {
+  .heading :global(svg) {
     flex: none;
     color: var(--muted);
   }
@@ -445,36 +445,6 @@
   .tool:hover {
     background: var(--hover);
     color: var(--text);
-  }
-  .menu-pop {
-    width: 220px;
-    padding: var(--space);
-    overflow-y: auto;
-  }
-  .opt {
-    display: flex;
-    align-items: center;
-    gap: calc(var(--space) * 2);
-    width: 100%;
-    height: var(--h-field);
-    padding: 0 calc(var(--space) * 2);
-    background: transparent;
-    border: none;
-    border-radius: var(--radius-ctl);
-    color: var(--text);
-    text-align: left;
-    cursor: pointer;
-  }
-  .opt:hover {
-    background: var(--hover);
-  }
-  .opt .name {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: var(--fs-md);
   }
   .body {
     position: relative;

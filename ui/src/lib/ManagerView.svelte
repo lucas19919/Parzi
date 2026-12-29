@@ -415,24 +415,11 @@
   .sess.on .lead {
     color: var(--text);
   }
-  .spinner {
-    width: 12px;
-    height: 12px;
-    border-radius: 50%;
-    border: 1.6px solid color-mix(in srgb, var(--muted) 30%, transparent);
-    border-top-color: var(--text);
-    animation: spin 0.8s linear infinite;
-  }
   .wait-dot {
     width: 8px;
     height: 8px;
     border-radius: 50%;
     background: var(--warn);
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .spinner {
-      animation: none;
-    }
   }
   .name {
     flex: 0 1 auto;

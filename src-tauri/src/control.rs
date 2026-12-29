@@ -333,7 +333,6 @@ async fn dispatch(ctx: &Ctx, out: &Out, req: &Value) -> Value {
             parzi_runtime::rpc::session_show(&ctx.orch, req, op == "session.export")
         }
         "session.kill" => parzi_runtime::rpc::session_kill(&ctx.orch, req).await,
-        "session.fork" => parzi_runtime::rpc::session_fork(&ctx.orch, req),
         "session.rename" => parzi_runtime::rpc::session_rename(&ctx.orch, req),
         "session.delete" => session_delete(ctx, out, req).await,
         _ => fail(format!("unknown op `{op}`")),

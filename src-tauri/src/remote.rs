@@ -510,18 +510,6 @@ pub(crate) async fn send(
     Ok(tag(id))
 }
 
-pub(crate) async fn fork(
-    app: &AppHandle,
-    state: &RemoteState,
-    id: &str,
-) -> Result<SessionMeta, String> {
-    let v = call(app, state, "session.fork", json!({ "id": id })).await?;
-    v.get("session")
-        .cloned()
-        .and_then(tagged_meta)
-        .ok_or_else(|| "update Parzi on the server to fork there".into())
-}
-
 #[tauri::command]
 pub async fn remote_info(state: State<'_, RemoteState>) -> Result<Option<RemoteInfo>, String> {
     let alive = state

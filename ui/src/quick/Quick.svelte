@@ -52,7 +52,7 @@
 
   async function send() {
     const prompt = input.trim();
-    if (!prompt || sending) return;
+    if ((!prompt && !comp.attachments.length) || sending) return;
     if (!comp.model) {
       error = "Pick a model first";
       omnibar?.openModels();

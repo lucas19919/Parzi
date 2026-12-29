@@ -19,6 +19,7 @@
   import { api, type AgentRequest, type ChatEvent, type Proposal, type ProviderStatus, type Question, type SessionMeta, type TerminalInfo } from "./api";
   import { provideSessionLinks } from "./sessionLinks";
   import type { Approval } from "./live";
+  import { attachedPaths, saidIn } from "./format";
   import { splitQuotes } from "./oldQuotes";
   import QuoteCard from "./QuoteCard.svelte";
   import { splitQuoted, type Quote } from "./quotes";
@@ -65,15 +66,14 @@
     answered: { key: string; session?: string; text?: string };
     proposal: { session: string };
     reviseProposal: void;
-    edited: { text: string; quotes: Quote[] };
-    forked: void;
+    edited: { text: string; quotes: Quote[]; files: string[] };
     startDraft: void;
     removeDraft: void;
     retry: void;
     compact: void;
     reply: { text: string };
     openSession: { id: string };
-    rewind: { nth: number; text: string; quotes: Quote[] };
+    rewind: { nth: number; text: string; quotes: Quote[]; files: string[] };
     pickModel: void;
     showTerminal: { id: string };
   }>();
@@ -165,7 +165,7 @@
     marks,
     turns.flatMap((t, i) => {
       if (!t.user) return [];
-      const line = stripMarker(t.user.text).trim().split("\n")[0].trim();
+      const line = saidIn(t.user.text).trim().split("\n")[0].trim();
       const label = line.length > 80 ? `${line.slice(0, 79)}…` : line || "Your message";
       const tone = t.blocks.some((b) => b.kind === "error") ? "bad" : waitsOnYou && i === turns.length - 1 ? "wait" : "";
       return [{ key: t.key, label, tone } as (typeof marks)[number]];
@@ -353,23 +353,15 @@
   $: tailIdx = liveSegs.map((s) => s.kind).lastIndexOf("md");
   $: liveBlockHtml = tailIdx >= 0 ? liveHtml(String(liveSegs[tailIdx].body), $richReady) : [];
 
-  function attachedImages(text: string): string[] {
-    const m = /\[attached: ([^\]]+)\]/.exec(text);
-    return m ? m[1].split(",").map((s) => s.trim()).filter((s) => IMAGE.test(s)) : [];
-  }
-
-  function stripMarker(text: string): string {
-    return text
-      .replace(/\n?\[attached: [^\]]+\]/, "")
-      .replace(/\n*<side-task[^>]*>[\s\S]*?<\/side-task>\n*/, "")
-      .trimEnd();
-  }
-
   function imageUrl(name: string): Promise<string | null> {
     const key = `${folder}\n${name}`;
     let p = imageCache.get(key);
     if (!p) {
-      p = api.readImageDataUrl(name, folder).catch(() => null);
+      p = api.readImageDataUrl(name, folder).catch(() => {
+        // Not there yet, or for a moment: asked for again next time.
+        imageCache.delete(key);
+        return null;
+      });
       imageCache.set(key, p);
     }
     return p;
@@ -475,8 +467,9 @@
     <div class="turn" class:room={turn.key === freshKey && turn === last} data-turn={turn.key} data-mark={turn.user ? turn.key : undefined}>
       {#if turn.user}
         {@const u = turn.user}
-        {@const images = attachedImages(u.text)}
-        {@const asked = splitQuoted(stripMarker(u.text))}
+        {@const files = attachedPaths(u.text)}
+        {@const images = files.filter((f) => IMAGE.test(f))}
+        {@const asked = splitQuoted(saidIn(u.text))}
         {@const said = splitQuotes(asked.text)}
         <div class="row user">
           {#if asked.quotes.length}
@@ -491,14 +484,14 @@
                 <Icon name={copied === u.key ? "check" : "copy"} />
               </button>
             {/if}
-            <button class="copy" use:tooltip={"Edit in composer"} on:click={() => dispatch("edited", { text: said.text, quotes: asked.quotes })}>
+            <button class="copy" use:tooltip={"Edit in composer"} on:click={() => dispatch("edited", { text: said.text, quotes: asked.quotes, files })}>
               <Icon name="pencil" />
             </button>
             {#if userNth.has(u.key)}
               <button
                 class="copy"
                 use:tooltip={"Rewind: go on from before this message"}
-                on:click={() => dispatch("rewind", { nth: userNth.get(u.key) ?? 0, text: said.text, quotes: asked.quotes })}
+                on:click={() => dispatch("rewind", { nth: userNth.get(u.key) ?? 0, text: said.text, quotes: asked.quotes, files })}
               >
                 <Icon name="rewind" />
               </button>
@@ -560,9 +553,6 @@
                 </button>
                 <button class="copy" use:tooltip={"Save to projects"} on:click={() => save(b.text, b.key)}>
                   <Icon name={saved === b.key ? "check" : "project"} />
-                </button>
-                <button class="copy" use:tooltip={"Fork: go on in a copy of this thread"} on:click={() => dispatch("forked")}>
-                  <Icon name="fork" />
                 </button>
                 {#if !folded && workedLine(turn)}<span class="when">{workedLine(turn)}</span>{/if}
               </div>

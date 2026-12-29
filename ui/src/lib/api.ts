@@ -240,10 +240,11 @@ export const api = {
       parent: a.parent ?? null,
       worktree: a.worktree || null,
     }),
+  /** The files that cannot go with a message, each with why. */
+  checkAttachments: (cwd: string, paths: string[]) => invoke<[string, string][]>("check_attachments", { cwd, paths }),
   saveAnswer: (content: string) => invoke<NoteMeta>("brain_save_answer", { content }),
   deleteThread: (id: string) => invoke<number>("delete_thread", { id }),
   setPinned: (id: string, pinned: boolean) => invoke<SessionMeta>("set_session_pinned", { id, pinned }),
-  forkThread: (id: string) => invoke<SessionMeta>("fork_thread", { id }),
   rewindThread: (id: string, nth: number) => invoke<SessionMeta>("rewind_thread", { id, nth }),
   /** Sends the session's last message again to `model`, without a second copy in the thread. */
   resendLast: (a: { sessionId: string; model: string; cwd: string; effort: string; attachments: string[]; mode: string }) =>
@@ -262,8 +263,6 @@ export const api = {
   /** Moves a stopped session to another folder (a project, or a branch's worktree). */
   setSessionEnvironment: (id: string, cwd: string, project?: string | null) =>
     invoke<SessionMeta>("set_session_environment", { id, cwd, project: project || null }),
-  /** A project's plan: its goal and ordered targets, or null when it has none. */
-  /** The path of a project plan's markdown file. */
   approveTool: (key: string, session: string, allow: boolean) =>
     invoke<void>("approve_tool", { key, session, allow }),
   answerQuestion: (key: string, session: string, answer: string) =>

@@ -584,7 +584,8 @@ pub async fn stage_image(name: String, base64_data: String) -> Result<String, St
 fn stage_image_blocking(name: &str, base64_data: &str) -> Result<String, String> {
     use base64::Engine as _;
     const STAGE_MAX: usize = 8 * 1024 * 1024;
-    const KEEP: usize = 32;
+    /// Threads and drafts show these pictures from here, so only a very full folder loses its oldest.
+    const KEEP_BYTES: u64 = 1024 * 1024 * 1024;
     let ext = name.rsplit('.').next().unwrap_or("").to_lowercase();
     if !matches!(
         ext.as_str(),
@@ -611,16 +612,18 @@ fn stage_image_blocking(name: &str, base64_data: &str) -> Result<String, String>
         rd.flatten()
             .filter(|e| e.path().is_file())
             .filter_map(|e| {
-                e.metadata()
-                    .ok()
-                    .and_then(|m| m.modified().ok())
-                    .map(|t| (t, e.path()))
+                let m = e.metadata().ok()?;
+                Some((m.modified().ok()?, m.len(), e.path()))
             })
             .collect::<Vec<_>>()
     }) {
-        files.sort_by_key(|(t, _)| *t);
-        for (_, p) in files.iter().take(files.len().saturating_sub(KEEP)) {
-            let _ = std::fs::remove_file(p);
+        files.sort_by_key(|(t, ..)| std::cmp::Reverse(*t));
+        let mut held = 0;
+        for (_, len, p) in &files {
+            held += len;
+            if held > KEEP_BYTES {
+                let _ = std::fs::remove_file(p);
+            }
         }
     }
     Ok(dest.to_string_lossy().to_string())

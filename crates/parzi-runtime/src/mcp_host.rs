@@ -290,9 +290,9 @@ async fn dispatch(msg: &Value, host: &ToolHost) -> Option<Value> {
             let waits = name.starts_with("shell.")
                 || name.starts_with("ask.")
                 || matches!(name.as_str(), "session.spawn" | "session.send");
-            let call = host.call(&name, &args);
+            let call = host.call_seeing(&name, &args);
             tokio::pin!(call);
-            let (ok, output) = loop {
+            let (ok, output, pictures) = loop {
                 tokio::select! {
                     done = &mut call => break done,
                     () = tokio::time::sleep(SLOW_CALL), if !waits => tracing::warn!(
@@ -302,7 +302,9 @@ async fn dispatch(msg: &Value, host: &ToolHost) -> Option<Value> {
                     ),
                 }
             };
-            json!({"content": [{"type": "text", "text": output}], "isError": !ok})
+            let mut content = vec![json!({"type": "text", "text": output})];
+            content.extend(pictures);
+            json!({"content": content, "isError": !ok})
         }
         other => {
             return Some(json!({

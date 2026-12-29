@@ -1,4 +1,5 @@
 import type { ChatEvent } from "./api";
+import { saidIn } from "./format.ts";
 import { splitQuotes } from "./oldQuotes.ts";
 
 // What a side chat (or a side task) is told about the session it sits beside,
@@ -14,10 +15,7 @@ const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n).trimEnd(
 
 function plain(e: ChatEvent): string {
   if (e.kind !== "user" && e.kind !== "assistant") return "";
-  return splitQuotes(e.text)
-    .text.replace(/\n?\[attached: [^\]]+\]/, "")
-    .replace(/\n*<side-task[^>]*>[\s\S]*?<\/side-task>\n*/g, "")
-    .trim();
+  return saidIn(splitQuotes(e.text).text).trim();
 }
 
 /** The last few exchanges, oldest first, each clipped, within a budget. */

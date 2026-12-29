@@ -18,6 +18,7 @@ pub mod mcp_oauth;
 mod mcp_relay;
 pub mod orchestrator;
 pub mod osserve;
+mod pdf_pages;
 mod plan_tools;
 pub mod provision;
 pub mod remote;

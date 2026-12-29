@@ -226,6 +226,8 @@ function describe(rawName: string, rawArgs: unknown): ToolWords {
       return words("run", "Stopped a command", "Stopping a command");
     case "wait":
       return words("run", "Waited", "Waiting");
+    case "look":
+      return file("read", "Looked at", "Looking at", path, "a picture");
     // The web
     case "websearch":
     case "web_search":

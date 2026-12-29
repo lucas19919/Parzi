@@ -15,7 +15,7 @@ use sha2::{Digest, Sha256};
 pub enum Scope {
     /// Read sessions, notes and settings, and follow runs.
     Read,
-    /// Also send messages, stop and fork runs, answer approvals and questions.
+    /// Also send messages, stop runs, answer approvals and questions.
     Operate,
     /// Everything, including approving every tool at once, deleting sessions,
     /// changing settings and stopping the engine.

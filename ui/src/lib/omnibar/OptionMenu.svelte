@@ -32,45 +32,8 @@
 </div>
 
 <style>
-  .menu-pop {
-    width: 260px;
-    padding: var(--space);
-    overflow-y: auto;
-  }
   .tick {
     display: inline-flex;
     color: var(--text);
-  }
-  .opt {
-    display: flex;
-    align-items: center;
-    gap: calc(var(--space) * 2);
-    width: 100%;
-    height: var(--h-field);
-    padding: 0 calc(var(--space) * 2);
-    background: transparent;
-    border: none;
-    border-radius: var(--radius-ctl);
-    color: var(--text);
-    text-align: left;
-    cursor: pointer;
-  }
-  .opt:hover:not(.on) {
-    background: var(--hover);
-  }
-  .opt.on {
-    background: var(--selected);
-  }
-  .opt.on :global(svg) {
-    color: var(--accent);
-  }
-  .opt:disabled {
-    opacity: var(--disabled);
-    cursor: default;
-  }
-  .name {
-    flex: 1;
-    min-width: 0;
-    font-size: var(--fs-md);
   }
 </style>

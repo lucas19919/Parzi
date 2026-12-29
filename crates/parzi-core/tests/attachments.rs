@@ -1,4 +1,4 @@
-use parzi_core::context::{encode_image, image_media_type, read_attachments};
+use parzi_core::context::{attachment_problem, encode_image, image_media_type, read_attachments};
 
 fn write(dir: &std::path::Path, name: &str, bytes: &[u8]) -> String {
     std::fs::write(dir.join(name), bytes).unwrap();
@@ -63,4 +63,34 @@ fn oversized_image_downscales_to_jpeg() {
     let img = encode_image("big.png", &buf).unwrap();
     assert_eq!(img.media_type, "image/jpeg");
     assert!(!img.data_b64.is_empty());
+}
+
+#[test]
+fn a_file_that_cannot_go_says_why_and_the_rest_do() {
+    let dir = tempfile::tempdir().unwrap();
+    let at = |name: &str| dir.path().join(name).to_string_lossy().into_owned();
+    std::fs::write(at("notes.txt"), "hello").unwrap();
+    std::fs::write(at("tool.bin"), [1u8, 0, 2]).unwrap();
+    std::fs::create_dir(at("folder")).unwrap();
+    let big = std::fs::File::create(at("huge.png")).unwrap();
+    big.set_len(21 * 1024 * 1024).unwrap();
+
+    assert_eq!(attachment_problem(dir.path(), "notes.txt"), None);
+    assert_eq!(attachment_problem(dir.path(), "folder"), None);
+    assert!(attachment_problem(dir.path(), "gone.txt").is_some());
+    assert!(attachment_problem(dir.path(), "huge.png")
+        .unwrap()
+        .contains("20 MB"));
+
+    let names = ["huge.png", "notes.txt", "tool.bin", "folder"].map(String::from);
+    let got = read_attachments(dir.path(), &names);
+    let kept: Vec<_> = got.iter().map(|f| f.path.as_str()).collect();
+    assert_eq!(kept, ["notes.txt", "tool.bin", "folder"]);
+    assert_eq!(got[0].snippet, "hello");
+    assert!(
+        got[1].snippet.contains("Not a text file"),
+        "{}",
+        got[1].snippet
+    );
+    assert!(got[2].snippet.contains("A folder"), "{}", got[2].snippet);
 }

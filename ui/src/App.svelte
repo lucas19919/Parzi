@@ -24,7 +24,7 @@
   import { EMPTY_PANE, INFO_TAB, keepsPane, paneMode, savePanes } from "./lib/sidePane";
   import {
     bindComposerFocus, infoDefault, infoWidth, narrow, notePaneView, paneAdd, paneClose,
-    paneChatStarted, paneChatModel, paneSubagent, paneContext, paneDocs, paneForgetTerminals, paneMeetsInfo, paneNewTab, paneOpenFile, panes,
+    paneSubagent, paneContext, paneDocs, paneForgetTerminals, paneMeetsInfo, paneNewTab, paneOpenFile, panes,
     paneShell, paneTerminal, showTerminal,
     paneWidth, pickPane, resizePane, setPaneMode, toggleInfo, togglePane, DRAWER_ROOM, INFO_MAX, INFO_MIN, PANE_MAX, PANE_MIN,
   } from "./lib/paneStore";
@@ -60,6 +60,7 @@
   import { keyedToast, toast, toastError } from "./lib/toast";
   import { nameOf } from "./lib/providerRows";
   import { follower, type Place } from "./lib/follow";
+  import { asksOf, waits } from "./lib/live";
   import ToEnd from "./lib/ToEnd.svelte";
 
   import { echoOf, isPaused, phaseOf, tabKey, workingSet } from "./lib/sendState";
@@ -67,7 +68,7 @@
 
   import { deskRows } from "./lib/desk";
   import { appActions, onKey, shortcut, type CommandHost } from "./lib/commands";
-  import { announce, answerProposal, bindSessionHost, clearFinishedSessions, compact, dropQueued, fillDraft, fork, keepDraft, moveQueued, noteBranch, noteThreads, permissionMode, persistDrafts, pinSession, relocated, remove, resumeQueue, retryLast, rewindTo, send, sendHeldNow, sendReply, session, settle, showDraft, showSession, sideTask, startDraft, stop, threadList, unhold } from "./lib/sessionController";
+  import { announce, answerProposal, bindSessionHost, clearFinishedSessions, compact, dropQueued, fillDraft, keepDraft, moveQueued, noteBranch, noteThreads, permissionMode, persistDrafts, pinSession, relocated, remove, resumeQueue, retryLast, rewindTo, send, sendHeldNow, sendReply, session, settle, showDraft, showSession, sideTask, startDraft, stop, threadList, unhold } from "./lib/sessionController";
 
   const reduced = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   const motion = reduced ? { duration: 0 } : { duration: DUR, easing: easeOut };
@@ -180,16 +181,10 @@
   $: hasSession = tab.kind === "session" && (!!shown || sending || events.length > 0);
   $: remoteOn = tab.kind === "session" && tab.sessionId ? isRemote(tab.sessionId) : !!$remoteInfo && (comp.remote ?? preferRemote);
   $: folder = remoteOn ? "" : tab.kind === "session" && tab.sessionId ? (meta?.cwd ?? "") : (tab.cwd ?? "");
-  $: approval = approvals.find((a) => a.session === shown) ?? null;
-  // A plan the agent proposed waits on the session (meta.proposal) and shows
-  // where a question would; its answer goes as the next message. A question
-  // from a tool call comes first.
-  $: openQuestion = questions.find((q) => q.session === shown) ?? null;
-  $: proposal = !openQuestion && !!shown && meta?.id === shown && meta.proposal?.items?.length ? meta.proposal : null;
-  $: openRequest = requests.find((r) => r.session === shown) ?? null;
+  // What the session on screen waits on the person for.
+  $: openAsks = asksOf(shown, { approvals, questions, requests, terminals: $terminalList, meta });
   // Terminals an agent opened that wait for the person.
   $: askingTerminals = waitingFor($terminalList).flatMap((t) => (t.session ? [{ ...t, session: t.session }] : []));
-  $: openTerminal = askingTerminals.find((t) => t.session === shown) ?? null;
   $: asks = [
     ...questions,
     ...requests.map((r) => ({ key: r.key, session: r.session, question: r.request, options: [] })),
@@ -418,7 +413,11 @@
     paneForgetTerminals(new Set($terminalList.map(paneIdOf)), hasInfo);
     const placed = new Set(Object.values($panes).flatMap((p) => p.items.map((i) => i.id)));
     for (const t of homeless($terminalList, placed)) {
-      const home = t.session ? $tabs.find((x) => x.kind === "session" && !x.pane && x.sessionId === t.session)?.id : paneHere && !setupOpen ? paneKey : "";
+      // Its session's own tab, or the one whose pane has it as a side chat.
+      const home = t.session
+        ? ($tabs.find((x) => x.kind === "session" && !x.pane && x.sessionId === t.session)?.id ??
+          Object.keys($panes).find((k) => $panes[k].items.some((i) => i.session === t.session)))
+        : paneHere && !setupOpen ? paneKey : "";
       if (home) paneTerminal(t, home);
     }
     // A shell the person left with `exit` takes its tab along; one that
@@ -484,7 +483,7 @@
     remoteAvailable: pageStage ? "" : ($remoteInfo?.host ?? ""),
     contextUsed: pageStage ? 0 : context.used,
     contextLimit: pageStage ? 0 : context.limit,
-    compacting,
+    compacting: !!compacting && compacting === sideId,
     streaming: pageStage ? !!sideId && working.has(sideId) : streaming,
     threads,
     running: working,
@@ -567,12 +566,8 @@
     liveEvents: live.events,
     draft: meta?.status === "draft" ? { title: meta.title, brief: meta.brief ?? "" } : null,
     draftStarting: sending,
-    approval,
-    question: openQuestion,
-    proposal,
-    request: openRequest,
-    terminal: openTerminal,
-    askerTitle: threads.find((t) => t.id === (openQuestion?.session ?? openRequest?.session ?? approval?.session ?? shown))?.title ?? "",
+    ...openAsks,
+    askerTitle: threads.find((t) => t.id === shown)?.title ?? "",
     agentName: nameOf(threads.find((t) => t.id === shown)?.model.split("/")[0] ?? ""),
     streaming,
     session: shown ?? "",
@@ -734,7 +729,6 @@
 
   function onCommand(name: string) {
     if (name === "new") newSession();
-    else if (name === "fork") void fork();
     else if (name === "compact") void compact();
     else if (name === "stop") void stop();
     else if (name === "settings") openSettings();
@@ -863,7 +857,6 @@
     void loadRemoteInfo().catch(() => {});
     const unRemote = watchRemote({
       remoteOn: () => remoteOn,
-      shown: () => shown,
       settingsChanged: () => void api.getConfig().then(applyPolicy).catch(() => {}),
     });
     // Each load stands alone: one failing must not leave the others undone.
@@ -1046,15 +1039,15 @@
                   }}
                   on:edited={(e) => {
                     comp.input = e.detail.text;
+                    comp.attachments = e.detail.files;
                     comp = comp;
                     omnibar?.focus();
                     toast("Loaded into composer. Edit and send.");
                   }}
-                  on:forked={() => fork()}
                   on:retry={retryLast}
-                  on:compact={compact}
+                  on:compact={() => void compact()}
                   on:reply={(e) => void sendReply(e.detail.text)}
-                on:rewind={(e) => void rewindTo(e.detail.nth, e.detail.text)}
+                on:rewind={(e) => void rewindTo(e.detail.nth, e.detail.text, e.detail.files)}
                 on:pickModel={pickAndRetry}
                   on:openSession={(e) => openSession(e.detail.id)}
                   on:showTerminal={(e) => showTerminal(e.detail.id)}
@@ -1062,7 +1055,7 @@
               </div>
                 {/if}
               {/each}
-              <ToEnd show={threadUp && moreBelow} waits={!!(approval ?? openQuestion ?? proposal ?? openRequest ?? openTerminal)} on:click={() => follow.toBottom(true)} />
+              <ToEnd show={threadUp && moreBelow} waits={waits(openAsks)} on:click={() => follow.toBottom(true)} />
             </div>
             {/if}
             </section>
@@ -1104,15 +1097,14 @@
               on:resume={(e) => patchTab(e.detail.id, { crashed: undefined })}
               on:attach={(e) => void attachShot(e.detail.id)}
               chat={sessionHasInfo && shown ? { parent: shown, title: meta?.title || tab.title, model: comp.model, effort: comp.effort } : null}
-              on:chatStarted={(e) => paneChatStarted(e.detail.id, e.detail.session)}
-              on:chatModel={(e) => paneChatModel(e.detail.id, e.detail.model, e.detail.effort)}
+              on:settings={(e) => openSettings(e.detail.section)}
               on:openSession={(e) => openSession(e.detail.id)}
             >
               <svelte:fragment slot="info">
                 <SessionInfo
                   {...infoProps}
                   on:openSession={(e) => openSession(e.detail.id)}
-                  on:compact={compact}
+                  on:compact={() => void compact()}
                   on:moved={(e) => relocated(e.detail.meta)}
                   on:branchChanged={(e) => branchChanged(e.detail.branch)}
                   on:toggleRemote={(e) => setRemote(e.detail.on)}
@@ -1162,7 +1154,7 @@
             comp = comp;
           }}
           hero={!hasSession && !coverOn}
-          hint={proposal ? "Say what to change, or accept the plan above" : ""}
+          hint={!!shown && compacting === shown ? "Summarising the conversation…" : openAsks.proposal ? "Say what to change, or accept the plan above" : ""}
           {project}
           queue={heldRows}
           queuePaused={queueIsPaused}
@@ -1175,7 +1167,7 @@
           on:sideHeld={(e) => void sideTask(true, e.detail.id)}
           on:sendHeldNow={(e) => void sendHeldNow(e.detail.id)}
           canSide={tab.kind === "session" && !!tab.sessionId}
-          on:stop={stop}
+          on:stop={() => stop()}
           on:command={(e) => onCommand(e.detail.name)}
           on:unavailable={() => openSettings(remoteOn ? "remote" : "providers")}
           on:folder={(e) => patchTab(tab.id, { cwd: e.detail.path })}

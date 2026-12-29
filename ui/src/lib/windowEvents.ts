@@ -7,11 +7,12 @@ import { onBrowser, onBrowserAsk, onBrowserKey, onBrowserOpen, onDesk, onOpenFil
 import { IS_MD } from "./appRules";
 import { addPrompt } from "./browserState";
 import type { DeskCmd } from "./desk";
+import { boxAt, taking } from "./dropFiles";
 import type { OpenFileDetail, OpenNoteDetail } from "./links";
 import type { OpenFileOpts, OpenNoteOpts } from "./openers";
 import { refreshUsage } from "./providerStore";
-import { isRemote, onRemoteStatus, refreshRemoteBoard } from "./remote";
-import { onEvent, refreshThreads, reload } from "./sessionController";
+import { onRemoteStatus, refreshRemoteBoard } from "./remote";
+import { onEvent, refreshThreads, reloadRemote } from "./sessionController";
 import type { ArtifactDoc } from "./tabs";
 import { toast } from "./toast";
 
@@ -48,14 +49,19 @@ export function listenWindow(h: WindowHandlers): () => void {
   const unKey = onBrowserKey((name) => h.shortcut(name));
   const unAsk = onBrowserAsk((a) => addPrompt({ ...a }));
   const unOpenFiles = onOpenFiles(() => h.pendingFiles());
-  // Markdown files dropped on the window open on their own.
+  // Files dropped on the window go to a composer. Markdown dropped beside
+  // the composers opens on its own instead.
   let unDrop: Unlisten | null = null;
   try {
-    unDrop = getCurrentWebview().onDragDropEvent((ev) => {
-      if (ev.payload.type !== "drop") return;
-      for (const p of ev.payload.paths) {
-        if (IS_MD.test(p)) h.openFile(p, { standalone: true });
-      }
+    unDrop = getCurrentWebview().onDragDropEvent(({ payload: p }) => {
+      if (p.type === "leave") return taking.set(null);
+      const at = boxAt(p.position.x / devicePixelRatio, p.position.y / devicePixelRatio);
+      if (p.type !== "drop") return taking.set(at?.box ?? null);
+      taking.set(null);
+      const opens = p.paths.filter((path) => IS_MD.test(path) && !at?.exact);
+      for (const path of opens) h.openFile(path, { standalone: true });
+      const goes = p.paths.filter((path) => !opens.includes(path));
+      if (goes.length) at?.box.add(goes);
     });
   } catch {}
   const onBg = (e: Event) => h.background((e as CustomEvent<string>).detail);
@@ -110,7 +116,7 @@ export function pollUsage(): () => void {
 }
 
 /** Follows the remote machine: says what it is doing, and reloads what it changed. */
-export function watchRemote(h: { remoteOn(): boolean; shown(): string | null; settingsChanged(): void }): () => void {
+export function watchRemote(h: { remoteOn(): boolean; settingsChanged(): void }): () => void {
   let remoteDown = false;
   const un = onRemoteStatus((s) => {
     if (s.state === "updating" || s.state === "ready") toast(s.detail);
@@ -124,7 +130,7 @@ export function watchRemote(h: { remoteOn(): boolean; shown(): string | null; se
     if (s.state === "up" || s.state === "resync" || s.state === "ready") {
       void refreshThreads();
       if (h.remoteOn()) void refreshRemoteBoard().catch(() => {});
-      if (isRemote(h.shown())) void reload();
+      reloadRemote();
     }
     if (s.state === "synced") void refreshThreads();
     if (s.state === "settings") h.settingsChanged();

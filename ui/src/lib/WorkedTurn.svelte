@@ -1,5 +1,5 @@
 <script lang="ts">
-  import Icon from "./Icon.svelte";
+  import FoldLine from "./FoldLine.svelte";
   import RunBlock from "./RunBlock.svelte";
   import Said from "./Said.svelte";
   import Thinking from "./Thinking.svelte";
@@ -18,10 +18,7 @@
 </script>
 
 <div class="worked">
-  <button class="head" aria-expanded={open} on:click={() => (open = !open)}>
-    <span class="chev" class:open><Icon name="chevDown" size={12} /></span>
-    <span class="verb">{line || "Worked"}</span>
-  </button>
+  <FoldLine {open} line={line || "Worked"} on:click={() => (open = !open)} />
   <div class="fold" class:open inert={!open}>
     <div class="fold-in">
       {#if drawn}
@@ -48,43 +45,6 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
-  }
-  .head {
-    align-self: flex-start;
-    display: inline-flex;
-    align-items: center;
-    gap: calc(var(--space) * 2);
-    max-width: 100%;
-    min-height: var(--h);
-    padding: 0;
-    background: none;
-    border: none;
-    color: var(--muted);
-    font: inherit;
-    font-size: var(--fs-md);
-    text-align: left;
-    cursor: pointer;
-  }
-  .head:hover {
-    color: var(--text);
-  }
-  .chev {
-    display: inline-flex;
-    flex: none;
-    width: 16px;
-    justify-content: center;
-    color: var(--faint);
-    transform: rotate(-90deg);
-    transition: transform var(--dur) var(--ease-out);
-  }
-  .chev.open {
-    transform: none;
-  }
-  .verb {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   /* The turn as it was, on a rail under the line. */
   .parts {

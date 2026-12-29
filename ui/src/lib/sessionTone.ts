@@ -16,7 +16,3 @@ export function sessionTone(s: SessionMeta, running: ReadonlySet<string>, waitin
   return r.end === "completed" ? "ok" : "idle";
 }
 
-/** A branch everyone shares, so no PR or plan belongs to it. */
-export function isTrunk(branch: string): boolean {
-  return ["", "main", "master", "head"].includes(branch.trim().toLowerCase());
-}

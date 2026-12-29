@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addressKind, artifactTab, ensureComposer, folderName, hostOf, isExplicitUrl, isRestorableFilePath, placeTab, sessionTab, pageTab, toAddress, restoreTab } from "../src/lib/tabs.ts";
+import { addressKind, artifactTab, ensureComposer, folderName, hostOf, isRestorableFilePath, placeTab, sessionTab, pageTab, toAddress, restoreTab } from "../src/lib/tabs.ts";
 
 test("hostOf strips protocol and path", () => {
   assert.equal(hostOf("https://github.com/lucas/parzi"), "github.com");
@@ -20,12 +20,6 @@ test("toAddress builds https or search fallback", () => {
   assert.equal(toAddress("https://example.com/x"), "https://example.com/x");
   assert.equal(toAddress("example.com"), "https://example.com");
   assert.equal(toAddress("hello world"), "https://duckduckgo.com/?q=hello%20world");
-});
-
-test("isExplicitUrl is strict", () => {
-  assert.equal(isExplicitUrl("https://example.com/x"), true);
-  assert.equal(isExplicitUrl("example.com"), false);
-  assert.equal(isExplicitUrl("hello world"), false);
 });
 
 test("folderName takes the leaf", () => {

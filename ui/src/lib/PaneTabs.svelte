@@ -124,14 +124,6 @@
     border-radius: 50%;
     background: var(--warn);
   }
-  .spinner {
-    width: 11px;
-    height: 11px;
-    border-radius: 50%;
-    border: 1.6px solid color-mix(in srgb, var(--muted) 30%, transparent);
-    border-top-color: var(--muted);
-    animation: spin 0.8s linear infinite;
-  }
   .title {
     min-width: 0;
     overflow: hidden;

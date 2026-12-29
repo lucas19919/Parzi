@@ -123,12 +123,10 @@ pub async fn send_message(
 ) -> Result<String, String> {
     let effort =
         parzi_runtime::orchestrator::normalize_effort(effort.as_deref().unwrap_or("medium"));
-    let attached = {
-        let (cwd, paths) = (cwd.clone(), attachments.unwrap_or_default());
-        tauri::async_runtime::spawn_blocking(move || read_attachments(&cwd, &paths))
-            .await
-            .map_err(|e| e.to_string())?
-    };
+    let attached = read_attached(&cwd, attachments).await?;
+    if prompt.trim().is_empty() && attached.is_empty() {
+        return Err("Nothing was sent: the attached files could not be read.".into());
+    }
     let mut adopted = None;
     if let Some((device, sid)) = session_id.as_deref().and_then(mirror_id) {
         adopted = Some(remote::adopt(&state.app, &far, device, sid).await?);
@@ -220,38 +218,45 @@ pub(crate) async fn project_for(cwd: &str) -> String {
         .unwrap_or_else(|| "default".into())
 }
 
-const ATTACH_MAX: u64 = 20 * 1024 * 1024;
-
-fn read_attachments(cwd: &str, paths: &[String]) -> Vec<parzi_core::context::AttachedFile> {
-    let base = if cwd.is_empty() {
+fn attach_base(cwd: &str) -> std::path::PathBuf {
+    if cwd.is_empty() {
         std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."))
     } else {
         std::path::PathBuf::from(cwd)
-    };
-    if crate::files::remote_or_device(&base.to_string_lossy()) {
-        return vec![];
     }
-    let fit: Vec<String> = paths
-        .iter()
-        .filter(|p| {
-            let full = base.join(p.as_str());
-            if crate::files::remote_or_device(p)
-                || crate::files::remote_or_device(&full.to_string_lossy())
-            {
-                tracing::warn!("attachment skipped: network or device path");
-                return false;
-            }
-            match std::fs::metadata(&full) {
-                Ok(m) if m.len() > ATTACH_MAX => {
-                    tracing::warn!("attachment skipped: {} is over 20 MiB", full.display());
-                    false
-                }
-                _ => true,
-            }
-        })
-        .cloned()
-        .collect();
-    parzi_core::context::read_attachments(&base, &fit)
+}
+
+async fn read_attached(
+    cwd: &str,
+    paths: Option<Vec<String>>,
+) -> Result<Vec<parzi_core::context::AttachedFile>, String> {
+    let (base, paths) = (attach_base(cwd), paths.unwrap_or_default());
+    tauri::async_runtime::spawn_blocking(move || {
+        parzi_core::context::read_attachments(&base, &paths)
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/// The files that cannot go with a message, each with why, so the composer
+/// says so when they are attached rather than leave them out unseen.
+#[tauri::command]
+pub async fn check_attachments(
+    cwd: String,
+    paths: Vec<String>,
+) -> Result<Vec<(String, String)>, String> {
+    let base = attach_base(&cwd);
+    tauri::async_runtime::spawn_blocking(move || {
+        paths
+            .into_iter()
+            .filter_map(|p| {
+                let why = parzi_core::context::attachment_problem(&base, &p)?;
+                Some((p, why.to_string()))
+            })
+            .collect()
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -288,22 +293,6 @@ pub async fn compact_thread(
 }
 
 #[tauri::command]
-pub async fn fork_thread(
-    state: State<'_, AppState>,
-    far: State<'_, RemoteState>,
-    id: String,
-) -> Result<SessionMeta, String> {
-    if let Some((device, sid)) = mirror_id(&id) {
-        let new = remote::adopt(&state.app, &far, device, sid).await?;
-        return remote::thread(&state.app, &far, &new).await.map(|(m, _)| m);
-    }
-    if let Some(rid) = remote_id(&id) {
-        return remote::fork(&state.app, &far, rid).await;
-    }
-    state.orch.fork(&id, None).map_err(|e| e.to_string())
-}
-
-#[tauri::command]
 pub async fn rewind_thread(
     state: State<'_, AppState>,
     id: String,
@@ -335,12 +324,7 @@ pub async fn resend_last(
     }
     let effort =
         parzi_runtime::orchestrator::normalize_effort(effort.as_deref().unwrap_or("medium"));
-    let attached = {
-        let (cwd, paths) = (cwd.clone(), attachments.unwrap_or_default());
-        tauri::async_runtime::spawn_blocking(move || read_attachments(&cwd, &paths))
-            .await
-            .map_err(|e| e.to_string())?
-    };
+    let attached = read_attached(&cwd, attachments).await?;
     let approver: Arc<dyn Approver> = Arc::new(GuiApprover {
         app: state.app.clone(),
         pending: state.pending.clone(),

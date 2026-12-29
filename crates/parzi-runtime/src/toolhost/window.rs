@@ -62,25 +62,26 @@ impl ToolHost {
         body
     }
 
-    fn save_jpeg(&self, v: &Value, prefix: &str) -> (bool, String) {
+    fn save_jpeg(&self, id: &str, v: &Value, prefix: &str) -> (bool, String) {
         let bytes = match crate::desk::shot_bytes(v) {
             Ok(b) => b,
             Err(e) => return (false, e),
         };
         match crate::desk::save_shot(&self.p.session_id, prefix, &bytes) {
-            Ok(path) => (
-                true,
-                format!(
-                    "saved {} ({:.0} KiB). Open it with your Read tool to see the pixels",
-                    path.display(),
-                    bytes.len() as f64 / 1024.0
-                ),
-            ),
+            Ok(path) => {
+                let what = format!("Screenshot, saved as {}", path.display());
+                (true, self.show(id, &what, vec![path]))
+            }
             Err(e) => (false, e),
         }
     }
 
-    pub(super) async fn execute_browser(&self, name: &str, args: &Value) -> (bool, String) {
+    pub(super) async fn execute_browser(
+        &self,
+        id: &str,
+        name: &str,
+        args: &Value,
+    ) -> (bool, String) {
         let op = match name {
             "browser.open" => return self.browser_open(args).await,
             "browser.tabs" => return self.browser_tabs(args).await,
@@ -97,7 +98,7 @@ impl ToolHost {
             }
             "browser.shot" => {
                 return match self.desk_call("tab.shot", self.page_body(args)).await {
-                    Ok(v) => self.save_jpeg(&v, "shot"),
+                    Ok(v) => self.save_jpeg(id, &v, "shot"),
                     Err(e) => (false, e),
                 }
             }
@@ -239,7 +240,7 @@ impl ToolHost {
         (true, text.to_string())
     }
 
-    pub(super) async fn execute_desk(&self, name: &str, args: &Value) -> (bool, String) {
+    pub(super) async fn execute_desk(&self, id: &str, name: &str, args: &Value) -> (bool, String) {
         let s = |k: &str| {
             args.get(k)
                 .and_then(Value::as_str)
@@ -288,7 +289,7 @@ impl ToolHost {
             "desk.screenshot" => {
                 let body = serde_json::json!({ "session": self.p.session_id });
                 match self.desk_call("desk.screenshot", body).await {
-                    Ok(v) => self.save_jpeg(&v, "desk"),
+                    Ok(v) => self.save_jpeg(id, &v, "desk"),
                     Err(e) => (false, e),
                 }
             }

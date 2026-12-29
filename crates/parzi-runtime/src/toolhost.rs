@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use parzi_core::config::ParziConfig;
@@ -9,10 +11,10 @@ use tokio_util::sync::CancellationToken;
 
 use crate::handler::{HarnessBridge, RunEvent, RunSink};
 use crate::tools::{
-    bool_arg, current_name, is_brain_tool, is_browser_tool, is_desk_tool, is_models_tool,
-    is_plan_tool, is_project_tool, is_question_tool, is_session_tool, is_shell_tool, is_ui_tool,
-    is_wait_tool, window_tool_offered, ApprovalMode, Approver, Asker, CallNames, ToolDef,
-    ToolExecutor,
+    bool_arg, current_name, is_brain_tool, is_browser_tool, is_desk_tool, is_look_tool,
+    is_models_tool, is_plan_tool, is_project_tool, is_question_tool, is_session_tool,
+    is_shell_tool, is_ui_tool, is_wait_tool, window_tool_offered, ApprovalMode, Approver, Asker,
+    CallNames, ToolDef, ToolExecutor,
 };
 
 pub struct ToolHostParts {
@@ -34,6 +36,7 @@ pub struct ToolHostParts {
 mod calls;
 mod desk_text;
 mod gate;
+mod look;
 mod notes;
 mod paths;
 mod projects;
@@ -57,6 +60,12 @@ pub struct ToolHost {
     moved_to: std::sync::Mutex<Option<String>>,
     /// How the agent calls Parzi's tools, for messages that name one.
     names: CallNames,
+    /// Pictures in a tool's result reach this agent's model.
+    sees_results: bool,
+    /// What a call puts before the agent, by call, until its result goes out.
+    shown: std::sync::Mutex<HashMap<String, Vec<PathBuf>>>,
+    /// Pictures for the next message, each with what it is.
+    waiting: std::sync::Mutex<Vec<(String, PathBuf)>>,
 }
 
 impl ToolHost {
@@ -67,14 +76,23 @@ impl ToolHost {
             relay: tokio::sync::OnceCell::new(),
             moved_to: std::sync::Mutex::new(None),
             names: CallNames::default(),
+            sees_results: false,
+            shown: std::sync::Mutex::default(),
+            waiting: std::sync::Mutex::default(),
         }
     }
 
-    /// Names Parzi's tools in refusals and errors the way this agent calls them.
+    /// Names Parzi's tools in refusals and errors the way this agent calls
+    /// them, and hands it pictures the way it can see them.
     #[must_use]
     pub fn calling_as(mut self, provider: &str) -> Self {
         self.names = CallNames::for_agent(provider);
+        self.sees_results = parzi_providers::sees_tool_pictures(provider);
         self
+    }
+
+    pub(crate) fn names(&self) -> &CallNames {
+        &self.names
     }
 
     /// Parzi runs this session's shell, so the agent's own shell tools are refused.
@@ -119,6 +137,19 @@ impl ToolHost {
     }
 
     pub async fn call(&self, name: &str, args: &Value) -> (bool, String) {
+        let (ok, output, _) = self.call_seeing(name, args).await;
+        (ok, output)
+    }
+
+    /// A call with the pictures it shows, as MCP content.
+    pub(crate) async fn call_seeing(&self, name: &str, args: &Value) -> (bool, String, Vec<Value>) {
+        let id = uuid::Uuid::new_v4().to_string();
+        let (ok, output) = self.call_as(&id, name, args).await;
+        let pictures = self.shown_by(&id);
+        (ok, output, pictures)
+    }
+
+    async fn call_as(&self, id: &str, name: &str, args: &Value) -> (bool, String) {
         let name = current_name(name);
         // app.do with no action lists the actions: app.actions in the window.
         let name = if name == "app.do"
@@ -137,7 +168,6 @@ impl ToolHost {
             note
         });
         let args = &args;
-        let id = uuid::Uuid::new_v4().to_string();
         if name == "ui.show_file" {
             return self.show_file(args).await;
         }
@@ -160,7 +190,7 @@ impl ToolHost {
             if let Some(reason) = denied {
                 return Err(format!("blocked by a workspace hook: {reason}"));
             }
-            Ok(self.execute_inner(&id, name, args).await)
+            Ok(self.execute_inner(id, name, args).await)
         };
         let (ok, mut output) = tokio::select! {
             r = guarded => match r {
@@ -224,9 +254,9 @@ impl ToolHost {
                 return self.execute_app(id, name, args).await;
             }
             if is_desk_tool(name) {
-                return self.execute_desk(name, args).await;
+                return self.execute_desk(id, name, args).await;
             }
-            return self.execute_browser(name, args).await;
+            return self.execute_browser(id, name, args).await;
         }
         if let Some(refused) = self.unavailable(name).await {
             return refused;
@@ -311,6 +341,9 @@ impl ToolHost {
         }
         if is_wait_tool(name) {
             return self.execute_wait(args).await;
+        }
+        if is_look_tool(name) {
+            return self.look(id, args).await;
         }
         if let Err(why) = self.approved(id, name, args).await {
             return self.refused(name, why);

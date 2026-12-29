@@ -627,10 +627,15 @@ const mockNotices = {
   cleared: [] as string[],
   waiting: 0,
   badge: "",
-  /** Answers that reached the engine. */
+  /** Messages that reached the engine, then answers. */
+  sends: [] as unknown[],
   got: [] as unknown[],
   click: (c: Record<string, string>) => say("parzi://notice", { id: "", session: "", action: "open", text: "", ...c }),
-  event: (e: unknown) => say("parzi://run-event", e),
+  event: (e: Record<string, unknown>) => {
+    // The engine keeps a failed run's error in the thread.
+    if (e.kind === "error" && e.error !== "cancelled") (said[e.session as string] ??= []).push({ kind: "error", class: "rate_limit", message: e.error });
+    return say("parzi://run-event", e);
+  },
 };
 (window as unknown as { mockNotices: typeof mockNotices }).mockNotices = mockNotices;
 
@@ -910,13 +915,20 @@ const handlers: Record<string, (a: Record<string, unknown>) => unknown> = {
     return { label: "box", user: "dev", host: "box.example.net", version: "0.1.32", linked_at: Date.now(), alive: true, synced_at: Date.now(), device: "pc" };
   },
   // ?late=1: a new session's run has not recorded the message yet when the app reloads.
+  read_image_data_url: () => `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="teal"/><circle cx="160" cy="100" r="60" fill="gold"/></svg>')}`,
+  stage_image: (a) => `C:/mock/attachments/${a.name}`,
+  check_attachments: (a) => (a.paths as string[]).filter((p) => /huge/.test(p)).map((p) => [p, "pictures over 20 MB do not go"]),
   resend_last: (a) => {
+    mockNotices.sends.push(a);
     if (runMs) startRun(a.sessionId as string, "");
   },
   send_message: (a) => {
+    mockNotices.sends.push(a);
     const sid = (a.sessionId as string | null) ?? (a.parent ? `side-${Date.now()}` : params.get("late") ? "s-new" : "s1");
-    if (params.get("answer")) answerRun(sid, a.prompt as string);
-    else if (runMs) startRun(sid, a.prompt as string);
+    const files = a.attachments as string[];
+    const prompt = files?.length ? `${a.prompt}\n[attached: ${files.join(", ")}]` : (a.prompt as string);
+    if (params.get("answer")) answerRun(sid, prompt);
+    else if (runMs) startRun(sid, prompt);
     return sid;
   },
 };

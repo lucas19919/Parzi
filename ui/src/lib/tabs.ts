@@ -185,11 +185,6 @@ export function toAddress(raw: string): string {
   }
 }
 
-export function isExplicitUrl(raw: string): boolean {
-  const t = raw.trim();
-  return /^https?:\/\/\S+$/i.test(t) || /^(localhost|127\.0\.0\.1):\d+(\/\S*)?$/i.test(t);
-}
-
 export function folderName(path: string): string {
   const parts = path.replace(/[/\\]+$/, "").split(/[/\\]/);
   return parts[parts.length - 1] || path;

@@ -6,6 +6,20 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+- Every agent can now see pictures and the pages of a PDF: scans, handwriting, formulas and figures, too. Antigravity could not open either by itself; Parzi now draws the pages and puts them in front of it.
+- Screenshots an agent takes reach it as pictures, whichever agent it is.
+- A side chat works like the main chat. It keeps what you typed, attached and quoted when you look at another tab, queues what you send while it works, shows every request and plan, runs on the same computer as its session, and knows /compact, /new, /stop and /settings.
+- Fixed: a side chat dropped the pictures and files you attached, so its agent never saw them. They now go along, show in your message at once, and go again when you retry.
+- Drag files and pictures onto the window: they land in the chat you drop them on.
+- A picture or file can be sent without any words.
+- A file that cannot go with a message (too big, on a network drive, gone) is named, with the reason, instead of being left out silently.
+- Editing or rewinding a message brings its pictures and files back too.
+- Attached folders and files that are not text are named to the agent instead of dropped, and it is told when it got only the start of a long file.
+- Pasted pictures are kept much longer, so older messages do not lose theirs.
+- No popup about a side chat you are already looking at.
+- Queued messages can be dragged into another order again.
+- Fixed: pictures you attached were sent again with each follow-up from another session in the same run.
+- Fork is gone.
 - A terminal in the side pane. When a command needs you (a sign-in, a password, a yes or no), the agent opens it there and you answer it in Parzi, no window pops up. Parzi notices when a terminal is waiting for you and says so in the thread, on the tab and on the pane; the agent waits meanwhile and carries on by itself once it is done.
 - Open a terminal of your own from a New tab in the side pane.
 - Notifications while you are in another app (Windows): when an agent needs you, finishes or fails. Click one to go to its session, or answer right there: allow or deny a command, pick an option, type a reply. A command too long to show in full can only be denied or opened. Nothing comes while Parzi is in front, nor when a subagent finishes, and one goes away once you answered it in Parzi. Settings has a switch for each, and a test.

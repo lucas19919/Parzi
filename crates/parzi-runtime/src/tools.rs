@@ -360,6 +360,11 @@ pub(crate) fn is_wait_tool(name: &str) -> bool {
     name == "wait"
 }
 
+/// Seeing a picture or a PDF's pages.
+pub(crate) fn is_look_tool(name: &str) -> bool {
+    name == "look"
+}
+
 /// Reaching the tools of connectors too big to list with every turn.
 pub(crate) fn is_connector_tool(name: &str) -> bool {
     matches!(name, "connector.tools" | "connector.call")
@@ -412,6 +417,7 @@ pub(crate) fn is_parzi_tool(name: &str) -> bool {
         || is_project_tool(name)
         || is_shell_tool(name)
         || is_wait_tool(name)
+        || is_look_tool(name)
         || is_brain_tool(name)
         || is_plan_tool(name)
 }

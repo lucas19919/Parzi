@@ -107,7 +107,10 @@ impl Orchestrator {
             h.len()
         };
         let effort = normalize_effort(effort);
-        let title = parzi_core::text::name_from_prompt(prompt);
+        let title = match attachments.first() {
+            Some(a) if prompt.trim().is_empty() => name_of_file(a),
+            _ => parzi_core::text::name_from_prompt(prompt),
+        };
 
         let mut meta = self.store.create(&title, project, model_spec)?;
         if !cwd.trim().is_empty() {
@@ -217,12 +220,12 @@ impl Orchestrator {
             .ok_or_else(|| {
                 ParziError::Validation("this session has no message to send again".into())
             })?;
-        let prompt = strip_attached(&last);
+        let prompt = crate::handler::strip_attached(&last);
         let opts = SendOpts::new(cwd, effort, model_override, mode_override);
         self.send_inner(
             RunCause::Send,
             id,
-            &prompt,
+            prompt,
             approver,
             attachments,
             opts,
@@ -442,6 +445,7 @@ impl Orchestrator {
             "shell.logs",
             "shell.kill",
             "wait",
+            "look",
             "brain.search",
             "brain.read",
             "brain.write",
@@ -846,14 +850,12 @@ impl<'a> SendOpts<'a> {
     }
 }
 
-/// A recorded message without the "[attached: ...]" line the engine adds:
-/// the files go along as attachments instead.
-fn strip_attached(text: &str) -> String {
-    match text.rfind(
-        "
-[attached: ",
-    ) {
-        Some(at) if text[at..].trim_end().ends_with(']') => text[..at].to_string(),
-        _ => text.to_string(),
+/// The name of a session that starts with files and no words.
+fn name_of_file(a: &parzi_core::context::AttachedFile) -> String {
+    let name = a.path.rsplit(['/', '\\']).next().unwrap_or(&a.path);
+    if a.is_image() {
+        "Picture".into()
+    } else {
+        name.into()
     }
 }

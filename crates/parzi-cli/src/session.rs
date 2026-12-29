@@ -113,7 +113,6 @@ pub(crate) async fn cmd_session(action: SessionCmd) -> Result<()> {
             )
             .await
         }
-        SessionCmd::Fork { id, at } => session_fork(&id, at).await,
         SessionCmd::Kill { id } => session_kill(&id).await,
         SessionCmd::Rename { id, title } => session_rename(&id, &title).await,
         SessionCmd::Delete { id } => session_delete(&id).await,
@@ -409,27 +408,6 @@ async fn send_local(
         }
     }
     Ok(())
-}
-
-async fn session_fork(id: &str, at: Option<usize>) -> Result<()> {
-    let body = json!({ "id": id, "at": at });
-    match engine("session.fork", body, Duration::from_secs(5)).await {
-        Ok(v) => {
-            println!(
-                "forked -> {}",
-                v.get("id").and_then(Value::as_str).unwrap_or("")
-            );
-            Ok(())
-        }
-        Err(e) if offline(&e) => {
-            let (_, store) = boot()?;
-            let id = resolve_id(&store, id)?;
-            let meta = store.fork(&id, at).context("forking session")?;
-            println!("forked -> {}", meta.id);
-            Ok(())
-        }
-        Err(e) => anyhow::bail!(e),
-    }
 }
 
 async fn session_kill(id: &str) -> Result<()> {

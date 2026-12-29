@@ -24,16 +24,31 @@ export function tokenCount(n: number): string {
   return String(n);
 }
 
-/** "1 step", "3 steps". */
-export function plural(n: number, one: string, many = `${one}s`): string {
-  return `${n} ${n === 1 ? one : many}`;
-}
+const ATTACHED = /\n?\[attached: ([^\]]+)\]/;
+const SIDE_BRIEF = /\n*<side-task[^>]*>[\s\S]*?<\/side-task>\n*/g;
 
 /** The files a sent message carried, from the "[attached: a, b]" line the
- *  engine adds to it. */
+ *  engine adds to it (user_event_text in parzi-runtime). */
 export function attachedPaths(text: string): string[] {
-  const m = /\[attached: ([^\]]+)\]/.exec(text);
-  return m ? m[1].split(",").map((s) => s.trim()).filter(Boolean) : [];
+  const m = ATTACHED.exec(text);
+  if (!m) return [];
+  return m[1]
+    .split(",")
+    .map((s) => s.trim().replace(/%2C/g, ",").replace(/%5D/g, "]"))
+    .filter(Boolean);
+}
+
+/** A message with the files it carries, written as the engine records it. */
+export function withAttached(text: string, files: string[]): string {
+  if (!files.length) return text;
+  const names = files.map((f) => f.replace(/,/g, "%2C").replace(/\]/g, "%5D"));
+  return `${text}${text ? "\n" : ""}[attached: ${names.join(", ")}]`;
+}
+
+/** What the person wrote in a sent message: without the line of files, and
+ *  without the brief a side chat's first message carries. */
+export function saidIn(text: string): string {
+  return text.replace(ATTACHED, "").replace(SIDE_BRIEF, "").trimEnd();
 }
 
 /** When a provider's limit window starts over, from its reset time in Unix

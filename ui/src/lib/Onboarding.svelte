@@ -346,7 +346,7 @@
                 {#each setupRows as r (r.step)}
                   <li>
                     <span class="mark {r.state}">
-                      {#if r.state === "ok"}<Icon name="check" />{:else if r.state === "fail"}<Icon name="close" />{:else if r.state === "run"}<span class="spin" />{/if}
+                      {#if r.state === "ok"}<Icon name="check" />{:else if r.state === "fail"}<Icon name="close" />{:else if r.state === "run"}<span class="spinner" />{/if}
                     </span>
                     <span class="name">{stepName(r.step)}</span>
                     <span class="detail">{r.detail}</span>
@@ -604,19 +604,6 @@
   }
   .mark.fail {
     color: var(--bad-text);
-  }
-  .spin {
-    width: 10px;
-    height: 10px;
-    border: 2px solid var(--line);
-    border-top-color: var(--accent);
-    border-radius: 50%;
-    animation: spin 0.8s linear infinite;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .spin {
-      animation: none;
-    }
   }
   .fine {
     margin: calc(var(--space) * 3) 0 0;

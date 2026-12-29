@@ -98,10 +98,10 @@ fn a_bad_line_does_not_brick_the_transcript() {
 }
 
 #[test]
-fn fork_keeps_lines_this_build_cannot_parse() {
+fn rewind_keeps_lines_this_build_cannot_parse() {
     use std::io::Write;
     let store = open();
-    let s = store.create("fork src", "t-fork", "m").unwrap();
+    let s = store.create("src", "t-rewind-raw", "m").unwrap();
     store.append(&s.id, &user("one")).unwrap();
     {
         let mut f = std::fs::OpenOptions::new()
@@ -110,13 +110,14 @@ fn fork_keeps_lines_this_build_cannot_parse() {
             .unwrap();
         writeln!(f, "{{\"kind\":\"quantum\",\"text\":\"from the future\"}}").unwrap();
     }
-    let forked = store.fork(&s.id, None).unwrap();
-    let raw = std::fs::read_to_string(events_file(&forked.id)).unwrap();
+    store.append(&s.id, &user("two")).unwrap();
+    let back = store.rewind(&s.id, 1).unwrap();
+    let raw = std::fs::read_to_string(events_file(&back.id)).unwrap();
     assert!(
         raw.contains("quantum"),
-        "an unknown kind must survive a fork: {raw}"
+        "an unknown kind must survive a rewind: {raw}"
     );
-    assert_eq!(store.events(&forked.id).unwrap().len(), 1);
+    assert_eq!(store.events(&back.id).unwrap().len(), 1);
 }
 
 #[test]
@@ -309,18 +310,19 @@ fn a_torn_last_line_does_not_swallow_the_next_append() {
 }
 
 #[test]
-fn fork_keeps_the_working_folder_and_settings() {
+fn rewind_keeps_the_working_folder_and_settings() {
     let store = open();
-    let s = store.create("src", "t-fork-cwd", "model-y").unwrap();
+    let s = store.create("src", "t-rewind-cwd", "model-y").unwrap();
     store.set_cwd(&s.id, "/work/repo").unwrap();
     store.set_context(&s.id, 1200, 200_000).unwrap();
     store.add_usage(&s.id, 10, 20, 0.5).unwrap();
     store.append(&s.id, &user("hi")).unwrap();
-    let f = store.fork(&s.id, None).unwrap();
+    store.append(&s.id, &user("again")).unwrap();
+    let f = store.rewind(&s.id, 1).unwrap();
     assert_eq!(f.cwd, "/work/repo");
     assert_eq!(
         (f.project.as_str(), f.model.as_str()),
-        ("t-fork-cwd", "model-y")
+        ("t-rewind-cwd", "model-y")
     );
     assert_eq!(f.context_limit, 200_000);
     assert_eq!(

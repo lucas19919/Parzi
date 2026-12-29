@@ -18,8 +18,8 @@ test("a slash alone in the field asks for a command, anything more doesn't", () 
   assert.equal(slashQueryOf("/compact now"), null);
   assert.equal(slashQueryOf("hello /new"), null);
   assert.deepEqual(slashMatches(null), []);
-  assert.deepEqual(slashMatches("f").map((c) => c.name), ["fork"]);
-  assert.equal(slashMatches("").length, 7);
+  assert.deepEqual(slashMatches("n").map((c) => c.name), ["new"]);
+  assert.equal(slashMatches("").length, 6);
 });
 
 test("arrow keys wrap round the list both ways", () => {

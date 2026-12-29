@@ -154,6 +154,8 @@ impl EngineRun {
         let mut seen = self.p.seen;
         let mut input = self.first_input(prompt, seen);
         let mut text = self.opening(&input);
+        // Pictures go once, with the message they came with.
+        let mut pictures = self.images();
         let mut turns = 0u32;
         let mut restarted = false;
         let mut cap_noted = false;
@@ -163,7 +165,7 @@ impl EngineRun {
                 self.pause_for_budget(&reason).await;
                 return Ok(());
             }
-            match self.turn(&text, false).await {
+            match self.turn(&text, &pictures, false).await {
                 Outcome::Completed => {}
                 Outcome::Interrupted => {
                     self.stopped(None).await;
@@ -209,6 +211,12 @@ impl EngineRun {
                      dollar cap cannot stop it. The token cap still does."
                 ));
             }
+            if turns < MAX_TURNS {
+                if let Some((said, asked)) = self.p.host.waiting_pictures() {
+                    (text, pictures) = (said, asked);
+                    continue;
+                }
+            }
             let (mut fresh, mut upto) = self.inbox(seen, None);
             if fresh.is_empty() {
                 self.tally(|t| t.end = Some((RunEndKind::Completed, None)));
@@ -248,6 +256,7 @@ impl EngineRun {
             seen = upto;
             input = fresh.join("\n\n");
             text = input.clone();
+            pictures = vec![];
         }
     }
 
@@ -255,7 +264,7 @@ impl EngineRun {
         let sid = self.p.session_id.clone();
         let name = parzi_providers::display_name(&self.p.provider_id);
         self.capture(true);
-        let mut outcome = self.turn(focus, true).await;
+        let mut outcome = self.turn(focus, &[], true).await;
         let native = !matches!(&outcome, Outcome::Failed(e) if e.class == ErrorClass::Unsupported);
         if !native {
             tracing::info!(session = %sid, "{name} cannot compact on its own: Parzi summarizes");
@@ -265,7 +274,7 @@ impl EngineRun {
                 f => format!("{SUMMARIZE}\n\nKeep especially: {f}"),
             };
             let text = self.opening(&ask);
-            outcome = self.turn(&text, false).await;
+            outcome = self.turn(&text, &[], false).await;
         }
         let summary_text = self.capture(false).unwrap_or_default().trim().to_string();
         match outcome {
@@ -438,12 +447,25 @@ impl EngineRun {
             }
         }
         for a in self.p.attachments.iter().filter(|a| !a.is_image()) {
+            let pdf = std::path::Path::new(&a.path)
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("pdf"));
+            let see = if pdf {
+                format!("\nSee its pages with {}.", self.p.host.names().tool("look"))
+            } else {
+                String::new()
+            };
             parts.push(format!(
-                "<file path=\"{}\">\n{}\n</file>",
+                "<file path=\"{}\">\n{}{see}\n</file>",
                 a.path, a.snippet
             ));
         }
-        parts.push(prompt.to_string());
+        // Agents refuse a turn with no words in it.
+        parts.push(if prompt.trim().is_empty() {
+            "(Sent without a message: look at what is attached.)".to_string()
+        } else {
+            prompt.to_string()
+        });
         parts.join("\n\n")
     }
 

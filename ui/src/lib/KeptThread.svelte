@@ -26,7 +26,6 @@
   on:proposal
   on:reviseProposal
   on:edited
-  on:forked
   on:startDraft
   on:removeDraft
   on:retry
