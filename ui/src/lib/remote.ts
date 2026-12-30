@@ -84,6 +84,10 @@ const STEP_NAMES: Record<string, string> = {
 
 export const stepName = (step: string): string => STEP_NAMES[step] ?? step;
 
+/** Whether a refused login could go on with a password: not on a server that takes keys only. */
+export const wantsPassword = (why: string): boolean =>
+  why.includes("refused that password") || (why.includes("refused the key") && !/denied \(publickey\)|host key/i.test(why));
+
 export function mergeProgress(rows: RemoteProgress[], next: RemoteProgress): RemoteProgress[] {
   const at = rows.findIndex((r) => r.step === next.step);
   if (at < 0) return [...rows, next];

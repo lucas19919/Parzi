@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { classifyPaste, nameFromProgram, splitLine } from "../src/lib/cmdline.ts";
-import { mergeProgress, stepName } from "../src/lib/remote.ts";
+import { mergeProgress, stepName, wantsPassword } from "../src/lib/remote.ts";
 
 test("command lines split like a shell, without expansion", () => {
   assert.deepEqual(splitLine("npx -y @scope/server  C:\\data"), ["npx", "-y", "@scope/server", "C:\\data"]);
@@ -31,4 +31,12 @@ test("setup progress keeps one row per step, in arrival order", () => {
   );
   assert.equal(stepName("install"), "Install Parzi");
   assert.equal(stepName("custom"), "custom");
+});
+
+test("a server is asked for a password only when one could help", () => {
+  assert.ok(wantsPassword("dev@box refused the key (Permission denied (publickey,password).). Add the password if this server takes one."));
+  assert.ok(wantsPassword("dev@box refused that password (Permission denied, please try again.)"));
+  assert.ok(!wantsPassword("dev@box refused the key (Permission denied (publickey).). Add the password if this server takes one."));
+  assert.ok(!wantsPassword("dev@box refused the key (Host key verification failed.)"));
+  assert.ok(!wantsPassword("dev@box is not reachable (Connection timed out)"));
 });

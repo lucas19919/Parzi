@@ -1,21 +1,19 @@
 <script lang="ts">
   // Settings, Setup, and the first page someone sees. Everything is a tile you click once: an
   // agent to connect, a tool to bring notes from, a server.
-  import { createEventDispatcher, onDestroy, onMount } from "svelte";
+  import { createEventDispatcher, onDestroy, onMount, tick } from "svelte";
   import Icon from "./Icon.svelte";
   import ProviderLogo from "./ProviderLogo.svelte";
   import { hasMark } from "./providerMarks";
   import { onboard, type ProviderStatus, type Scan } from "./api";
   import { board, checking, nextStep, refreshBoard, setupWaits } from "./providerStore";
   import { PROVIDER_ORDER, isUsable, nameOf, stateLabel } from "./providerRows";
-  import { slide } from "svelte/transition";
-  import { SLIDE, easeOut } from "./motion";
   import { onboarded } from "./browserData";
-  import { mergeProgress, onRemoteProgress, remote, remoteInfo as linked, stepName, type RemoteInfo, type RemoteProgress } from "./remote";
+  import { mergeProgress, onRemoteProgress, remote, wantsPassword, remoteInfo as linked, stepName, type RemoteInfo, type RemoteProgress } from "./remote";
   import { toast, toastError } from "./toast";
   import { tooltip } from "./tooltip";
 
-  /** Opens with the server form showing. */
+  /** Opens ready to link a server, even with one linked. */
   export let server = false;
 
   const dispatch = createEventDispatcher<{ close: void }>();
@@ -24,7 +22,6 @@
   const RECENT = 12;
 
   let scan: Scan | null = null;
-  let serverOpen = server;
   let gone = false;
 
   // The agent the line under the grid speaks of: the one pointed at, else the
@@ -103,22 +100,22 @@
   }
 
   let remoteInfo: RemoteInfo | null = null;
-  let remoteUser = "";
-  let remoteHost = "";
-  let remotePass = "";
-  let setupRows: RemoteProgress[] = [];
-  let setupState: "idle" | "running" | "done" | "error" = "idle";
-  let setupMsg = "";
+  let address = "";
+  let password = "";
+  let running = false;
+  /** The server turned the key down: it wants a password, asked for only then. */
+  let asks = false;
+  let steps: RemoteProgress[] = [];
+  let failed = "";
+  let field: HTMLInputElement;
+  let editing = server;
   try {
-    remoteUser = localStorage.getItem("parzi.remote.user") ?? "";
-    remoteHost = localStorage.getItem("parzi.remote.host") ?? "";
+    const [user, host] = ["user", "host"].map((k) => localStorage.getItem(`parzi.remote.${k}`) ?? "");
+    if (user && host) address = `${user}@${host}`;
   } catch {}
-  $: try {
-    localStorage.setItem("parzi.remote.user", remoteUser);
-    localStorage.setItem("parzi.remote.host", remoteHost);
-  } catch {}
-
-  $: locked = setupState === "running";
+  $: parts = /^([^@\s]+)@(\S+)$/.exec(address.trim());
+  $: step = steps[steps.length - 1];
+  $: if (server) void tick().then(() => field?.focus());
 
   async function loadRemote() {
     try {
@@ -128,29 +125,37 @@
     }
   }
 
+  function edit() {
+    editing = true;
+    void tick().then(() => field?.focus());
+  }
+
   async function setupRemote() {
-    const user = remoteUser.trim();
-    const host = remoteHost.trim();
-    if (!user || !host || setupState === "running") return;
-    setupState = "running";
-    setupRows = [];
-    setupMsg = "";
-    const password = remotePass;
-    remotePass = "";
-    const off = await onRemoteProgress((p) => (setupRows = mergeProgress(setupRows, p)));
+    if (!parts || running) return;
+    const [, user, host] = parts;
+    const secret = password;
+    running = true;
+    password = "";
+    failed = "";
+    steps = [];
+    const off = await onRemoteProgress((p) => (steps = mergeProgress(steps, p)));
     try {
-      remoteInfo = await remote.setup(user, host, password, false);
+      localStorage.setItem("parzi.remote.user", user);
+      localStorage.setItem("parzi.remote.host", host);
+      remoteInfo = await remote.setup(user, host, secret, false);
       linked.set(remoteInfo);
-      setupState = "done";
-      setupMsg = `Linked to ${remoteInfo.label}.`;
-      if (gone) toast(setupMsg);
+      asks = editing = false;
+      if (gone) toast(`Linked to ${remoteInfo.label}.`);
     } catch (e) {
-      setupState = "error";
-      setupMsg = setupRows.some((r) => r.state === "fail") ? "" : String(e);
+      const why = steps.find((r) => r.state === "fail")?.detail || String(e);
+      asks = wantsPassword(why);
+      failed = asks && !secret ? "" : why;
       if (gone) toastError(e);
     } finally {
+      running = false;
       off();
     }
+    if (asks) void tick().then(() => field?.focus());
   }
 </script>
 
@@ -212,45 +217,39 @@
     </section>
   {/if}
 
-  <section aria-label="Server">
-    <header><h2>Server</h2></header>
-    <div class="server" class:open={serverOpen}>
-      <button class="tile source" aria-expanded={serverOpen} aria-disabled="false" on:click={() => (serverOpen = !serverOpen)}>
+  <section aria-label="Linux server">
+    <header>
+      <h2>Linux server</h2>
+      <p class="says truncate" aria-live="polite">
+        {#if running}{#if step}<b>{stepName(step.step)}</b> {step.detail}{:else}Connecting…{/if}{:else if asks}It wants a password.{:else if remoteInfo}Linked{remoteInfo.version ? `, Parzi ${remoteInfo.version}` : ""}{:else}Runs your sessions over SSH.{/if}
+      </p>
+    </header>
+    {#if remoteInfo && !editing}
+      <button class="tile line" aria-disabled="false" use:tooltip={"Link again or another one"} on:click={edit}>
         <Icon name="server" size={16} />
-        <span class="row-label">{remoteInfo ? remoteInfo.label : "Linux server"}<small>{remoteInfo ? `Linked${remoteInfo.version ? `, Parzi ${remoteInfo.version}` : ""}` : "Run sessions there over SSH"}</small></span>
-        <span class="badge"><Icon name={serverOpen ? "chevDown" : remoteInfo ? "check" : "plus"} size={12} /></span>
+        <span class="row-label">{remoteInfo.label}</span>
+        <span class="icon-btn"><Icon name="check" /></span>
       </button>
-      {#if serverOpen}
-        <div class="form" transition:slide={{ duration: SLIDE, easing: easeOut }}>
-          <p>
-            {#if remoteInfo}Turn on Remote in the message box to run a session there.{:else}Parzi installs itself there and keeps your projects, settings and sessions in step with this computer.{/if}
-            A password is used once, to add Parzi's own key, and never stored.
-          </p>
-          <div class="fields">
-            <input class="tin" aria-label="User" placeholder="User" spellcheck="false" autocomplete="username" disabled={locked} bind:value={remoteUser} />
-            <input class="tin" aria-label="Host" placeholder="Host or address" title="host, or host:port" spellcheck="false" disabled={locked} bind:value={remoteHost} />
-            <input class="tin" aria-label="Password, optional" type="password" placeholder="Password, if it needs one" autocomplete="current-password" disabled={locked} bind:value={remotePass} />
-            <button class="btn" disabled={!remoteUser.trim() || !remoteHost.trim() || locked} on:click={setupRemote}>
-              {locked ? "Setting up…" : remoteInfo ? "Set up again" : "Set up"}
-            </button>
-          </div>
-          {#if setupRows.length}
-            <ul>
-              {#each setupRows as r (r.step)}
-                <li>
-                  <span class="mark {r.state}">
-                    {#if r.state === "ok"}<Icon name="check" />{:else if r.state === "fail"}<Icon name="close" />{:else if r.state === "run"}<span class="spinner" />{/if}
-                  </span>
-                  <span>{stepName(r.step)}</span>
-                  <span class="detail">{r.detail}</span>
-                </li>
-              {/each}
-            </ul>
-          {/if}
-          {#if setupMsg}<p class:bad={setupState === "error"} class:ok={setupState === "done"}>{setupMsg}</p>{/if}
+    {:else}
+      <form class="tile line" on:submit|preventDefault={setupRemote}>
+        <Icon name="server" size={16} />
+        {#if asks && !running}
+          <input bind:this={field} type="password" aria-label={`Password for ${address}`} placeholder={`Password for ${address}, used once and never stored`} autocomplete="current-password" bind:value={password} />
+        {:else}
+          <input bind:this={field} aria-label="User and server" placeholder="you@your-server" spellcheck="false" autocomplete="off" disabled={running} bind:value={address} />
+        {/if}
+        <button class="icon-btn" aria-label="Link" disabled={running || !parts || (asks && !password)}>
+          {#if running}<span class="spinner" />{:else}<Icon name="arrowUp" />{/if}
+        </button>
+        {#if running}<span class="progress sweep"><span></span></span>{/if}
+      </form>
+      {#if failed || (asks && !running)}
+        <div class="below">
+          <span class="bad">{failed}</span>
+          {#if asks}<button on:click={() => ((asks = false), (failed = ""), edit())}>Another server</button>{/if}
         </div>
       {/if}
-    </div>
+    {/if}
   </section>
 
   {#if first}<div class="end"><button class="btn primary" on:click={() => dispatch("close")}>Start</button></div>{/if}
@@ -277,6 +276,9 @@
     color: var(--muted);
     font-size: var(--fs-sm);
     text-align: right;
+  }
+  .says:last-child {
+    padding-right: var(--inset);
   }
   .says b {
     color: var(--text);
@@ -346,72 +348,55 @@
   .source > :global(svg) {
     flex: none;
   }
-  /* The server's tile opens in place: one surface, the form under its name. */
-  .server {
-    background: var(--well);
-    border-radius: var(--radius);
-    overflow: hidden;
+  /* The server is one line to type in, like the message box. */
+  .line {
+    width: 100%;
+    gap: calc(var(--space) * 3);
+    height: var(--h-row-lg);
+    padding: 0 var(--pad) 0 var(--inset);
+    text-align: left;
   }
-  .server > .tile {
+  form.line {
+    cursor: text;
+  }
+  .line > :global(svg) {
+    flex: none;
+  }
+  .line input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0;
     background: none;
+    color: var(--text);
+    font-size: var(--fs-md);
+    outline: none;
   }
-  .server > .tile:hover {
-    background: var(--hover);
-  }
-  .form {
-    padding: 0 var(--pad) var(--pad);
-  }
-  .form p {
-    margin: 0;
-    padding: var(--space) var(--pad) calc(var(--space) * 3);
-    color: var(--muted);
+  .below {
+    display: flex;
+    gap: calc(var(--space) * 3);
+    margin-top: calc(var(--space) * 2);
+    padding: 0 var(--inset);
     font-size: var(--fs-sm);
     line-height: var(--lh);
   }
-  .form p.ok {
-    color: var(--ok);
-  }
-  .form p.bad {
-    color: var(--bad);
-  }
-  .fields {
-    display: flex;
-    flex-wrap: wrap;
-    gap: calc(var(--space) * 2);
-  }
-  .fields .tin {
-    flex: 1 1 calc(var(--space) * 36);
+  .bad {
+    flex: 1;
     min-width: 0;
-  }
-  .fields > * {
-    height: var(--h-field);
-  }
-  ul {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space);
-    margin: 0;
-    padding: calc(var(--space) * 3) var(--pad);
-    list-style: none;
-  }
-  li {
-    display: grid;
-    grid-template-columns: calc(var(--space) * 4) calc(var(--space) * 32) 1fr;
-    align-items: baseline;
-    gap: calc(var(--space) * 2);
-    font-size: var(--fs-sm);
-  }
-  .detail {
-    color: var(--muted);
+    color: var(--bad);
     overflow-wrap: anywhere;
   }
-  .mark {
-    display: inline-flex;
-    align-self: center;
+  .below button {
+    flex: none;
+    align-self: flex-start;
+    padding: 0;
+    background: none;
     color: var(--muted);
+    font: inherit;
+    cursor: pointer;
   }
-  .mark.fail {
-    color: var(--bad);
+  .below button:hover {
+    color: var(--text);
   }
   .progress {
     position: absolute;

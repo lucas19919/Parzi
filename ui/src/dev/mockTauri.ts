@@ -900,8 +900,13 @@ const handlers: Record<string, (a: Record<string, unknown>) => unknown> = {
     projects: (a.folders as string[]).length,
     skipped: (a.notes as string[]).length ? ["Claude Code CLAUDE.md: larger than 256 KB"] : [],
   }),
-  remote_setup: async () => {
+  remote_setup: async (a) => {
     const { emit } = await import("@tauri-apps/api/event");
+    const refused = !a.password ? "refused the key (Permission denied (publickey,password).)" : a.password === "wrong" ? "refused that password (Permission denied)" : "";
+    if (refused) {
+      await emit("parzi://remote-setup", { step: "connect", state: "fail", detail: `${a.user}@${a.host} ${refused}` });
+      throw refused;
+    }
     await emit("parzi://remote-setup", { step: "connect", state: "ok", detail: "box.example.net:22" });
     await emit("parzi://remote-setup", { step: "key", state: "ok", detail: "Parzi's key added" });
     await emit("parzi://remote-setup", { step: "install", state: "run", detail: "Downloading Parzi 0.1.32" });
