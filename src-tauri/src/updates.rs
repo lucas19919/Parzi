@@ -5,7 +5,7 @@ use std::sync::Mutex;
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
-use tauri_plugin_updater::{Update, UpdaterExt};
+use tauri_plugin_updater::{Error, Update, UpdaterExt};
 
 const STABLE: &str = "https://github.com/lucas19919/Parzi/releases/latest/download/latest.json";
 const DEV: &str = "https://github.com/lucas19919/Parzi/releases/download/updater-dev/latest.json";
@@ -44,8 +44,13 @@ pub async fn update_check(
         .and_then(|b| b.build())
         .map_err(|e| e.to_string())?
         .check()
-        .await
-        .map_err(|e| e.to_string())?;
+        .await;
+    let found = match found {
+        Ok(found) => found,
+        // Out for another system first: nothing for this one yet.
+        Err(Error::TargetNotFound(_) | Error::TargetsNotFound(_)) => None,
+        Err(e) => return Err(e.to_string()),
+    };
     let info = found.as_ref().map(|u| Found {
         version: u.version.clone(),
         body: u.body.clone(),

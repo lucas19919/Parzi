@@ -63,6 +63,7 @@ turns down any other. *
 | Inks | `--text` words, `--muted` quiet words and meters, `--faint` marks: dots, scrollbars, an empty tick box |
 | Line | `--edge` |
 | Accent | `--accent`, with `--on-accent` for words on it and `--mark` for a highlight |
+| Links | `--link`, a blue of its own in every theme, because the accent can be grey |
 | States | `--ok` done, `--bad` failed |
 
 Over a wallpaper the surfaces turn to glass: `--surface`, `--surface-raised` and `--well`

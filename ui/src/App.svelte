@@ -66,6 +66,7 @@
   import { covered, setOverlay } from "./lib/overlay";
 
   import { deskRows } from "./lib/desk";
+  import { rise } from "./lib/rise";
   import { appActions, onKey, shortcut, type CommandHost } from "./lib/commands";
   import { announce, answerProposal, bindSessionHost, clearFinishedSessions, compact, dropQueued, fillDraft, keepDraft, moveQueued, noteBranch, noteThreads, permissionMode, persistDrafts, pinSession, relocated, remove, resumeQueue, retryLast, rewindTo, send, sendHeldNow, sendReply, session, settle, showDraft, showSession, sideTask, startDraft, stop, threadList, unhold } from "./lib/sessionController";
 
@@ -903,7 +904,7 @@
            pane stay mounted as tabs change and the pane opens or closes. -->
       {#if paneKey || pageStage}
         <div class="stagerow" out:fade|local={{ duration: motion.duration }}>
-          <div class="stage-card" class:sheet={!bareStage} class:bare={bareStage}>
+          <div class="stage-card" class:sheet={!bareStage} class:bare={bareStage} use:rise={{ bare: bareStage, page: pageStage }}>
             {#if pageStage}
             <div class="page-host">
               {#key tab.id}
@@ -1167,13 +1168,13 @@
   }
   /* The card look is one set of values for all of Parzi (theme.css, --surface and --blur); on
      Home it eases as it changes. */
-  .on-home :global(:is(.sheet, .ob .box)) {
+  .on-home :global(.ob .box) {
     transition:
       background var(--dur) ease;
   }
   /* Onto or off the wallpaper: colours ease over about the picture's fade, so glass turns solid
      and outlines come in rather than snap. */
-  .art-shift :global(:is(.sheet, .ob .box, .top-tab)) {
+  .art-shift :global(.top-tab) {
     transition:
       background var(--dur-slow) var(--ease-even),
       border-color var(--dur-slow) var(--ease-even),
@@ -1228,15 +1229,12 @@
     display: flex;
     margin: 0 var(--gap);
     overflow: hidden;
-    animation: enter var(--dur-slow) var(--ease-out);
-    /* Colours ease; the margins snap, as easing them lays the whole thread
-       out again on every frame. */
-    transition: background var(--dur-move) var(--ease-out), border-color var(--dur-move) var(--ease-out);
   }
   /* Home: no card behind the composer, only the pane's own glass on the right. */
   .stage-card.bare {
     margin-left: 0;
     margin-right: 0;
+    transition: background var(--dur-move) var(--ease-out);
   }
   .session {
     position: relative;
@@ -1256,12 +1254,6 @@
   .page-host :global(.page) {
     flex: 1;
     min-height: 0;
-  }
-  @keyframes enter {
-    from {
-      opacity: 0;
-      transform: translateY(6px);
-    }
   }
   .workarea {
     --foot: calc(var(--dock) + var(--space) * 8);
@@ -1315,6 +1307,8 @@
 
     width: min(var(--read), calc(100% - 64px - 2 * var(--shift, 0px)));
     transform: translate(calc(-50% - var(--shift, 0px)), 50%);
+    /* Plays once, as it appears: moving down into a session it stays solid. */
+    animation: dock-in var(--dur-move) var(--ease-out);
     transition: width var(--dur-move) var(--ease-out), bottom var(--dur-move) var(--ease-out), transform var(--dur-move) var(--ease-out);
   }
 
@@ -1323,7 +1317,6 @@
 
     width: min(var(--read), calc(100% - 64px - 2 * var(--shift, 0px)));
     transform: translate(calc(-50% - var(--shift, 0px)), 0);
-    animation: dock-in var(--dur-move) var(--ease-out);
   }
   @keyframes dock-in {
     from {
@@ -1331,7 +1324,7 @@
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .composer.docked {
+    .composer {
       animation: none;
     }
   }

@@ -12,6 +12,7 @@
   import { bookmarks, history, pins } from "./browserData";
   import { prompts, removePrompt, type PagePrompt } from "./browserState";
   import { appFor } from "./pageRules";
+  import { settled } from "./rise";
   import { toAddress, type Tab } from "./tabs";
   import { tooltip } from "./tooltip";
   import { NO_VEIL, stepVeil, type Veil } from "./veil";
@@ -116,6 +117,7 @@
   async function sync() {
     if (!alive || !slot) return;
     if ($covered && url && !tab.crashed) await freshSnapshot();
+    else if (!shownNow) await settled(slot);
     if (!alive || !slot) return;
     const r = slot.getBoundingClientRect();
     try {

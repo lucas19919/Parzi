@@ -16,6 +16,12 @@ concurrency:
 permissions:
   contents: read
 
+# No debug symbols: nothing here reads them, and they are most of what gets
+# compiled, linked and cached.
+env:
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER: rust-lld
+
 jobs:
   # Fast checks that fail early: formatting, one version everywhere, the
   # release script, nothing built committed.
@@ -53,31 +59,41 @@ jobs:
           PARZI_HOME: ${{ runner.temp }}/parzi-test-home
 
   # The desktop app and the engine on the machines people install Parzi on.
+  # Windows does the two side by side; Macs are scarce, so one does both.
   app:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        include:
+          - { os: windows-latest, part: engine, cache: ". -> target" }
+          - { os: windows-latest, part: desktop, cache: "src-tauri -> target\nsetup -> target" }
+          - { os: macos-latest, part: both, cache: ". -> target\nsrc-tauri -> target" }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
         with:
-          node: "true"
-          cache-workspaces: ". -> target\nsrc-tauri -> target"
-      - run: cargo clippy --workspace --all-targets
-      - run: cargo test --workspace --no-fail-fast
+          node: ${{ matrix.part != 'engine' }}
+          cache-key: ci-${{ matrix.part }}
+          cache-workspaces: ${{ matrix.cache }}
+      - if: matrix.part != 'desktop'
+        run: cargo clippy --workspace --all-targets
+      - if: matrix.part != 'desktop'
+        run: cargo test --workspace --no-fail-fast
         env:
           PARZI_HOME: ${{ runner.temp }}/parzi-test-home
-      - run: npm --prefix ui run build
-      - run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets
+      - if: matrix.part != 'engine'
+        run: npm --prefix ui run build
+      - if: matrix.part != 'engine'
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets
       # The desktop crate sits outside the workspace, so its tests need their own run.
-      - run: cargo test --manifest-path src-tauri/Cargo.toml --bin parzi-app --no-fail-fast
+      - if: matrix.part != 'engine'
+        run: cargo test --manifest-path src-tauri/Cargo.toml --bin parzi-app --no-fail-fast
         env:
           PARZI_HOME: ${{ runner.temp }}/parzi-app-test-home
       - name: The Windows setup window
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && matrix.part == 'desktop'
         run: cargo clippy --locked --manifest-path setup/Cargo.toml
 
   ui:

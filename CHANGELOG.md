@@ -6,6 +6,10 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+- Opening a session, a file or Settings slides the card up smoothly from below. The white flicker at its edges is gone, and the message box no longer blinks on the way.
+- Links in text are blue again, in every theme.
+- A new version reaches Windows without waiting for the Mac build, and the other way round.
+
 ## 2.1.0 (2026-12-30)
 
 - A new look, calm like a journal. Four themes: Journal (warm and dark, the new default), Tokyo and Midnight (pitch black) are dark, Newspaper is light. Whoever is on Graphite or the old Light moves to Midnight or Newspaper.

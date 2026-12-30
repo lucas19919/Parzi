@@ -5,6 +5,8 @@ name: Release cache
 # This builds the release app on main (same toolchain, args and cache key as
 # release.yml) when dependencies change, and weekly so the cache outlives
 # GitHub's 7-day eviction. Release jobs restore it and rebuild only Parzi.
+# A release's own version bump touches the same files: `changed` stops there,
+# so it does not take a Mac from the release.
 on:
   push:
     branches: [main]
@@ -29,7 +31,29 @@ permissions:
   contents: read
 
 jobs:
+  changed:
+    runs-on: ubuntu-latest
+    outputs:
+      deps: ${{ steps.diff.outputs.deps }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - id: diff
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          deps=true
+          if [ "$GITHUB_EVENT_NAME" = push ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            own=$(for r in "$BEFORE" HEAD; do git show "$r:src-tauri/tauri.conf.json" | jq -r .version; done)
+            git diff -U0 "$BEFORE" HEAD -- Cargo.lock '**/Cargo.toml' Cargo.toml src-tauri/Cargo.lock setup/Cargo.lock \
+              ui/package-lock.json rust-toolchain.toml .github/actions .github/workflows/cache.yml .github/workflows/release.yml \
+              | grep -E '^[-+]' | grep -vE '^(---|\+\+\+) ' | grep -vF "$own" | grep -q . || deps=false
+          fi
+          echo "deps=$deps" | tee -a "$GITHUB_OUTPUT"
+
   release:
+    needs: changed
+    if: needs.changed.outputs.deps == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -42,13 +66,19 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
+        id: setup
         with:
           node: "true"
           cache-key: release-app
-          cache-workspaces: src-tauri -> target
+          cache-workspaces: "src-tauri -> target\nsetup -> target"
+
+      - name: Build the update window
+        if: runner.os == 'Windows' && steps.setup.outputs.cache-hit != 'true'
+        run: cargo build --release --locked --manifest-path setup/Cargo.toml
 
       # No tagName: tauri-action only builds, nothing is published.
-      - uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5
+      - if: steps.setup.outputs.cache-hit != 'true'
+        uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
         with:

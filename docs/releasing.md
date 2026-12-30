@@ -41,9 +41,9 @@ files. `node scripts/release.mjs` lists the other commands.
 | Workflow | When | What |
 | --- | --- | --- |
 | `ci.yml` | Every push, and pull requests from forks | Formatting, one version everywhere, clippy and tests on Linux, Windows and macOS, the UI checks |
-| `release.yml` | Run workflow, or a `v*` tag | Bumps (when run by hand), builds and publishes; points the dev channel at the new build; then runs `prune.yml` |
+| `release.yml` | Run workflow, or a `v*` tag | Bumps (when run by hand), builds and publishes. Each system offers its build as soon as it is up, without waiting for the other; then runs `prune.yml` |
 | `prune.yml` | After every release, or Run workflow | Removes the older dev pre-releases and drafts over an hour old (their tags stay) |
-| `cache.yml` | Dependency changes on main, and weekly | Keeps the release build cache warm so releases build in minutes |
+| `cache.yml` | Dependency changes on main (a version bump alone does not count), and weekly | Keeps the release build cache warm so releases build in minutes |
 | `pages.yml` | Changes to `site/` on main | The website |
 
 The toolchain is pinned once in `rust-toolchain.toml`, and the lint rules once

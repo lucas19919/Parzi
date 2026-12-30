@@ -64,7 +64,8 @@ windows = { version = "0.61", features = [
 
 [profile.release]
 opt-level = "z"
-lto = "thin"
+# Thin LTO saved 0.2 MB of the installer and cost every release three minutes.
+lto = "off"
 strip = true
 
 [lints.rust]

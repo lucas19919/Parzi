@@ -35,7 +35,7 @@ const BLURS = new Set(["theme.css", "App.svelte", "lib/SidePane.svelte", "lib/Fi
 const PALETTE = new Set([
   ...["bg", "card", "raised", "top", "hover", "press"], // surfaces
   ...["text", "muted", "faint", "outline", "edge"], // inks and the line
-  ...["accent", "on-accent", "mark", "ok", "bad"], // the accent and the two states
+  ...["accent", "on-accent", "mark", "link", "ok", "bad"], // the accent, links and the two states
   ...["auto-card", "auto-raised", "auto-outline"], // what a theme leaves empty
   ...["surface", "surface-raised", "surface-hover", "well", "rim", "scrim", "shadow-float", "shadow-knob"], // glass and depth
 ]);

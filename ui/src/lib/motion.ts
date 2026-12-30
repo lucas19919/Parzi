@@ -42,3 +42,5 @@ export function bezier(x1: number, y1: number, x2: number, y2: number): (t: numb
 export const easeOut = bezier(0.16, 1, 0.3, 1);
 /** The same curve as --ease-out, for the Web Animations API. */
 export const EASE_OUT = "cubic-bezier(0.16, 1, 0.3, 1)";
+/** For the card, which travels the whole window: --ease-out would jump most of the way at once. */
+export const EASE_SHEET = "cubic-bezier(0.32, 0.72, 0, 1)";

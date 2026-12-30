@@ -22,8 +22,9 @@ on:
         required: false
         default: ""
 
+# By branch or tag, so a release never waits for an older one still in line for a Mac.
 concurrency:
-  group: release
+  group: release-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:
@@ -34,8 +35,8 @@ env:
   GH_REPO: ${{ github.repository }}
 
 jobs:
-  # Settles the version and opens the release page with its notes; the
-  # builds below attach their files to it.
+  # Settles the version, builds the UI once for every system, and opens the
+  # release page with its notes; the builds below attach their files to it.
   prepare:
     runs-on: ubuntu-latest
     outputs:
@@ -69,6 +70,12 @@ jobs:
           case "$v" in *-*) pre=true ;; *) pre=false ;; esac
           { echo "version=$v"; echo "tag=v$v"; echo "prerelease=$pre"; } >> "$GITHUB_OUTPUT"
 
+      - uses: ./.github/actions/setup
+        with: { rust: "false", node: "true" }
+      - run: npm --prefix ui run build
+      - uses: actions/upload-artifact@v7
+        with: { name: ui, path: ui/dist, retention-days: 1 }
+
       - name: Open the release page
         env:
           V: ${{ steps.version.outputs.version }}
@@ -79,7 +86,7 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release edit "$TAG" --notes-file notes.md --prerelease="$PRE"
           else
-            gh release create "$TAG" --verify-tag --title "Parzi $TAG" --notes-file notes.md --prerelease="$PRE"
+            gh release create "$TAG" --verify-tag --title "Parzi $TAG" --notes-file notes.md --prerelease="$PRE" --latest=false
           fi
 
   app:
@@ -105,10 +112,17 @@ jobs:
       # scoped to this tag, which no later release can read: don't save.
       - uses: ./.github/actions/setup
         with:
-          node: "true"
           cache-key: release-app
-          cache-workspaces: src-tauri -> target
+          cache-workspaces: "src-tauri -> target\nsetup -> target"
           cache-save: "false"
+
+      - uses: actions/download-artifact@v8
+        with: { name: ui, path: ui/dist }
+      - name: Use the UI prepare built
+        shell: bash
+        run: |
+          jq 'del(.build.beforeBuildCommand)' src-tauri/tauri.conf.json > conf.json
+          mv conf.json src-tauri/tauri.conf.json
 
       # The window Windows updates run in: setup/ with no installer inside,
       # built into the app (src-tauri/build.rs reads PARZI_UPDATER). Without
@@ -145,8 +159,10 @@ jobs:
           files=(src-tauri/target/release/bundle/nsis/*-setup.exe \
                  src-tauri/target/release/bundle/nsis/*-setup.exe.sig \
                  src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg)
+          up=$(gh release view "$TAG" --json assets --jq '.assets[].name')
           for f in "${files[@]}"; do
             [ -f "$f" ] || continue
+            if grep -qxF "$(basename "$f")" <<< "$up"; then continue; fi
             gh release upload "$TAG" "$f" --clobber
           done
 
@@ -174,6 +190,25 @@ jobs:
           cargo build --release --locked --manifest-path setup/Cargo.toml
           cp setup/target/release/parzi-setup.exe Parzi-Setup.exe
           gh release upload "$TAG" Parzi-Setup.exe --clobber
+
+      # The dev channel: a rolling pre-release, `updater-dev`, holding the newest build's
+      # latest.json, stable or dev. Parzi's "Dev builds" switch checks it, the stable channel never
+      # sees it. Each system points it here as soon as it is up, so none waits for the other.
+      - name: Offer this build
+        shell: bash
+        env:
+          PRE: ${{ needs.prepare.outputs.prerelease }}
+        run: |
+          newest=$(git -c versionsort.suffix=- ls-remote --tags --refs --sort=-v:refname origin 'v*' | sed -n '1s|.*/||p')
+          if [ "$TAG" != "$newest" ]; then echo "$newest is newer: leaving it in place"; exit 0; fi
+          if [ "$PRE" = false ]; then gh release edit "$TAG" --latest; fi
+          # Again if the other system added itself to the file in between.
+          for _ in 1 2 3; do
+            gh release download "$TAG" --pattern latest.json --dir out --clobber
+            gh release upload updater-dev out/latest.json --clobber
+            gh release download "$TAG" --pattern latest.json --dir now --clobber
+            if cmp -s out/latest.json now/latest.json; then break; fi
+          done
 
   cli:
     needs: prepare
@@ -220,28 +255,9 @@ jobs:
           fi
           gh release upload "$TAG" "${files[@]}" --clobber
 
-  # The dev channel: a rolling pre-release, `updater-dev`, holding the newest
-  # build's latest.json, stable or dev. Parzi's "Dev builds" switch checks it.
-  # It is a pre-release, so /releases/latest (the stable channel) never sees it.
-  channel:
-    needs: [prepare, app]
-    runs-on: ubuntu-latest
-    steps:
-      - name: Point the dev channel at this build
-        env:
-          TAG: ${{ needs.prepare.outputs.tag }}
-        run: |
-          gh release download "$TAG" --pattern latest.json --dir out
-          if ! gh release view updater-dev >/dev/null 2>&1; then
-            gh release create updater-dev --prerelease --title "Dev channel" \
-              --notes "Where Parzi's Dev builds setting looks for updates. Not an install: see the releases above." \
-              --target "${{ github.sha }}"
-          fi
-          gh release upload updater-dev out/latest.json --clobber
-
   # Old dev builds and stale drafts off the releases page (prune.yml).
   prune:
-    needs: [prepare, channel]
+    needs: [prepare, app]
     uses: ./.github/workflows/prune.yml
     with:
       keep: ${{ needs.prepare.outputs.tag }}

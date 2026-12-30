@@ -18,6 +18,11 @@ inputs:
     description: Save the cache when the job ends
     default: "true"
 
+outputs:
+  cache-hit:
+    description: Whether the build cache already holds exactly these dependencies
+    value: ${{ steps.rust-cache.outputs.cache-hit }}
+
 runs:
   using: composite
   steps:
@@ -35,6 +40,7 @@ runs:
         rustc --version
 
     - if: inputs.rust == 'true'
+      id: rust-cache
       uses: Swatinem/rust-cache@v2
       with:
         shared-key: ${{ inputs.cache-key }}

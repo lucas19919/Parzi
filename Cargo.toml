@@ -28,6 +28,7 @@ perf = { level = "deny", priority = -1 }
 
 [profile.release]
 opt-level = "z"
-lto = "thin"
+# Thin LTO saved 0.2 MB of the installer and cost every release three minutes.
+lto = "off"
 strip = true
 
