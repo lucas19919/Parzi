@@ -90,7 +90,7 @@
   let branch = "";
 
   let model = "";
-  let warmed = "";
+  const warmed = new Set<string>();
   let policy = "";
   $: working = workingSet(sends);
   $: sending = phaseOf(sends, tab.sessionId ?? tabKey(tab.id)) === "sending";
@@ -634,8 +634,8 @@
   $: warm(meta?.model.split("/")[0] ?? "");
 
   function warm(provider: string) {
-    if (!provider || provider === "auto" || provider === warmed) return;
-    warmed = provider;
+    if (!provider || provider === "auto" || warmed.has(provider)) return;
+    warmed.add(provider);
     void api.warmAgent(provider).catch(() => {});
   }
 
@@ -983,7 +983,8 @@
                   on:jump={(e) => jumpToMark(e.detail.index)}
                 />
               {/if}
-              {#each keptIds as id (id)}
+              <!-- In a fixed order: moving a long thread in the page takes a second. -->
+              {#each [...keptIds].sort() as id (id)}
                 {#if kept[id]}
               <div
                 class="scroll"

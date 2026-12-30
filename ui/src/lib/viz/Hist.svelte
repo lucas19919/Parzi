@@ -3,6 +3,7 @@
   import { hideTip, showTip } from "./tip";
   import DataTable from "./DataTable.svelte";
   import { onDestroy } from "svelte";
+  import { width as widthOf } from "../width";
 
   export let bins: HistBin[] = [];
   export let total = 0;
@@ -57,7 +58,7 @@
   onDestroy(hideTip);
 </script>
 
-<div class="hist" bind:clientWidth={w} style:height="{height}px">
+<div class="hist" use:widthOf={(px) => (w = px)} style:height="{height}px">
   {#if w > 0 && bins.length}
     <svg width={w} {height} role="img" aria-label={aria}>
       <title>{aria}</title>

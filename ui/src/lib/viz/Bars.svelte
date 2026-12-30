@@ -4,6 +4,7 @@
   import { onDestroy } from "svelte";
   import { hideTip, showTip } from "./tip";
   import DataTable from "./DataTable.svelte";
+  import { width as widthOf } from "../width";
 
   onDestroy(hideTip);
 
@@ -96,7 +97,7 @@
     {#each items as p, i}
       <div class="row" class:on={hover === i} role="listitem" on:pointerenter={(e) => enterRow(e, i)} on:pointerleave={leave}>
         <span class="label">{p.label}</span>
-        <span class="track" bind:clientWidth={tracks[i]}>
+        <span class="track" use:widthOf={(px) => (tracks[i] = px)}>
           {#if tracks[i]}
             <svg width={tracks[i]} height={BAR} aria-hidden="true">
               <path d={rowPath(max > 0 ? ((Math.max(0, p.value) * grow) / max) * tracks[i] : 0, BAR)} style:fill={INK} />
@@ -108,7 +109,7 @@
     {/each}
   </div>
 {:else}
-  <div class="cols" bind:clientWidth={w} style:height="{height}px">
+  <div class="cols" use:widthOf={(px) => (w = px)} style:height="{height}px">
     {#if w > 0}
       <svg width={w} {height} role="img" aria-label={aria}>
         <title>{aria}</title>

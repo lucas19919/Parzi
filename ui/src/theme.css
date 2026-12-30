@@ -11,7 +11,7 @@
 
 @property --dock {
   syntax: "<length>";
-  inherits: false;
+  inherits: true;
   initial-value: 90px;
 }
 

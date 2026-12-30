@@ -95,6 +95,10 @@ pub async fn git_branch(cwd: String) -> Result<String, String> {
         return Ok(String::new());
     }
     let cwd = resolve_path(&cwd)?;
+    let dir = cwd.clone();
+    if let Some(name) = off_thread(move || Ok(crate::worktree::branch_on_disk(&dir))).await? {
+        return Ok(name);
+    }
     let mut cmd = tokio::process::Command::new("git");
     cmd.args(["rev-parse", "--abbrev-ref", "HEAD"])
         .current_dir(&cwd)

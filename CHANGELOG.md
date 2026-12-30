@@ -6,6 +6,11 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+- Going from one tab to another is quick again, also between long chats, and the pointer no longer flickers.
+- Antigravity can open the files Parzi keeps for a session, instead of being refused. Parzi now runs the Antigravity app itself when it is installed (1.6.5 or newer), which also starts faster.
+- A plan keeps its distance from the message box when the side pane or a file opens beside the chat.
+- The dots beside a chat sit as far from the edge as the side pane's notch, and the one you are at has the notch's colour.
+
 ## 2.1.3 (2026-12-30)
 
 - Opening the session manager no longer makes the whole window bounce.

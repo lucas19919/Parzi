@@ -1,5 +1,6 @@
 <script lang="ts" context="module">
   let clips = 0;
+  import { width as widthOf } from "../width";
 </script>
 
 <script lang="ts">
@@ -131,7 +132,7 @@
       {/each}
     </div>
   {/if}
-  <div class="plot-wrap" bind:clientWidth={w} style:height="{height}px">
+  <div class="plot-wrap" use:widthOf={(px) => (w = px)} style:height="{height}px">
     {#if w > 0}
       <svg class="plot" width={w} {height} role="img" aria-label={aria} on:pointermove={move} on:pointerleave={leave}>
         <title>{aria}</title>

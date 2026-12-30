@@ -1,5 +1,6 @@
 <script lang="ts" context="module">
   let clips = 0;
+  import { width as widthOf } from "../width";
 </script>
 
 <script lang="ts">
@@ -49,7 +50,7 @@
   }
 </script>
 
-<div class="spark" bind:clientWidth={w} style:height="{height}px">
+<div class="spark" use:widthOf={(px) => (w = px)} style:height="{height}px">
   {#if w > 0 && values.length > 1}
     <svg width={w} {height} role="img" aria-label={aria} on:pointermove={move} on:pointerleave={leave}>
       <title>{aria}</title>

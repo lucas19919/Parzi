@@ -22,6 +22,15 @@ const SETTLE_MS = 800;
 /** Less than this out of view under the composer is not worth a button. */
 const BELOW = 32;
 
+/** The room a thread is read in: its width, and what the composer takes from its foot. */
+export interface Room {
+  width: number;
+  foot: number;
+}
+
+/** Whether to bring the end back: it was in view, and the room changed. A reply that grows never moves the reader. */
+export const keepsEnd = (ended: boolean, was: Room, now: Room): boolean => ended && (was.width !== now.width || was.foot !== now.foot);
+
 /** Scrolls a thread to its end when asked to: a chat opened, a message sent. */
 export function follower(onBelow?: (below: boolean) => void): Follower {
   let el: HTMLElement | null = null;
@@ -32,15 +41,18 @@ export function follower(onBelow?: (below: boolean) => void): Follower {
 
   const end = () => (el ? el.scrollHeight - el.clientHeight : 0);
 
-  /** Measured on the thread itself: the box also holds the empty room under a new message. */
+  const footOf = (node: HTMLElement) => parseFloat(getComputedStyle(node).paddingBottom) || 0;
+
+  /** How much of the thread's end is under the composer. Measured on the thread itself: the box
+   *  also holds the empty room under a new message. */
+  const hidden = (node: HTMLElement) => {
+    const thread = node.firstElementChild;
+    return thread ? thread.getBoundingClientRect().bottom - (node.getBoundingClientRect().bottom - footOf(node)) : 0;
+  };
+
   const look = () => {
     if (!onBelow) return;
-    const thread = el?.firstElementChild;
-    let more = false;
-    if (el && thread) {
-      const foot = parseFloat(getComputedStyle(el).paddingBottom) || 0;
-      more = thread.getBoundingClientRect().bottom - (el.getBoundingClientRect().bottom - foot) > BELOW;
-    }
+    const more = !!el && hidden(el) > BELOW;
     if (more !== below) onBelow((below = more));
   };
 
@@ -82,11 +94,24 @@ export function follower(onBelow?: (below: boolean) => void): Follower {
 
   function attach(node: HTMLElement) {
     el = node;
-    const seen = () => el === node && look();
+    const roomOf = (): Room => ({ width: node.clientWidth, foot: footOf(node) });
+    let room = roomOf();
+    let ended = false;
+    const seen = () => {
+      if (el !== node) return;
+      // Scrolled by the browser as the room changed: the observer, next, still has to know.
+      if (!keepsEnd(true, room, roomOf())) ended = hidden(node) <= 2;
+      look();
+    };
     const reach = () => el === node && release();
     const ro = new ResizeObserver(() => {
+      const now = roomOf();
+      const keep = keepsEnd(ended, room, now);
+      room = now;
       if (el !== node) return;
       if (settling) node.scrollTop = end();
+      else if (keep && !glide) node.scrollTop += Math.max(0, hidden(node));
+      ended = hidden(node) <= 2;
       look();
     });
     ro.observe(node);

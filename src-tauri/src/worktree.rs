@@ -32,6 +32,30 @@ fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
     }
 }
 
+/// The branch `dir` is on, read without starting git; "HEAD" when on none, empty outside a
+/// repository. `None` when only git can tell.
+pub fn branch_on_disk(dir: &Path) -> Option<String> {
+    let Some((root, dot)) = dir
+        .ancestors()
+        .map(|d| (d, d.join(".git")))
+        .find(|(_, g)| g.exists())
+    else {
+        return Some(String::new());
+    };
+    let home = if dot.is_dir() {
+        dot
+    } else {
+        let text = std::fs::read_to_string(&dot).ok()?;
+        root.join(text.strip_prefix("gitdir:")?.trim())
+    };
+    let head = std::fs::read_to_string(home.join("HEAD")).ok()?;
+    match head.trim().strip_prefix("ref: refs/heads/") {
+        Some(".invalid") => None,
+        Some(name) => Some(name.to_string()),
+        None => Some("HEAD".into()),
+    }
+}
+
 pub fn branches(dir: &Path) -> Branches {
     let current = git(dir, &["rev-parse", "--abbrev-ref", "HEAD"]).unwrap_or_default();
     let all = git(
@@ -235,6 +259,27 @@ mod tests {
         );
         assert_eq!(slug("   "), "session");
         assert!(slug(&"word ".repeat(20)).len() <= 30);
+    }
+
+    #[test]
+    fn the_branch_is_read_without_git() {
+        let base = std::env::temp_dir().join(format!("parzi-br-{}", uuid::Uuid::new_v4().simple()));
+        let (repo, tree) = (base.join("repo"), base.join("tree"));
+        let kept = repo.join(".git").join("worktrees").join("tree");
+        std::fs::create_dir_all(repo.join("src")).unwrap();
+        std::fs::create_dir_all(&kept).unwrap();
+        std::fs::create_dir_all(&tree).unwrap();
+        std::fs::write(repo.join(".git").join("HEAD"), "ref: refs/heads/fix/tabs\n").unwrap();
+        std::fs::write(kept.join("HEAD"), "0123456789abcdef\n").unwrap();
+        std::fs::write(tree.join(".git"), format!("gitdir: {}\n", kept.display())).unwrap();
+        assert_eq!(
+            branch_on_disk(&repo.join("src")).as_deref(),
+            Some("fix/tabs")
+        );
+        assert_eq!(branch_on_disk(&tree).as_deref(), Some("HEAD"));
+        std::fs::write(repo.join(".git").join("HEAD"), "ref: refs/heads/.invalid\n").unwrap();
+        assert_eq!(branch_on_disk(&repo), None);
+        std::fs::remove_dir_all(&base).unwrap();
     }
 
     #[test]

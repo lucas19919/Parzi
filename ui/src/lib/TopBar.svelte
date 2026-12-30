@@ -10,6 +10,7 @@
   import { snapIcons } from "./snapIcons";
   import { fade } from "svelte/transition";
   import { DUR, MOVE, easeOut } from "./motion";
+  import { width as widthOf } from "./width";
 
   export let tabs: Tab[] = [];
   export let activeTabId = "";
@@ -87,7 +88,7 @@
     </div>
   {/if}
 
-  <div class="end" bind:clientWidth={endWidth}>
+  <div class="end" use:widthOf={(px) => (endWidth = px)}>
       {#if $updateState === "ready"}
         <button
           class="update"
