@@ -444,6 +444,8 @@ interface HandOver {
   worktree?: string;
   /** Goes to the agent with the message; the thread doesn't show it. */
   brief?: string;
+  /** Told the session's id before the send moves to it, so the window never shows neither. */
+  landed?: (sid: string) => void;
 }
 
 type Sent = { went: "sent"; sid: string } | { went: "held" } | { went: "full" } | { went: "failed"; error: unknown };
@@ -469,6 +471,7 @@ async function handOver(key: string, sid: string | null, m: Message, o: HandOver
           worktree: o.worktree,
           ...args,
         });
+    o.landed?.(to);
     act({ type: "started", key, sid: to });
     void refreshThreads();
     return { went: "sent", sid: to };
@@ -533,19 +536,19 @@ async function send(given?: { target: Tab; text: string; files: string[]; resend
   if (busy && fresh) return;
   const wasDraft = get(threadList).find((t) => t.id === target.sessionId)?.status === "draft";
   if (!busy && target.sessionId && otherAgent && !wasDraft) toast(`${nameOf(agentOf(draft.model))} takes over this thread, with the conversation so far`);
-  const going = handOver(key, target.sessionId ?? null, item, { resend: given?.resend, worktree: fresh && !place.remote ? draft.worktree : undefined });
+  const landed = (sid: string) => {
+    if (fresh) patchTab(target.id, { sessionId: sid, title: (prompt || "Picture").slice(0, 40) });
+    else if (sid !== target.sessionId) patchTab(target.id, { sessionId: sid });
+    if (get(activeId) === target.id) s.shown = sid;
+  };
+  const going = handOver(key, target.sessionId ?? null, item, { landed, resend: given?.resend, worktree: fresh && !place.remote ? draft.worktree : undefined });
   clearDraft();
   if (!busy) void host.scrollToBottom(true);
   const sent = await going;
   if (sent.went === "held") return;
   if (sent.went === "sent") {
     rememberModel(draft.model, draft.effort);
-    if (fresh) patchTab(target.id, { sessionId: sent.sid, title: (prompt || "Picture").slice(0, 40) });
-    else if (sent.sid !== target.sessionId) patchTab(target.id, { sessionId: sent.sid });
-    if (get(activeId) === target.id) {
-      s.shown = sent.sid;
-      await reload();
-    }
+    if (get(activeId) === target.id) await reload();
     return;
   }
   // What failed goes back to the composer, unless the person is already

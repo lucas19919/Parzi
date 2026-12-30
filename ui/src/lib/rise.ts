@@ -7,13 +7,18 @@ const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const DOWN = { transform: "translateY(100%)" };
 const UP = { transform: "none" };
 
-/** The card slides up from below when it opens, side pane and all. A tab switch leaves it still. */
+/** The card slides up from below when it opens, side pane and all, or from where it was if it was
+ *  still on its way down. A tab switch leaves it still. */
 export function rise(card: HTMLElement, now: Stage) {
   let was: Stage = { bare: true, page: false };
   const update = (next: Stage) => {
     const opens = was.bare && !next.bare && !next.page;
     was = next;
-    if (opens && !still()) card.animate([DOWN, UP], { duration: SLOW, easing: EASE_SHEET });
+    if (!opens || still()) return;
+    const down = card.parentElement?.querySelector(":scope > .sinking");
+    const from = down ? { transform: `translateY(${down.getBoundingClientRect().top - card.getBoundingClientRect().top}px)` } : DOWN;
+    down?.remove();
+    card.animate([from, UP], { duration: SLOW, easing: EASE_SHEET });
   };
   update(now);
   return { update };
@@ -24,6 +29,7 @@ export function rise(card: HTMLElement, now: Stage) {
 export function sink(card: HTMLElement) {
   const row = card.parentElement;
   if (!row || still()) return;
+  row.querySelector(":scope > .sinking")?.remove();
   const at = card.getBoundingClientRect();
   const from = row.getBoundingClientRect();
   const scrolled: [HTMLElement, number][] = [];

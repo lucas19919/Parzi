@@ -6,6 +6,8 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+- Sending the first message from Home no longer makes the card rise, drop and rise again. Switching tabs while the card moves turns it around where it is.
+
 ## 2.1.2 (2026-12-30)
 
 - Journal's buttons and marks are a warm orange instead of blue. Links stay blue, and the other themes keep their colours.
