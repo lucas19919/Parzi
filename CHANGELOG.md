@@ -6,6 +6,8 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+## 2.1.1 (2026-12-30)
+
 - Opening a session, a file or Settings slides the card up smoothly from below. The white flicker at its edges is gone, and the message box no longer blinks on the way.
 - Links in text are blue again, in every theme.
 - A new version reaches Windows without waiting for the Mac build, and the other way round.
