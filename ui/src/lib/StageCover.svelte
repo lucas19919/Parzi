@@ -12,16 +12,16 @@
   /** The Settings section shown. */
   export let section = "general";
   export let onReport: () => void = () => {};
-  /** The covers' fade: none with reduced motion. */
+  /** How a cover fades in: not at all with reduced motion. It leaves at once. */
   export let motion: { duration: number; easing?: (t: number) => number };
 </script>
 
 {#if kind === "settings"}
-  <div class="cover" transition:fade|global={motion}>
+  <div class="cover" in:fade|global={motion}>
     <Settings bind:section on:close {onReport} />
   </div>
 {:else}
-  <div class="cover" transition:fade|global={motion}>
+  <div class="cover" in:fade|global={motion}>
     <ManagerView {threads} on:openSession on:deleteSession on:pinSession on:newSession />
   </div>
 {/if}

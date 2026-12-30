@@ -48,7 +48,7 @@
    *  a click beside it or Escape puts it away. */
   export let drawer = false;
   /** What the pane belongs to (a tab). Opening or closing it for the same
-   *  tab slides it; a change of tab shows it as it is, at once. */
+   *  tab slides it, unless the card comes or goes with it; a change of tab shows it as it is, at once. */
   export let key = "";
 
   // Opening, the pane takes its width at once (easing the width would lay the thread out again
@@ -57,12 +57,15 @@
   let leaving = false;
   let wasOpen = open;
   let wasKey = key;
+  let wasJoined = joined;
   let slide: Animation | null = null;
   let leaveTimer: ReturnType<typeof setTimeout> | undefined;
-  $: moved(open, key);
-  function moved(now: boolean, at: string) {
+  $: moved(open, key, joined);
+  function moved(now: boolean, at: string, inCard: boolean) {
+    const carried = inCard !== wasJoined;
+    wasJoined = inCard;
     if (now === wasOpen && at === wasKey) return;
-    const animate = now !== wasOpen && at === wasKey && !maximized && !quiet();
+    const animate = now !== wasOpen && at === wasKey && !carried && !maximized && !quiet();
     wasOpen = now;
     wasKey = at;
     slide?.cancel();

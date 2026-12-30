@@ -66,7 +66,7 @@
   import { covered, setOverlay } from "./lib/overlay";
 
   import { deskRows } from "./lib/desk";
-  import { rise } from "./lib/rise";
+  import { rise, sink } from "./lib/rise";
   import { appActions, onKey, shortcut, type CommandHost } from "./lib/commands";
   import { announce, answerProposal, bindSessionHost, clearFinishedSessions, compact, dropQueued, fillDraft, keepDraft, moveQueued, noteBranch, noteThreads, permissionMode, persistDrafts, pinSession, relocated, remove, resumeQueue, retryLast, rewindTo, send, sendHeldNow, sendReply, session, settle, showDraft, showSession, sideTask, startDraft, stop, threadList, unhold } from "./lib/sessionController";
 
@@ -299,7 +299,7 @@
   $: narrow.set(isNarrow);
   $: stripTabs = $tabs.filter((t) => !t.pane);
   // An open file reads like a session with the composer away: the same card, the same pane.
-  $: fileTab = tab.kind === "artifact" && !!tab.file && !!tab.doc;
+  $: fileTab = tab.kind === "artifact" && !!tab.file;
   $: fileFolder = fileTab ? (threads.find((t) => t.id === tab.group)?.cwd ?? tab.cwd ?? (tab.filePath ?? "").replace(/[\/][^\/]*$/, "")) : "";
   // Sessions, Home and files have a pane of tabs; a page's tab has none.
   $: paneHere = tab.kind === "session" || fileTab;
@@ -335,6 +335,15 @@
   $: infoShown = paneShown && paneShowingInfo;
   // Home with the pane folded: no card, only the composer on the picture.
   $: bareStage = tab.kind === "session" && !sessionHasInfo && (!paneShown || paneDrawer);
+  // Leaving a card for bare Home, the card slides back down.
+  let stageCard: HTMLElement | null = null;
+  let stageWas = { bare: bareStage, page: pageStage };
+  $: stageMoves(bareStage, pageStage);
+  function stageMoves(bare: boolean, page: boolean) {
+    const was = stageWas;
+    stageWas = { bare, page };
+    if (bare && !was.bare && !was.page && stageCard) sink(stageCard);
+  }
   $: activePaneWidth = paneShowingInfo ? $infoWidth : $paneWidth;
   // The pane's left edge, from the window's right: its width, the card's border and margin.
   $: paneSpan = (paneDrawer ? Math.min(activePaneWidth, innerWidth - DRAWER_ROOM) : activePaneWidth) + 1 + 8;
@@ -527,7 +536,7 @@
   let scrollEls: Record<string, HTMLElement | null> = {};
   let threadRefs: Record<string, KeptThread | null> = {};
   let marksOf: Record<string, Mark[]> = {};
-  $: threadUp = hasSession && !coverOn && !(fileTab && tab.doc);
+  $: threadUp = hasSession && !coverOn && !fileTab;
   $: threadProps = {
     sessions: threads,
     events,
@@ -890,9 +899,7 @@
   <div class="content">
     <main>
     <FindBar bind:this={findBar} open={findOpen} target={findTarget} rev={findRev} on:close={() => (findOpen = false)} />
-    {#if tab.kind === "artifact" && tab.file && !tab.doc}
-      <div class="fill col sheet"></div>
-    {:else if tab.kind === "artifact" && tab.doc && !tab.file}
+    {#if tab.kind === "artifact" && tab.doc && !tab.file}
       <div class="fill col" in:fade={{ duration: DUR }}>
         <PanelHeader title={tab.title} on:close={() => closeTab($activeId)} />
         {#key `${tab.id}:${tab.doc.version}`}
@@ -903,8 +910,8 @@
       <!-- One stage for Home, sessions, files and pages: the card and its side
            pane stay mounted as tabs change and the pane opens or closes. -->
       {#if paneKey || pageStage}
-        <div class="stagerow" out:fade|local={{ duration: motion.duration }}>
-          <div class="stage-card" class:sheet={!bareStage} class:bare={bareStage} use:rise={{ bare: bareStage, still: pageStage || homeInfo }}>
+        <div class="stagerow">
+          <div class="stage-card" class:sheet={!bareStage} class:bare={bareStage} bind:this={stageCard} use:rise={{ bare: bareStage, page: pageStage }}>
             {#if pageStage}
             <div class="page-host">
               {#key tab.id}
@@ -1216,6 +1223,7 @@
     flex-direction: column;
   }
   .stagerow {
+    position: relative;
     flex: 1;
     min-height: 0;
     display: flex;
@@ -1234,7 +1242,19 @@
   .stage-card.bare {
     margin-left: 0;
     margin-right: 0;
-    transition: background var(--dur-move) var(--ease-out);
+  }
+  /* The copy that slides down as the card closes (rise.ts). */
+  .stagerow > :global(.stage-card.sinking) {
+    position: absolute;
+    z-index: 1;
+    margin: 0;
+    pointer-events: none;
+  }
+  .stagerow > :global(.stage-card.sinking *) {
+    animation: none !important;
+    transition: none !important;
+    /* Real heights at once, not estimates: it is scrolled to where the card was. */
+    content-visibility: visible !important;
   }
   .session {
     position: relative;
