@@ -5,9 +5,8 @@
   import { tooltip } from "./tooltip";
   import type { SubagentRow } from "./timeline";
 
-  /** The subagents the agent started in this session, oldest first: what
-   *  each was asked to do, a spinner while it runs, a check or a cross once
-   *  done. Click one to open it in its own pane tab, as a side chat. */
+  /** The subagents the agent started in this session, oldest first: what each was asked to do, a
+   *  spinner while it runs, a check or a cross once done. */
   export let subagents: SubagentRow[] = [];
 
   const dispatch = createEventDispatcher<{ openSubagent: { id: string; title: string } }>();
@@ -24,7 +23,7 @@
         use:tooltip={s.ok || s.running ? s.title : `${s.title} (didn't finish)`}
         on:click={() => dispatch("openSubagent", { id: s.id, title: s.title })}
       >
-        <span class="mark">
+        <span class="mark" class:bad={!s.running && !s.ok}>
           {#if s.running}
             <span class="spinner" aria-hidden="true" />
           {:else}
@@ -45,5 +44,8 @@
     justify-content: center;
     width: 12px;
     height: 12px;
+  }
+  .mark.bad :global(svg) {
+    color: var(--bad);
   }
 </style>

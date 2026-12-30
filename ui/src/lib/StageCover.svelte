@@ -1,17 +1,16 @@
 <script lang="ts">
-  // Settings or Sessions, over the session tab's card (App.svelte's covers).
-  // Each fades in and out on its own, out of the flow, so one can fade into
-  // the other. ManagerView's and Settings' events come out as they are.
+  // Settings or Sessions, over the session tab's card (App.svelte's covers). Each fades in and
+  // out on its own, out of the flow, so one can fade into the other.
   import { fade } from "svelte/transition";
   import type { SessionMeta } from "./api";
   import ManagerView from "./ManagerView.svelte";
   import Settings from "./Settings.svelte";
+  import type { CoverKind } from "./appRules";
 
-  export let kind: "settings" | "sessions";
+  export let kind: CoverKind;
   export let threads: SessionMeta[] = [];
   /** The Settings section shown. */
   export let section = "general";
-  export let onSetup: () => void = () => {};
   export let onReport: () => void = () => {};
   /** The covers' fade: none with reduced motion. */
   export let motion: { duration: number; easing?: (t: number) => number };
@@ -19,27 +18,17 @@
 
 {#if kind === "settings"}
   <div class="cover" transition:fade|global={motion}>
-    <Settings bind:section on:setupRemote {onSetup} {onReport} />
+    <Settings bind:section on:close {onReport} />
   </div>
-{:else if kind === "sessions"}
+{:else}
   <div class="cover" transition:fade|global={motion}>
     <ManagerView {threads} on:openSession on:deleteSession on:pinSession on:newSession />
   </div>
 {/if}
 
 <style>
-  .cover :global(nav),
-  .cover :global(header),
-  .cover :global(.bar),
-  .cover :global(.toolbar),
+  /* The bar leaves room for the corner actions. */
   .cover :global(.page-bar) {
-    anchor-name: --cover-bar;
-  }
-  /* Room for the corner actions. A bar on the page's tracks already stays clear of them. */
-  .cover :global(nav:not(.tracks)),
-  .cover :global(header),
-  .cover :global(.bar),
-  .cover :global(.toolbar) {
     --corner-room: calc(var(--space) * 18);
     padding-right: var(--corner-room);
   }

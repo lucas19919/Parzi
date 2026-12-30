@@ -1,6 +1,5 @@
-//! `parzi connector` for agents on a computer without the parzi CLI: the app
-//! answers it itself (`parzi-app connector ...`), and keeps a small `parzi`
-//! launcher in ~/.parzi/bin, which session shells have on their PATH.
+//! Answers `parzi connector` where no CLI is installed, through a small launcher in
+//! ~/.parzi/bin.
 
 use std::path::{Path, PathBuf};
 

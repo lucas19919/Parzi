@@ -334,10 +334,7 @@ fn windows(snapshot: &Value) -> Vec<UsageWindow> {
 const APPROVAL: &str = "untrusted";
 const SANDBOX: &str = "read-only";
 
-/// How long Codex lets one call to Parzi's tools run. Codex's own default
-/// (60s) cuts off the calls that wait on purpose: an approval card waits up to
-/// 15 minutes by default and the shell.exec it allows then runs up to 10,
-/// ask.user waits 5 and a spawn that waits for its child 3.
+/// How long Codex lets one call to Parzi's tools run.
 const PARZI_TOOL_TIMEOUT_SECS: f64 = 1800.0;
 /// Parzi's tool server is already listening on this machine; this only covers a
 /// slow start on a busy one.

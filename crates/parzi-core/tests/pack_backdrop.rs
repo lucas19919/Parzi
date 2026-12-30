@@ -11,7 +11,7 @@ fn a_theme_keeps_your_wallpaper_position_unless_it_sets_its_own() {
     mine.background.y = 0.2;
     mine.save().unwrap();
 
-    let standard = theme::apply_pack("graphite").unwrap();
+    let standard = theme::apply_pack("tokyo").unwrap();
     assert_eq!(standard.background.height, 0.45);
     assert_eq!(standard.background.y, 0.2);
 

@@ -1,6 +1,5 @@
-// The text of a selection in a thread, with each formula as its TeX: the
-// webview copies MathML one symbol per line, which reads as noise in a quote
-// or a paste.
+// The text of a selection in a thread, with each formula as its TeX: the webview copies MathML
+// one symbol per line, which reads as noise in a quote or a paste.
 
 function formulaOf(n: Node | null): Element | null {
   const el = n instanceof Element ? n : (n?.parentElement ?? null);
@@ -24,7 +23,7 @@ export function selectionText(sel: Selection | null): string {
   if (end) range.setEndAfter(end);
   const frag = range.cloneContents();
   // Footnote numbers and a code block's label and Copy are not the passage.
-  for (const x of frag.querySelectorAll("a.cite, .code-tools, button")) x.parentNode?.removeChild(x);
+  for (const x of frag.querySelectorAll("a.cite, .code-head, button")) x.parentNode?.removeChild(x);
   for (const k of frag.querySelectorAll(".katex[data-tex]")) {
     const tex = k.getAttribute("data-tex") ?? "";
     const block = !!k.closest(".md-math") || !!k.querySelector('math[display="block"]');

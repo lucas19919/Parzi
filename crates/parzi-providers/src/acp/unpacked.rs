@@ -1,11 +1,4 @@
 //! An unpacked copy of an agent that ships as one packed program.
-//!
-//! Antigravity's server for Windows is a PyInstaller file: each start first
-//! unpacks 8,000 files (330 MB) into the temp folder, which is most of the
-//! time it takes to start. PyInstaller's starter skips that when it is told
-//! where an unpacked copy is, as it tells its own second half. So Parzi has
-//! the program unpack itself once, in the background, and starts it from
-//! there. A copy counts only after the agent has answered from it.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};

@@ -69,9 +69,12 @@ export function settingsSectionFor(section: string): string {
   return section === "system" || section === "remote" || section === "skills" ? "general" : section;
 }
 
+/** The pages that cover the session tab. */
+export type CoverKind = "settings" | "sessions";
+
 /** Where the window is, in a line, for an agent looking at it. `cover` is
  *  the cover in front, if one is. */
-export function whereNow(v: { tab: Tab; cover: "settings" | "sessions" | null; settingsSection: string; hasSession: boolean; infoShown: boolean }): string {
+export function whereNow(v: { tab: Tab; cover: CoverKind | null; settingsSection: string; hasSession: boolean; infoShown: boolean }): string {
   const { tab, cover } = v;
   const page = cover ? (cover === "settings" ? `Settings, ${v.settingsSection}` : "Sessions") : "";
   const kind = tab.kind === "page" ? "web page" : tab.kind === "session" ? (v.hasSession ? "session" : "Home") : tab.file ? "file" : tab.kind;
@@ -121,10 +124,7 @@ export function pagePatch(e: PageEvent, t: Tab, pending?: string): Partial<Tab> 
 /** What a hidden thread's question cards are set to: a hidden thread asks nothing. */
 type Asking = { approval?: unknown; question?: unknown; proposal?: unknown; request?: unknown };
 
-/** Keeps `props` as what session `id`'s thread shows, in front of at most
- *  `max` kept threads. Changes `kept` in place: the one that was in front
- *  loses its question cards, threads that fall off go. Returns the kept
- *  ids, the same array when `id` was in front already. */
+/** Keeps `props` as what session `id`'s thread shows, in front of at most `max` kept threads. */
 export function keepThread<P extends Asking>(ids: string[], kept: Record<string, P>, id: string, props: P, max: number): string[] {
   let next = ids;
   if (next[0] !== id) {

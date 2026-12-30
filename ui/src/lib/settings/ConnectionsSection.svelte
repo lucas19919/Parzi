@@ -545,7 +545,7 @@
     color: var(--muted);
     font-family: var(--mono);
     font-size: var(--fs-sm);
-    line-height: 1.5;
+    line-height: var(--lh);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
@@ -564,9 +564,9 @@
     align-items: center;
     gap: calc(var(--space) * 3);
     min-width: 0;
-    padding: calc(var(--space) * 3);
-    background: var(--fill);
-    border: 1px solid transparent;
+    padding: calc(var(--space) * 2);
+    margin: 0 calc(var(--space) * -2);
+    background: none;
     border-radius: var(--radius);
     color: var(--muted);
     font: inherit;

@@ -1,6 +1,5 @@
-// What the native browser tells the window about its pages, kept on their
-// tabs, and the window's asks of a page (go to an address, come back after
-// a crash).
+// What the native browser tells the window about its pages, kept on their tabs, and the window's
+// asks of a page (go to an address, come back after a crash).
 
 import { get } from "svelte/store";
 import { api, type PageEvent } from "./api";

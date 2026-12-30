@@ -77,7 +77,7 @@ const MAX_ROWS = 100;
 const MAX_COLUMNS = 12;
 const MAX_ITEMS = 50;
 
-export const SERIES_COLORS = ["var(--accent)", "var(--link)", "var(--warn)", "var(--muted)"];
+export const SERIES_COLORS = ["var(--accent)", "var(--muted)", "var(--ok)", "var(--faint)"];
 
 const ALIASES: Record<string, VizType> = {
   bar: "bars",

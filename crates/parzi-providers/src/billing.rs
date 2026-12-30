@@ -46,9 +46,8 @@ pub(crate) fn agent_env(id: &str, billing: Billing) -> AgentEnv {
             _ => AgentEnv::default(),
         };
     }
-    // OpenCode reads a key for every provider it knows, so it gets a list of
-    // what may bill instead: removing names would never catch them all, and
-    // would take keys from the commands it runs for the user.
+    // OpenCode reads a key for every provider it knows, so it is told which may bill, not which
+    // may not.
     let set = if id == "opencode" {
         let config = serde_json::json!({"enabled_providers": opencode_plans()});
         vec![("OPENCODE_CONFIG_CONTENT".to_string(), config.to_string())]

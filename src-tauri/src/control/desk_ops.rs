@@ -330,9 +330,8 @@ pub(super) async fn desk_theme(ctx: &Ctx, req: &Value) -> Value {
         Err(e) => fail(e.to_string()),
     }
 }
-/// Agents use Parzi's own interface: list and run its named actions, see
-/// what is on screen, click and type there. The window does the work, the
-/// same way a person's click does.
+/// Agents use Parzi's own interface: list and run its named actions, see what is on screen,
+/// click and type there. The window does the work, the same way a person's click does.
 pub(super) async fn app_call(ctx: &Ctx, op: &str, req: &Value) -> Value {
     let mut call = req.clone();
     if let Some(o) = call.as_object_mut() {

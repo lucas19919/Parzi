@@ -1,7 +1,4 @@
-// The numbers a chart animates, taken out of a spec and put back, so one
-// tween in Viz.svelte moves every kind of chart: bars, histograms and
-// progress grow from nothing on entry, and every chart eases from its old
-// values to new ones when an agent updates it.
+// The numbers a chart animates, taken out of a spec and put back, so one tween moves every kind.
 import type { VizSpec } from "./spec.ts";
 
 /** The spec's moving numbers, in a fixed order. Lines keep nulls out. */
@@ -24,10 +21,7 @@ export function numbersOf(s: VizSpec): number[] {
   }
 }
 
-/** The spec with `nums` put back in. `grow` (0 to 1) counts stat numbers
- *  and progress up on entry; bars and histograms take `grow` themselves,
- *  since their scale must stay that of the real values, and lines and
- *  sparks draw on. */
+/** The spec with `nums` put back in. */
 export function withNumbers(s: VizSpec, nums: number[], grow = 1): VizSpec {
   let i = 0;
   const next = (fallback: number) => (i < nums.length ? nums[i++] : fallback);
@@ -63,9 +57,8 @@ function decimals(n: number): number {
   return Math.min(6, (t.split(".")[1] ?? "").length);
 }
 
-/** Between `a` and `b` at `t`, each value rounded as finely as its target,
- *  so whole numbers count up as whole numbers. A longer `b` starts its new
- *  values from 0. */
+/** Between `a` and `b` at `t`, each value rounded as finely as its target, so whole numbers
+ *  count up as whole numbers. A longer `b` starts its new values from 0. */
 export function lerpNumbers(a: number[], b: number[], t: number): number[] {
   return b.map((to, i) => {
     const from = a[i] ?? 0;

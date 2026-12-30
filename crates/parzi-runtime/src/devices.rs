@@ -1,7 +1,5 @@
-//! Devices paired with this engine, such as a phone. Each has a token of its
-//! own, kept here only as a SHA-256 hash, a level that says what it may do,
-//! and when it was last seen. The list lives in `~/.parzi/devices.json`, on
-//! this machine only: it is never synced.
+//! Devices paired with this engine, such as a phone. Each has a token of its own, kept here only
+//! as a SHA-256 hash, a level that says what it may do, and when it was last seen.
 
 use std::path::PathBuf;
 use std::sync::Mutex;

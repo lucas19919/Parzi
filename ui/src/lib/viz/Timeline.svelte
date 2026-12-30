@@ -61,23 +61,21 @@
     bottom: -4px;
     left: 2.5px;
     width: 1px;
-    background: var(--faint);
+    background: var(--muted);
   }
   .dot {
     width: 6px;
     height: 6px;
     border-radius: 50%;
-    background: var(--faint);
+    background: var(--muted);
   }
   .dot.ok {
     background: var(--ok);
   }
-  .dot.warn {
-    background: var(--warn);
-  }
   .dot.bad {
     background: var(--bad);
   }
+  .dot.warn,
   .dot.accent {
     background: var(--accent);
   }
@@ -112,7 +110,7 @@
   .detail {
     margin: 0;
     font-size: var(--fs-sm);
-    line-height: 1.5;
+    line-height: var(--lh);
     color: var(--muted);
   }
   .more {

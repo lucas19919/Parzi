@@ -188,7 +188,7 @@
   }
   .grid,
   .base {
-    stroke: var(--line);
+    stroke: var(--edge);
     stroke-width: 1;
   }
   .tick,

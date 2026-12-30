@@ -56,7 +56,7 @@
       blue: at("--syn-fn"),
       magenta: at("--syn-kw"),
       cyan: at("--syn-meta"),
-      brightBlack: at("--faint"),
+      brightBlack: at("--muted"),
     };
     probe.remove();
     return { ...theme, brightRed: theme.red, brightGreen: theme.green, brightYellow: theme.yellow, brightBlue: theme.blue, brightMagenta: theme.magenta, brightCyan: theme.cyan };
@@ -203,7 +203,7 @@
     align-items: flex-start;
     gap: calc(var(--space) * 3);
     padding: calc(var(--space) * 3) calc(var(--space) * 4);
-    border-bottom: 1px solid var(--line);
+    border-bottom: 1px solid var(--edge);
   }
   .about {
     flex: 1;
@@ -215,7 +215,7 @@
   .reason {
     font-size: var(--fs-md);
     font-weight: 500;
-    line-height: 1.4;
+    line-height: var(--lh);
     overflow-wrap: anywhere;
   }
   .state {
@@ -230,19 +230,19 @@
     width: 6px;
     height: 6px;
     border-radius: 50%;
-    background: var(--faint);
+    background: var(--muted);
   }
   .state.wait {
-    color: var(--warn-text);
+    color: var(--accent);
   }
   .state.wait i {
-    background: var(--warn);
+    background: var(--accent);
   }
   .state.ok i {
     background: var(--ok);
   }
   .state.bad {
-    color: var(--bad-text);
+    color: var(--bad);
   }
   .state.bad i {
     background: var(--bad);
@@ -267,6 +267,6 @@
     padding: calc(var(--space) * 2) calc(var(--space) * 4) calc(var(--space) * 3);
     color: var(--muted);
     font-size: var(--fs-xs);
-    line-height: 1.4;
+    line-height: var(--lh);
   }
 </style>

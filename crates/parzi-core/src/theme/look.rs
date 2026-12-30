@@ -10,7 +10,7 @@ use super::{apply_pack, list_pack_infos, list_packs, ColorTheme, Theme};
 /// what is left out stays as it is.
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct ThemeChange {
-    /// A theme pack by name, in any case: "graphite", "Light".
+    /// A theme pack by name, in any case: "journal", "Tokyo Night", or just "light".
     #[serde(default)]
     pub pack: Option<String>,
     #[serde(default)]
@@ -29,6 +29,10 @@ pub struct ThemeChange {
     /// "band" or "full".
     #[serde(default)]
     pub wallpaper: Option<String>,
+    /// How much the wallpaper fades into the background colour: 0 to 100
+    /// (percent), or "off".
+    #[serde(default)]
+    pub vignette: Option<String>,
     /// Dither strength over the wallpaper: 0 to 100 (percent), or "off".
     #[serde(default)]
     pub dither: Option<String>,
@@ -48,6 +52,7 @@ impl ThemeChange {
             &self.raised,
             &self.outline,
             &self.wallpaper,
+            &self.vignette,
             &self.dither,
             &self.dither_size,
         ]
@@ -70,12 +75,30 @@ fn hex_colour(what: &str, raw: &str) -> Result<String> {
 }
 
 fn pack_named(want: &str) -> Result<String> {
-    let fold = |s: &str| s.trim().to_lowercase().replace(['-', '_'], " ");
     let names = list_packs()?;
+    let words = |s: &str| {
+        s.to_lowercase()
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|w| !w.is_empty())
+            .map(str::to_string)
+            .collect::<Vec<_>>()
+    };
+    let asked = words(want);
+    let has = |w: &str| asked.iter().any(|a| a == w);
+    // The whole name first, then a theme named in a longer ask ("Tokyo Night"), then just
+    // "light" or "dark".
+    let by_light = [("light", "newspaper"), ("dark", "midnight")];
     names
         .iter()
-        .find(|n| fold(n) == fold(want))
+        .find(|n| words(n) == asked)
+        .or_else(|| names.iter().find(|n| has(&n.to_lowercase())))
         .cloned()
+        .or_else(|| {
+            by_light
+                .iter()
+                .find(|(said, _)| has(said))
+                .map(|(_, name)| (*name).to_string())
+        })
         .ok_or_else(|| {
             ParziError::Validation(format!(
                 "there is no theme `{}`; the themes are {}",
@@ -102,8 +125,8 @@ fn same_look(a: &ColorTheme, b: &ColorTheme) -> bool {
         && a.outline.eq_ignore_ascii_case(&b.outline)
 }
 
-/// A dither strength as a percent, 0 to 100: "40", "40%" or "off".
-fn dither_percent(v: &str) -> Result<f64> {
+/// A strength as a percent, 0 to 100: "40", "40%" or "off".
+fn percent(what: &str, v: &str) -> Result<f64> {
     let v = v.trim().to_lowercase();
     if matches!(v.as_str(), "off" | "none" | "no") {
         return Ok(0.0);
@@ -114,7 +137,7 @@ fn dither_percent(v: &str) -> Result<f64> {
         .ok()
         .filter(|n| n.is_finite() && (0.0..=100.0).contains(n))
         .ok_or_else(|| {
-            ParziError::Validation(format!("dither `{v}` is a percent from 0 to 100, or off"))
+            ParziError::Validation(format!("{what} `{v}` is a percent from 0 to 100, or off"))
         })
 }
 
@@ -148,12 +171,13 @@ pub fn describe() -> Result<String> {
         "no wallpaper".to_string()
     } else {
         format!(
-            "wallpaper shown as a {}, dither {:.0}% at {}px",
+            "wallpaper shown as a {}, vignette {:.0}%, dither {:.0}% at {}px",
             if t.background.fill == "full" {
                 "full window"
             } else {
                 "band"
             },
+            t.background.vignette * 100.0,
             t.background.dither * 100.0,
             t.background.dither_size
         )
@@ -211,8 +235,10 @@ pub fn change(c: &ThemeChange) -> Result<String> {
             )));
         }
     }
-    if let Some(v) = given(&c.dither) {
-        dither_percent(&v)?;
+    for (what, v) in [("vignette", &c.vignette), ("dither", &c.dither)] {
+        if let Some(v) = given(v) {
+            percent(what, &v)?;
+        }
     }
     if let Some(v) = given(&c.dither_size) {
         dither_px(&v)?;
@@ -275,14 +301,19 @@ pub fn change(c: &ThemeChange) -> Result<String> {
             }
         ));
     }
-    if let Some(v) = given(&c.dither) {
-        let pct = dither_percent(&v)?;
-        t.background.dither = pct / 100.0;
-        said.push(if pct == 0.0 {
-            "no dither".to_string()
-        } else {
-            format!("dither at {pct:.0}%")
-        });
+    for (what, value, slot) in [
+        ("vignette", &c.vignette, &mut t.background.vignette),
+        ("dither", &c.dither, &mut t.background.dither),
+    ] {
+        if let Some(v) = given(value) {
+            let pct = percent(what, &v)?;
+            *slot = pct / 100.0;
+            said.push(if pct == 0.0 {
+                format!("no {what}")
+            } else {
+                format!("{what} at {pct:.0}%")
+            });
+        }
     }
     if let Some(v) = given(&c.dither_size) {
         t.background.dither_size = dither_px(&v)?;

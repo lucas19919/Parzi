@@ -192,9 +192,7 @@ export function gitRefs(text: string): GitRef[] {
   take(SHA_RANGE, "sha");
   take(BRANCH_PATH, "branch");
   out.sort((a, b) => a.index - b.index || b.length - a.length);
-  // Continuation-safe: keep the longest ref at each position, drop overlaps
-  // so a UUID/SHA never double-links its own segments and a SHA inside a
-  // note path stays one link (vault wins ties in md.ts).
+  // Keeps the longest ref at each position, so an id or path never links its own parts.
   return out.filter((r, i, all) => !all.slice(0, i).some((p) => r.index < p.index + p.length));
 }
 
@@ -315,11 +313,8 @@ export function chipLabel(path: string, vault: boolean): string {
   return path.split("/").pop() ?? path;
 }
 
-/**
- * Whether a `a/b/c` path could name a branch (vault notes, dotted file
- * names and single-letter segments excluded). Checked against the repo's
- * real branches on click; anything else falls back to a file open.
- */
+/** Whether a `a/b/c` path could name a branch (vault notes, dotted file names and single-letter
+ *  segments excluded). */
 export function isBranchLike(path: string): boolean {
   if (!/^[A-Za-z0-9._-]{2,}(?:\/[A-Za-z0-9._-]+)+$/.test(path)) return false;
   if (path.includes("..")) return false;
@@ -357,10 +352,8 @@ export function webLink(href: string): WebLink {
 }
 
 
-/** Schemeless web addresses linkify-it never sees: localhost, bare IPs and
- * dotted hosts with an unknown TLD, but only with a port, path, query or
- * fragment. A bare name without those is a filename until proven otherwise
- * (README.md), and host:port alone is a file:line ref (md.ts:435). */
+/** Schemeless web addresses linkify-it never sees: localhost, bare IPs and dotted hosts with an
+ *  unknown TLD, but only with a port, path, query or fragment. */
 const BARE_WEB =
   /(^|[\s(,;>\["“”<=])(localhost|(?:\d{1,3}\.){3}\d{1,3}|[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)(:\d{1,5})?([/?#][^\s<>]*)?/g;
 const BARE_TRAIL = /[.,;:!?)\]}>"*`|]/;

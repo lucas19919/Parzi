@@ -8,11 +8,6 @@ use serde_json::Value;
 use crate::types::UsageWindow;
 
 /// Every window in a `rate_limit_event`, with whether it is used up.
-/// The CLI names one window at the top level and lists all of them under
-/// `unifiedWindows`; older CLIs send only the top-level one.
-/// Claude Code's own sign-in token, as it saves it: the file on Windows and
-/// Linux, the keychain on macOS. `None` when signed out or expired (Claude
-/// Code refreshes it on its next run).
 pub(super) fn oauth_token() -> Option<String> {
     let saved =
         std::fs::read_to_string(dirs::home_dir()?.join(".claude").join(".credentials.json"))
@@ -62,10 +57,8 @@ pub(super) enum UsageFetch {
     Unavailable,
 }
 
-/// What Claude Code's `/usage` shows: the plan's 5-hour and weekly windows
-/// (and any model-only weekly ones), from Anthropic's usage endpoint for
-/// signed-in Claude Code. The endpoint is not public API, so anything
-/// unexpected reads as no answer rather than an error.
+/// What Claude Code's `/usage` shows: the plan's 5-hour and weekly windows (and any model-only
+/// weekly ones), from Anthropic's usage endpoint for signed-in Claude Code.
 pub(super) fn plan_usage(token: &str) -> UsageFetch {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .http_status_as_error(false)

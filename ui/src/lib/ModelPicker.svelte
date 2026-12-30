@@ -185,9 +185,9 @@
           {@const fav = $favoriteModels.includes(row.value)}
           <div class="line">
             <button
-              class="row"
-              class:active={i === index}
-              class:picked={row.value === value}
+              class="opt"
+              class:at={i === index}
+              class:on={row.value === value}
               on:click={() => pick(row)}
               on:mousemove={() => (index = i)}
             >
@@ -213,7 +213,7 @@
         {/if}
       {/each}
       {#if idle.length}
-        <button class="row idle" use:tooltip={idle.map((b) => `${nameOf(b.provider)}: ${setupLabel(b)}`).join(", ")} on:click={() => setUp(idle[0].provider)}>
+        <button class="opt idle" use:tooltip={idle.map((b) => `${nameOf(b.provider)}: ${setupLabel(b)}`).join(", ")} on:click={() => setUp(idle[0].provider)}>
           <span class="logos">
           {#each idle.slice(0, 3) as b (b.provider)}
             {#if hasMark(b.provider)}<ProviderLogo provider={b.provider} size={14} mono />{/if}
@@ -264,16 +264,14 @@
     flex: none;
     height: var(--h-field);
     padding: 0 calc(var(--space) * 2);
-    border: 1px solid transparent;
     border-radius: var(--radius-ctl);
     color: var(--muted);
-    background: var(--fill);
+    background: var(--top);
   }
   .search input {
     flex: 1;
     min-width: 0;
     background: transparent;
-    border: none;
     outline: none;
     box-shadow: none !important;
     color: var(--text);
@@ -287,24 +285,6 @@
   }
   .head {
     padding: calc(var(--space) * 2) calc(var(--space) * 2) var(--space);
-  }
-  .row {
-    display: flex;
-    align-items: center;
-    gap: calc(var(--space) * 3);
-    width: 100%;
-    height: var(--h-field);
-    padding: 0 calc(var(--space) * 2);
-    background: transparent;
-    border: none;
-    border-radius: var(--radius-ctl);
-    color: var(--text);
-    font-size: var(--fs-md);
-    text-align: left;
-    cursor: pointer;
-  }
-  .row.picked {
-    background: var(--selected);
   }
   /* The star sits in the row, left of the tick: shown on the row in
      focus, and always once starred. */
@@ -321,7 +301,6 @@
     display: inline-flex;
     padding: var(--space);
     background: transparent;
-    border: none;
     border-radius: var(--radius-ctl);
     color: var(--muted);
     cursor: pointer;
@@ -343,9 +322,6 @@
   .fav.on :global(svg path) {
     fill: currentColor;
   }
-  .row.active {
-    background: var(--hover);
-  }
   .logo {
     display: inline-flex;
     width: 14px;
@@ -364,10 +340,10 @@
     flex: none;
     color: var(--accent);
   }
-  .row.idle {
+  .idle {
     color: var(--muted);
   }
-  .row.idle:hover {
+  .idle:hover {
     background: var(--hover);
     color: var(--text);
   }

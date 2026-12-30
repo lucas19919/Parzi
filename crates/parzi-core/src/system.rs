@@ -28,9 +28,8 @@ pub const CLAUDE_FILES: [&str; 3] = ["CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.l
 pub const AGENTS_FILES: [&str; 1] = ["AGENTS.md"];
 const REPO_MAX_CHARS: usize = 40_000;
 
-/// A repository's instruction files named `names`, from the outermost folder
-/// down to `cwd`, each headed with its path. `~/.claude/CLAUDE.md` is left
-/// out: that is the person's own file, not the repository's.
+/// A repository's instruction files named `names`, from the outermost folder down to `cwd`, each
+/// headed with its path.
 #[must_use]
 pub fn repo_instructions(cwd: &std::path::Path, names: &[&str]) -> Option<String> {
     let home = dirs::home_dir();

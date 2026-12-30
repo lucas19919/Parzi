@@ -44,18 +44,16 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    border-radius: var(--radius);
-    background: color-mix(in srgb, var(--brand) 14%, var(--panel));
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand) 22%, transparent);
+    border-radius: var(--radius-ctl);
+    background: var(--top);
     color: var(--brand);
   }
   /* A mark that brings its own tile needs no second one around it. */
   .logo.bare {
     background: none;
-    box-shadow: none;
   }
   img {
-    border-radius: var(--radius);
+    border-radius: var(--radius-ctl);
     object-fit: contain;
   }
   .letter {

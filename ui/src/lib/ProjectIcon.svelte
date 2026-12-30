@@ -1,9 +1,8 @@
 <script lang="ts">
   import { projectGlyph, projectTint } from "./projectLook";
 
-  /** A project's icon: a rounded square with its initial or chosen
-   *  characters, tinted with its colour (projectLook.ts). `sm` sits where a
-   *  16px icon would, in menus and lines; `md` heads a project in Settings. */
+  /** A project's icon: a rounded square with its initial or chosen characters, tinted with its
+   *  colour (projectLook.ts). */
   export let title = "";
   export let color: string | null | undefined = undefined;
   export let icon: string | null | undefined = undefined;
@@ -23,7 +22,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    background: var(--selected);
+    background: var(--top);
     border-radius: var(--radius-sm);
     color: var(--text);
     font-style: normal;

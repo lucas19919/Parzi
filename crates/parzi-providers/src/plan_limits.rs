@@ -1,10 +1,4 @@
-//! Plan limits for the ACP agents, read the way each one's own `/usage`
-//! reads them: Grok's credit window, OpenCode Go's 5-hour, weekly and monthly
-//! spend, and Antigravity's per-group 5-hour and weekly quota.
-//!
-//! Each agent's own sign-in is read from disk and never written: an expired
-//! one reads as no answer until the agent signs itself in again. None of the
-//! endpoints is public API, so anything unexpected is no answer, not an error.
+//! Plan limits for the ACP agents, read the way each one's own `/usage` reads them.
 
 use std::path::PathBuf;
 use std::time::Duration;

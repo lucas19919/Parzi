@@ -4,9 +4,7 @@
   import type { ComponentProps } from "svelte";
   import Thread from "./Thread.svelte";
 
-  /** A session's thread kept built (App keeps the last few). Its props come
-   *  as one object, compared by identity: a hidden thread's object stays
-   *  the same while the shown one streams, so the hidden one does no work. */
+  /** A session's thread kept built (App keeps the last few). */
   export let props: ComponentProps<Thread>;
   export let marks: ComponentProps<Thread>["marks"] = [];
 

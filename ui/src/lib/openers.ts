@@ -1,7 +1,5 @@
-// Where pages, sessions, files and notes open in the window: a tab of their
-// own, a tab stacked under a session, or the side pane of the tab in front.
-// App.svelte lends what it shows (the tab in front, its pane, its folder)
-// through an OpenHost; the tab and pane lists are read from their stores.
+// Where pages, sessions, files and notes open in the window: a tab of their own, a tab stacked
+// under a session, or the side pane of the tab in front.
 
 import { get } from "svelte/store";
 import { api, brain, type SessionMeta } from "./api";
@@ -56,9 +54,8 @@ export function createOpeners(host: OpenHost) {
     return content == null ? null : diskDoc(path, content);
   }
 
-  /** A page opens in a side pane: an agent's own (owner) in its session
-   *  tab's, one the person opens in the pane of the tab they're on. Only
-   *  with no such tab (a page tab is open) does it get a tab of its own. */
+  /** A page opens in a side pane: an agent's own (owner) in its session tab's, one the person
+   *  opens in the pane of the tab they're on. */
   function openPage(url: string, id?: string, owner?: string | null, background = false) {
     if (!url) return;
     const tab = host.tab();

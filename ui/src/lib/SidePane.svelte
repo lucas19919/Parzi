@@ -51,10 +51,8 @@
    *  tab slides it; a change of tab shows it as it is, at once. */
   export let key = "";
 
-  // Opening, the pane takes its width at once (easing the width would lay
-  // the thread out again on every frame) and slides in from the stage's
-  // edge, handle and all, on the composer's pace. Closing, it slides back
-  // out over the thread, out of the flow, before it lets go of its width.
+  // Opening, the pane takes its width at once (easing the width would lay the thread out again
+  // on every frame) and slides in from the stage's edge, handle and all, on the composer's pace.
   let aside: HTMLElement;
   let leaving = false;
   let wasOpen = open;
@@ -91,9 +89,8 @@
   onDestroy(() => clearTimeout(leaveTimer));
   $: shown = open || leaving;
 
-  // Picking another tab in the open pane (the launcher giving way to a side
-  // chat, say) fades the new content in instead of swapping it in one frame.
-  // Not while the pane slides, and not on a change of tab.
+  // Picking another tab in the open pane (the launcher giving way to a side chat, say) fades the
+  // new content in instead of swapping it in one frame.
   let card: HTMLElement;
   let activeWas = pane.active;
   let activeFor = key;
@@ -195,17 +192,16 @@
   {#if handle && !maximized}
     <button
       class="edge"
-      class:shut={!open}
+      class:calls={(infoCount > 0 || asked) && !open}
       aria-label={open ? "Collapse side pane" : asked ? "Open side pane, a terminal is waiting for you" : infoCount > 0 ? `Open side pane, ${infoCount} running` : "Open side pane"}
       aria-expanded={open}
       use:tooltip={open ? "Collapse" : "Side pane (Ctrl+B / Ctrl+J)"}
       on:click={() => dispatch(open ? "dismiss" : "reveal")}
     >
-      <Icon name="chevRight" size={12} />
-      {#if (infoCount > 0 || asked) && !open}<span class="edge-dot" class:asked aria-hidden="true" />{/if}
+      <i />
     </button>
   {/if}
-  <div class="card" bind:this={card} inert={!open} tabindex="-1" data-pane-focus>
+  <div class="card sheet" bind:this={card} inert={!open} tabindex="-1" data-pane-focus>
     {#if showingInfo}
       <div class="body">
         <slot name="info" />
@@ -240,7 +236,7 @@
                 {/if}
               {:else}
               {#each found as rel (rel)}
-                <button class="row" title={rel} on:click={() => dispatch("openFile", { path: underFolder(folder, rel) })}>
+                <button class="opt sm" title={rel} on:click={() => dispatch("openFile", { path: underFolder(folder, rel) })}>
                   <Icon name="file" />
                   <span class="name">{leafName(rel)}</span>
                   <span class="dir">{rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : ""}</span>
@@ -398,12 +394,8 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    background: var(--surface);
-    border: 1px solid var(--edge);
-    border-bottom: none;
     -webkit-backdrop-filter: var(--blur);
     backdrop-filter: var(--blur);
-    border-radius: var(--radius) var(--radius) 0 0;
   }
   .card:focus {
     outline: none;
@@ -415,8 +407,7 @@
     inset: 0;
     z-index: 29;
     padding: 0;
-    background: color-mix(in srgb, var(--bg) 45%, transparent);
-    border: none;
+    background: var(--scrim);
     cursor: default;
   }
   .pane.drawer {
@@ -430,15 +421,13 @@
   .pane.drawer:not(.joined) {
     right: var(--gap);
   }
-  /* The same card as everywhere: solid without a wallpaper, glass with one.
-     It floats over the session, so its glass is frosted: the thread under
-     it blurs away instead of reading through. */
+  /* The same card as everywhere: solid without a wallpaper, glass with one. It floats over the
+     session, so its glass is frosted: the thread under it blurs away instead of reading through. */
   .pane.drawer .card,
   .pane.drawer.joined .card {
     background: var(--surface);
-    border: 1px solid var(--edge);
-    border-right: none;
-    border-bottom: none;
+    border: 1px solid var(--rim);
+    border-width: 1px 0 0 1px;
     border-radius: var(--radius) 0 0 0;
     box-shadow: var(--shadow-float);
     -webkit-backdrop-filter: var(--blur);
@@ -450,47 +439,35 @@
   .pane.drawer.shut .card {
     box-shadow: none;
   }
-  /* A small tab hung on the pane's left edge: > folds the pane away, < brings
-     it back. Always the composer's glass, at rest and under the pointer. */
+  /* The pane's handle: a bar in the ink of the dots across the thread, and as they do it takes a
+     stronger ink under the pointer. */
   .edge {
     position: absolute;
     top: 50%;
-    left: -14px;
+    left: calc(var(--space) * -4);
     z-index: 3;
-    width: 14px;
-    height: 44px;
-    display: inline-flex;
+    width: calc(var(--space) * 4);
+    height: 64px;
+    display: flex;
     align-items: center;
     justify-content: center;
     padding: 0;
+    background: none;
     transform: translateY(-50%);
-    background: var(--surface-float);
-    border: none;
-    border-radius: var(--radius-ctl) 0 0 var(--radius-ctl);
-    -webkit-backdrop-filter: var(--blur);
-    backdrop-filter: var(--blur);
-    color: var(--muted);
     cursor: pointer;
-    transition: color var(--dur) ease;
   }
-  .edge:hover,
-  .edge:focus-visible {
-    color: var(--text);
+  .edge i {
+    width: 4px;
+    height: 36px;
+    border-radius: var(--radius-sm);
+    background: var(--faint);
+    transition: background-color var(--dur) ease;
   }
-  .edge.shut :global(svg) {
-    transform: scaleX(-1);
-  }
-  .edge-dot {
-    position: absolute;
-    top: 5px;
-    left: 4px;
-    width: 5px;
-    height: 5px;
-    border-radius: 50%;
+  .edge.calls i {
     background: var(--accent);
   }
-  .edge-dot.asked {
-    background: var(--warn);
+  .edge:is(:hover, :focus-visible) i {
+    background: var(--muted);
   }
   .body {
     flex: 1;
@@ -522,20 +499,17 @@
     align-items: center;
     gap: calc(var(--space) * 2);
     padding: 0 calc(var(--space) * 3);
-    background: var(--fill);
-    border: 1px solid transparent;
+    background: var(--top);
     border-radius: var(--radius-ctl);
     color: var(--muted);
   }
   .launch-bar:focus-within {
-    border-color: transparent;
-    background: var(--selected);
+    background: var(--top);
   }
   .launch-bar input {
     flex: 1;
     min-width: 0;
     background: none;
-    border: none;
     outline: none;
     box-shadow: none !important;
     color: var(--text);
@@ -557,7 +531,6 @@
     height: var(--h-row);
     padding: 0 calc(var(--space) * 3);
     background: none;
-    border: none;
     border-radius: var(--radius-ctl);
     color: var(--text);
     font: inherit;
@@ -580,7 +553,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     text-align: right;
-    color: var(--faint);
+    color: var(--muted);
     font-weight: 400;
   }
   .go:hover:not(:disabled) {
@@ -617,7 +590,7 @@
     height: 4px;
     margin-top: calc(var(--space) * 3);
     border-radius: var(--radius-sm);
-    background: var(--line);
+    background: var(--edge);
     overflow: hidden;
   }
   .plan-bar i {
@@ -630,7 +603,7 @@
   .plan-sub {
     margin: calc(var(--space) * 3) 0 0;
     color: var(--muted);
-    line-height: 1.5;
+    line-height: var(--lh);
   }
   .plan ul {
     margin: calc(var(--space) * 4) 0 0;
@@ -646,7 +619,7 @@
     gap: calc(var(--space) * 3);
     padding: var(--space) calc(var(--space) * 2);
     border-radius: var(--radius-ctl);
-    line-height: 1.45;
+    line-height: var(--lh);
   }
   .plan li.active {
     background: var(--hover);
@@ -669,7 +642,7 @@
     width: 10px;
     height: 10px;
     border-radius: 50%;
-    border: 1.5px solid var(--faint);
+    border: 1.5px solid var(--muted);
   }
   .mark.active i {
     border-color: var(--accent);
@@ -690,17 +663,16 @@
     padding: 0 calc(var(--space) * 3);
     height: var(--h);
     border-radius: var(--radius-ctl);
-    background: var(--fill);
+    background: var(--top);
     color: var(--muted);
   }
   .find:focus-within {
-    background: var(--selected);
+    background: var(--top);
   }
   .find input {
     flex: 1;
     min-width: 0;
     background: none;
-    border: none;
     outline: none;
     box-shadow: none !important;
     color: var(--text);
@@ -713,28 +685,8 @@
     overflow-y: auto;
     padding: 0 calc(var(--space) * 2) calc(var(--space) * 2);
   }
-  .row {
-    width: 100%;
-    display: flex;
-    align-items: center;
-    gap: calc(var(--space) * 2);
-    height: var(--h);
-    padding: 0 calc(var(--space) * 3);
-    background: none;
-    border: none;
-    border-radius: var(--radius-ctl);
-    color: var(--text);
-    font: inherit;
-    font-size: var(--fs-sm);
-    text-align: left;
-    cursor: pointer;
-  }
-  .row :global(svg) {
-    flex: none;
+  .files .opt :global(svg) {
     color: var(--muted);
-  }
-  .row:hover {
-    background: var(--hover);
   }
   .name {
     flex: none;
@@ -748,7 +700,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: var(--faint);
+    color: var(--muted);
   }
   .none {
     margin: calc(var(--space) * 3) 0 0;

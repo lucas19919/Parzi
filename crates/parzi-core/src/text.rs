@@ -12,9 +12,8 @@ pub fn fold(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// `s` cut at a word boundary to at most `max` characters, without a word
-/// such as "to" or "and" left hanging at the end. A first word longer than
-/// that is clipped.
+/// `s` cut at a word boundary to at most `max` characters, without a word such as "to" or "and"
+/// left hanging at the end. A first word longer than that is clipped.
 #[must_use]
 pub fn cut_at_word(s: &str, max: usize) -> String {
     let s = fold(s);

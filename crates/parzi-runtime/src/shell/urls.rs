@@ -32,9 +32,7 @@ fn strip_ansi(input: &str) -> String {
     out
 }
 
-/// Extracts loopback http(s) URLs printed by local dev servers (localhost,
-/// *.localhost, 127.x.x.x, [::1], and wildcard binds 0.0.0.0 / [::] normalized
-/// to localhost so they open cleanly in a browser).
+/// The loopback URLs a dev server printed. Wildcard binds (0.0.0.0, [::]) become localhost.
 pub(super) fn extract_loopback_urls(chunk: &str) -> Vec<String> {
     if !chunk.contains("://") {
         return Vec::new();

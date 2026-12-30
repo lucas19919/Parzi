@@ -78,9 +78,8 @@
     return d;
   }
 
-  // Labels by measured room, not by count: agents often label only some
-  // points ("00:00", "", "", ...), and the first and last labels hang off
-  // one side (start and end anchored) while the rest are centred.
+  // Labels by measured room: agents often label only some points, and the end labels hang off
+  // one side.
   function pickLabels(count: number, width: number, text: string[]): number[] {
     if (!count) return [];
     const named = text.slice(0, count).flatMap((t, i) => (t ? [i] : []));
@@ -208,7 +207,7 @@
     touch-action: pan-y;
   }
   .grid {
-    stroke: var(--line);
+    stroke: var(--edge);
     stroke-width: 1;
   }
   .tick {
@@ -226,11 +225,11 @@
     fill-opacity: 0.1;
   }
   .cross {
-    stroke: var(--faint);
+    stroke: var(--muted);
     stroke-width: 1;
   }
   .pt {
-    stroke: var(--panel);
+    stroke: var(--card);
     stroke-width: 2;
   }
 </style>

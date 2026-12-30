@@ -1,9 +1,4 @@
 //! Pictures an agent writes into its reply as `![caption](path)`.
-//!
-//! The window draws them where they stand in the text. The files are often in
-//! a temp folder, or drawn over by the next one, so each reply's pictures are
-//! copied into the session when it is saved, and a line in an index says which
-//! copy belongs to which reply. The reply itself is saved as it was written.
 
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -209,9 +204,8 @@ pub fn keep_all(store: &SessionStore, session: &str, cwd: &str, text: &str) {
     }
 }
 
-/// The file to show for a picture in the reply of `at`: the copy kept with
-/// that reply, or the newest copy of an older one. `None` for a reply still
-/// being written, which shows the file as it is now.
+/// The file to show for a picture in the reply of `at`: the copy kept with that reply, or the
+/// newest copy of an older one.
 #[must_use]
 pub fn find(
     store: &SessionStore,

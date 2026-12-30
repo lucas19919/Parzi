@@ -15,9 +15,6 @@
   export let activeTabId = "";
   export let threads: { id: string; model: string }[] = [];
   export let liveModel = "";
-  export let panelable = false;
-  export let panelOpen = false;
-  export let panelCount = 0;
   /** Px from the window's right edge to the side pane's left edge; the
    *  pane's tabs (slot "pane") sit over that span. 0 = no pane tabs. */
   export let paneSpan = 0;
@@ -44,7 +41,6 @@
     newTab: void;
     manager: void;
     settings: void;
-    panel: void;
   }>();
 </script>
 
@@ -102,19 +98,6 @@
           <Icon name="arrowUp" />
         </button>
       {/if}
-      {#if panelable}
-        <button
-          class="icon-btn panel-btn flip"
-          class:active={panelOpen}
-          aria-pressed={panelOpen}
-          aria-label={panelCount > 0 ? `Side pane, ${panelCount} agents running` : "Side pane"}
-          use:tooltip={"Side pane (Ctrl+B / Ctrl+J)"}
-          on:click={() => dispatch("panel")}
-        >
-          <Icon name="panel" />
-          {#if panelCount > 0 && !panelOpen}<span class="panel-dot" aria-hidden="true" />{/if}
-        </button>
-      {/if}
       <WinControls />
   </div>
 </header>
@@ -136,9 +119,6 @@
     z-index: 100;
     padding-left: var(--gap);
     user-select: none;
-  }
-  .panel-btn.flip :global(svg) {
-    transform: scaleX(-1);
   }
   .left {
     display: flex;
@@ -189,37 +169,12 @@
     justify-content: center;
     padding: 0;
     background: var(--accent);
-    border: none;
     border-radius: 50%;
-    color: var(--bg);
+    color: var(--on-accent);
     cursor: pointer;
   }
   .update:active {
     transform: scale(0.94);
     transition-duration: var(--dur-fast);
-  }
-  .panel-btn {
-    background: transparent;
-    border: 1px solid transparent;
-    border-radius: var(--radius-ctl);
-  }
-  .panel-btn:hover {
-    background: var(--hover);
-    border-color: transparent;
-    color: var(--text);
-  }
-  .panel-btn.active {
-    background: var(--selected);
-    border-color: transparent;
-    color: var(--text);
-  }
-  .panel-dot {
-    position: absolute;
-    top: 5px;
-    right: 5px;
-    width: 5px;
-    height: 5px;
-    border-radius: 50%;
-    background: var(--accent);
   }
 </style>

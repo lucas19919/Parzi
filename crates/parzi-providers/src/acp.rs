@@ -469,9 +469,8 @@ impl Provider for Acp {
             && !status.models.is_empty()
             && cache_stale(self.agent.id)
         {
-            // Slow starters report the disk cache. Re-learn it in the
-            // background when it goes stale so new models arrive on their
-            // own; the next refresh picks them up.
+            // Slow starters report the disk cache. Re-learn it in the background when it goes
+            // stale so new models arrive on their own; the next refresh picks them up.
             if let Some(path) = self.program() {
                 self.warm_up(path);
             }
@@ -565,10 +564,7 @@ impl Provider for Acp {
                 ProviderError::process(format!("{} {}", e.message, tail(&conn.proc.stderr(), 600)));
             break (conn, opened, Err(failed));
         };
-        // A stopped turn the agent answered leaves it idle with the whole
-        // conversation loaded. Killing it made the next message start the agent
-        // and load the conversation again, which on a long session took over a
-        // minute with nothing on screen.
+        // A stopped turn the agent answered leaves it idle with the whole conversation loaded.
         let reusable = match &outcome {
             Ok(TurnEnd::Completed) => !opened.stalled,
             Ok(TurnEnd::Interrupted) => opened.stop_answered,

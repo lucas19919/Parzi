@@ -1,8 +1,6 @@
 import { readJSON, writeJSON } from "./storage.ts";
 
-/** What a session's side pane holds: browser pages (page tabs kept out of
- *  the top strip), the files list, files and notes opened in it, the
- *  session's plan, and a New tab that becomes one of them when you pick. */
+/** What a session's side pane holds: pages, files, notes, the plan, and New tabs. */
 export type PaneKind = "browser" | "files" | "file" | "plan" | "chat" | "agents" | "agent" | "terminal" | "new";
 
 export interface PaneItem {
@@ -76,9 +74,8 @@ export function keepsPane(p: PaneState): boolean {
   return p.items.length > 0 || p.mode !== undefined;
 }
 
-/** How the pane shows on a tab. A pane with nothing in it and no Session
- *  info is closed, whatever was chosen; Session info never fills the
- *  window, so a full pane showing it sits docked until a page is in front. */
+/** How the pane shows on a tab. An empty pane is closed, and Session info never fills the
+ *  window. */
 export function paneMode(p: PaneState, hasInfo: boolean, infoDefault: boolean): PaneMode {
   if (!hasInfo && !p.items.length) return "closed";
   const m = p.mode ?? (hasInfo && infoDefault ? "docked" : "closed");
@@ -86,9 +83,8 @@ export function paneMode(p: PaneState, hasInfo: boolean, infoDefault: boolean): 
   return m;
 }
 
-/** A pane after its items changed: one left empty on Home or a file folds
- *  away, so no open pane is ever without a tab; an empty one with Session
- *  info shows the info, docked. */
+/** A pane after its items changed: one left empty on Home or a file folds away, so no open pane
+ *  is ever without a tab; an empty one with Session info shows the info, docked. */
 export function settle(p: PaneState, hasInfo: boolean): PaneState {
   if (p.items.length) return p;
   if (!hasInfo) return p.mode === "closed" && p.active === INFO_TAB ? p : { ...p, active: INFO_TAB, mode: "closed" };
@@ -147,9 +143,8 @@ function itemInFront(p: PaneState): boolean {
   return p.active !== INFO_TAB && p.items.some((i) => i.id === p.active);
 }
 
-/** Ctrl+B and the edge handle: open the workspace (its first tab, or a New
- *  tab), or jump to it from Session info; close it when it is in front.
- *  `shown` is whether the person sees the pane now. */
+/** Ctrl+B and the edge handle: open the workspace (its first tab, or a New tab), or jump to it
+ *  from Session info; close it when it is in front. */
 export function toggledPane(p: PaneState, shown: boolean, force?: boolean): PaneState {
   const open = force ?? (!shown || !itemInFront(p));
   if (!open) return { ...p, mode: "closed" };

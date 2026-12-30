@@ -82,7 +82,7 @@
 
 {#if at}
   <button
-    class="quote-pick"
+    class="quote-pick float"
     style:left="{at.x}px"
     style:top="{at.y}px"
     on:mousedown|preventDefault
@@ -102,12 +102,7 @@
     align-items: center;
     gap: var(--space);
     padding: var(--space) calc(var(--space) * 2);
-    background: var(--surface-float);
-    -webkit-backdrop-filter: var(--blur);
-    backdrop-filter: var(--blur);
-    border: 1px solid var(--edge);
     border-radius: var(--radius-ctl);
-    box-shadow: var(--shadow-float);
     color: var(--text);
     font-size: var(--fs-sm);
     cursor: pointer;

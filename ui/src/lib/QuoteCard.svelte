@@ -39,7 +39,7 @@
     gap: var(--space);
     min-width: 0;
     margin: 0;
-    padding: calc(var(--space) * 2) calc(var(--space) * 8) calc(var(--space) * 2) calc(var(--space) * 3);
+    padding: calc(var(--space) * 3) calc(var(--space) * 8) calc(var(--space) * 3) var(--inset);
     background: var(--hover);
     border-radius: var(--radius);
     color: var(--muted);
@@ -51,7 +51,7 @@
     overflow: hidden;
     color: var(--text);
     font-size: var(--fs-sm);
-    line-height: 1.5;
+    line-height: var(--lh);
   }
   .long:not(.open) .body {
     -webkit-mask-image: linear-gradient(to bottom, black 60%, transparent);
@@ -70,7 +70,6 @@
     align-self: flex-start;
     padding: 0;
     background: none;
-    border: none;
     color: var(--muted);
     font-size: var(--fs-xs);
     cursor: pointer;
@@ -87,7 +86,6 @@
     display: inline-flex;
     padding: var(--space);
     background: none;
-    border: none;
     border-radius: var(--radius-ctl);
     color: var(--muted);
     cursor: pointer;

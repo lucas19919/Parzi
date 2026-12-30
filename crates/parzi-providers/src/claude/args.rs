@@ -161,12 +161,8 @@ pub(super) fn turn_args(spec: &TurnSpec, files: &TurnFiles) -> Result<Vec<String
     Ok(a)
 }
 
-/// Claude Code's own command runners, hidden while Parzi serves the shell, so
-/// Claude never calls one only to be refused. Bash also takes Monitor (a script
-/// streamed in the background) with it; PowerShell is the Windows shell, and
-/// BashOutput is the output reader of Claude Code versions before TaskStop.
-/// KillShell is left on: Claude Code now reads it as TaskStop, which also stops
-/// background agents, and with no shell of its own there is nothing else to stop.
+/// Claude Code's own command runners, hidden while Parzi serves the shell, so Claude never calls
+/// one only to be refused.
 const NATIVE_SHELL: &[&str] = &["Bash", "PowerShell", "Monitor", "BashOutput"];
 
 pub(super) fn resume_id(v: &Value) -> Option<String> {

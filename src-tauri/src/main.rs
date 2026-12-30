@@ -21,11 +21,12 @@ mod connector_shim;
 mod control;
 mod files;
 mod job;
+#[cfg(windows)]
+mod keys;
 mod memory;
 mod notices;
 mod onboard;
 mod pagectl;
-mod quick;
 mod remote;
 #[cfg(windows)]
 mod rest;
@@ -265,7 +266,7 @@ pub(crate) enum Shown {
 }
 
 /// Brings the main window forward, making it again from its config when it
-/// was closed (Parzi can outlive it: a second launch, the quick composer).
+/// was closed (a second launch asks for it).
 pub(crate) fn show_main(app: &AppHandle) -> Shown {
     if let Some(w) = app.get_window("main") {
         let _ = w.unminimize();
@@ -286,7 +287,10 @@ pub(crate) fn show_main(app: &AppHandle) -> Shown {
     match tauri::WebviewWindowBuilder::from_config(app, &cfg).and_then(|b| b.build()) {
         Ok(w) => {
             #[cfg(target_os = "windows")]
-            dwm::round_window_corners(&w);
+            {
+                dwm::round_window_corners(&w);
+                keys::guard_window(&w);
+            }
             let _ = w.show();
             let _ = w.set_focus();
             Shown::Remade
@@ -332,10 +336,8 @@ fn main() {
             }
         }
     }));
-    // Several sessions, probes and commands share these workers. A few tasks that
-    // block (a slow disk write, a child process spawn) must not leave none free.
-    // Blocking work (dialogs, disk, page captures, tool calls like session.rename)
-    // queues once this is full, and every one behind it waits too. Keep it roomy.
+    // Several sessions, probes and commands share these workers. A few tasks that block (a slow
+    // disk write, a child process spawn) must not leave none free.
     let rt = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(8)
         .max_blocking_threads(BLOCKING_THREADS)
@@ -368,7 +370,6 @@ fn main() {
                 app.exit(0);
             }
         }))
-        .plugin(quick::plugin())
         .setup(move |app| {
             mark_running();
             orch.recover().ok();
@@ -431,12 +432,12 @@ fn main() {
             #[cfg(target_os = "windows")]
             if let Some(w) = app.get_webview_window("main") {
                 dwm::round_window_corners(&w);
+                keys::guard_window(&w);
                 let h = app.handle().clone();
                 if let Err(e) = dwm::watch_shell(w.as_ref(), move || h.restart()) {
                     tracing::warn!("window crash recovery not attached: {e}");
                 }
             }
-            quick::register(app.handle());
             notices::start(app.handle());
             watchdog::start(app.handle());
             memory::start();
@@ -451,9 +452,7 @@ fn main() {
             let board = o.clone();
             let board_app = app.handle().clone();
             tauri::async_runtime::spawn(async move {
-                // Every check starts the agents' own programs. With a saved list the
-                // composer already has its models, so let queued runs launch first
-                // instead of racing them.
+                // Every check starts the agents' own programs.
                 if board
                     .provider_statuses()
                     .iter()
@@ -484,11 +483,6 @@ fn main() {
             let handler: Box<dyn Fn(tauri::ipc::Invoke) -> bool + Send + Sync> =
                 Box::new(tauri::generate_handler![
                     artifact_frame::artifact_frame,
-                    quick::quick_close,
-                    quick::quick_started,
-                    quick::quick_shortcut,
-                    quick::quick_shortcut_set,
-                    quick::quick_shortcut_pause,
                     notices::notice_show,
                     notices::notice_clear,
                     notices::notice_allowed,

@@ -8,6 +8,7 @@
   import SegControl from "./SegControl.svelte";
   import Slider from "./Slider.svelte";
   import ColorField from "./ColorField.svelte";
+  import ThemeSketch from "./ThemeSketch.svelte";
   import { tooltip } from "../tooltip";
   import "./shared.css";
 
@@ -18,6 +19,7 @@
   let backgrounds: BackgroundFile[] = [];
   let yPct = 50;
   let hPct = 34;
+  let vignettePct = 25;
   let ditherPct = 25;
   let ditherPx = 1;
   let loading = true;
@@ -97,6 +99,13 @@
     touch();
   }
 
+  function onVignette(v: number) {
+    if (!theme || !Number.isFinite(v)) return;
+    vignettePct = Math.round(v);
+    theme.background.vignette = vignettePct / 100;
+    touch();
+  }
+
   function onDither(v: number) {
     if (!theme || !Number.isFinite(v)) return;
     ditherPct = Math.round(v);
@@ -123,6 +132,8 @@
     yPct = typeof y === "number" && Number.isFinite(y) ? Math.round(y * 100) : 50;
     const h = theme?.background.height;
     hPct = typeof h === "number" && Number.isFinite(h) ? Math.round(h * 100) : 34;
+    const v = theme?.background.vignette;
+    vignettePct = typeof v === "number" && Number.isFinite(v) ? Math.round(v * 100) : 25;
     const d = theme?.background.dither;
     ditherPct = typeof d === "number" && Number.isFinite(d) ? Math.round(d * 100) : 25;
     const ds = theme?.background.dither_size;
@@ -137,6 +148,9 @@
     return ps.find((p) => sameColors(p.colors, t.colors))?.name ?? "";
   }
   $: activePack = findActive(theme, packs);
+
+  $: builtIn = packs.filter((p) => p.builtin);
+  $: own = packs.filter((p) => !p.builtin);
 
   let saveTimer: ReturnType<typeof setTimeout> | null = null;
   function touch() {
@@ -292,7 +306,7 @@
     touch();
   }
   /** Back to working the colour out from text and background. */
-  function setAuto(key: "card" | "raised" | "outline") {
+  function setAuto(key: ColorKey) {
     if (!theme) return;
     theme.colors[key] = "";
     touch();
@@ -339,28 +353,28 @@
 {:else}
   <section class="pref-section">
     <div class="rows">
-      <div class="row row-title"><span>Theme</span></div>
+      <div class="row row-title">
+        <span>Theme</span>
+      </div>
       <div class="row">
-        <div class="packs">
-          {#each packs as p (p.name)}
-            {@const c = p.colors}
-            <div class="pack" class:on={activePack === p.name}>
-              <button
-                class="pack-btn"
-                on:click={() => applyPack(p)}
-                title={p.builtin ? packLabel(p.name) : `${packLabel(p.name)} (yours)`}
-                aria-pressed={activePack === p.name}
-              >
-                <span
-                  class="pp"
-                  style="--pp-st:{c.stage};--pp-ac:{c.accent};--pp-tx:{c.text};--pp-td:{c.text_dim}"
-                >
-                  <span class="pp-line" /><span class="pp-line short" />
-                  <span class="pp-bar"><i /></span>
-                </span>
-                <span class="pack-head"><span class="pack-name">{#if renamingPack === p.name && !p.builtin}<input class="pack-rename" aria-label="New name for {packLabel(p.name)}" bind:value={renameDraft} use:focusRename on:click|stopPropagation on:keydown={(e) => { if (e.key === "Enter") commitPackRename(p); else if (e.key === "Escape") renamingPack = null; }} />{:else}{packLabel(p.name)}{/if}</span>{#if p.has_art}<span class="art-dot" use:tooltip={"Comes with a wallpaper"}><Icon name="image" size={12} /></span>{/if}</span>
-              </button>
-              {#if !p.builtin}
+        <div class="packs families">
+          {#each builtIn as p (p.name)}
+            <button class="pack-btn" class:on={activePack === p.name} aria-pressed={activePack === p.name} on:click={() => applyPack(p)}>
+              <ThemeSketch colors={p.colors} />
+              <span class="pack-name">{packLabel(p.name)}</span>
+            </button>
+          {/each}
+        </div>
+      </div>
+      {#if own.length}
+        <div class="row">
+          <div class="packs">
+            {#each own as p (p.name)}
+              <div class="pack">
+                <button class="pack-btn" class:on={activePack === p.name} on:click={() => applyPack(p)} title={packLabel(p.name)} aria-pressed={activePack === p.name}>
+                  <ThemeSketch colors={p.colors} />
+                  <span class="pack-head"><span class="pack-name">{#if renamingPack === p.name}<input class="pack-rename" aria-label="New name for {packLabel(p.name)}" bind:value={renameDraft} use:focusRename on:click|stopPropagation on:keydown={(e) => { if (e.key === "Enter") commitPackRename(p); else if (e.key === "Escape") renamingPack = null; }} />{:else}{packLabel(p.name)}{/if}</span>{#if p.has_art}<span class="art-dot" use:tooltip={"Comes with a wallpaper"}><Icon name="image" size={12} /></span>{/if}</span>
+                </button>
                 <div class="pack-actions">
                   <button class="mini-icon" use:tooltip={`Rename ${packLabel(p.name)}`}
                     on:click={() => { renamingPack = p.name; renameDraft = p.name; delPack = null; }}><Icon name="pencil" size={12} /></button>
@@ -368,11 +382,11 @@
                     use:tooltip={delPack === p.name ? "Click again to delete" : "Delete"}
                     aria-label="Delete {packLabel(p.name)}" on:click={() => deletePack(p)}>{#if delPack === p.name}Sure?{:else}<Icon name="trash" size={12} />{/if}</button>
                 </div>
-              {/if}
-            </div>
-          {/each}
+              </div>
+            {/each}
+          </div>
         </div>
-      </div>
+      {/if}
       <div class="row save-row">
         <input
           class="tin"
@@ -434,6 +448,10 @@
           <div class="pos"><Slider bare label="Wallpaper position" bind:value={yPct} min={0} max={100} unit="%" on:input={(e) => onPos(e.detail)} /></div>
         </div>
         <div class="row">
+          <span class="row-label">Vignette</span>
+          <div class="pos"><Slider bare label="Vignette strength" bind:value={vignettePct} min={0} max={100} unit="%" on:input={(e) => onVignette(e.detail)} /></div>
+        </div>
+        <div class="row">
           <span class="row-label">Dither</span>
           <div class="pos"><Slider bare label="Dither strength" bind:value={ditherPct} min={0} max={100} unit="%" on:input={(e) => onDither(e.detail)} /></div>
         </div>
@@ -451,16 +469,10 @@
       {#each COLOR_ROWS as r (r.key)}
         {@const set = theme.colors[r.key] ?? ""}
         <div class="row">
-          <span class="panel-wrap">
-            <!-- A colour on Auto shows what it comes out as; picking one sets it. -->
-            {#key `${r.key}:${set ? "set" : theme.colors.stage + theme.colors.text}`}
-              <ColorField label={r.label} value={set || resolved(r.css)} on:input={(e) => setColor(r.key, e.detail)} />
-            {/key}
-          </span>
-          {#if r.auto && set && (r.key === "card" || r.key === "raised" || r.key === "outline")}
-            {@const key = r.key}
-            <button class="mini" use:tooltip={"Work it out from text and background"} on:click={() => setAuto(key)}>Auto</button>
-          {/if}
+          <!-- A colour on Auto shows what it comes out as; picking one sets it. -->
+          {#key `${r.key}:${set ? "set" : theme.colors.stage + theme.colors.text}`}
+            <ColorField label={r.label} value={set || resolved(r.css)} auto={r.auto && !!set} on:input={(e) => setColor(r.key, e.detail)} on:auto={() => setAuto(r.key)} />
+          {/key}
         </div>
       {/each}
     </div>
@@ -496,62 +508,29 @@
 {/if}
 
 <style>
-  /* ── Themes: a card per pack with a little drawing of its colours ── */
+  /* ── Themes: the built-in ones, then yours ── */
 
+  .families {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
   .pack {
     position: relative;
   }
   .pack > .pack-btn {
     width: 100%;
   }
-  .pack.on .pack-btn {
-    background: var(--selected);
-    color: var(--text);
+  /* The drawing is the button; its outline says which is picked, as on a wallpaper. */
+  .pack-btn,
+  .pack-btn:hover:not(:disabled) {
+    gap: calc(var(--space) * 2);
+    padding: 0;
+    background: transparent;
   }
-  .pp {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    gap: var(--space);
-    box-sizing: border-box;
-    width: 100%;
-    height: 68px;
-    padding: calc(var(--space) * 3) calc(var(--space) * 3) 0;
-    overflow: hidden;
-    background: var(--pp-st);
-    border: 1px solid color-mix(in srgb, var(--pp-tx) 12%, var(--pp-st));
-    border-radius: var(--radius-ctl);
+  .pack-btn:hover {
+    --ring: var(--text);
   }
-  .pp-line {
-    display: block;
-    width: 62%;
-    height: 4px;
-    background: var(--pp-tx);
-    border-radius: var(--radius-sm);
-    opacity: 0.85;
-  }
-  .pp-line.short {
-    width: 40%;
-    background: var(--pp-td);
-  }
-  .pp-bar {
-    position: absolute;
-    left: calc(var(--space) * 2);
-    right: calc(var(--space) * 2);
-    bottom: calc(var(--space) * 2);
-    height: 16px;
-    background: color-mix(in srgb, var(--pp-tx) 6%, var(--pp-st));
-    border: 1px solid color-mix(in srgb, var(--pp-tx) 12%, var(--pp-st));
-    border-radius: var(--radius-sm);
-  }
-  .pp-bar i {
-    position: absolute;
-    top: 3px;
-    right: 4px;
-    width: 8px;
-    height: 8px;
-    background: var(--pp-ac);
-    border-radius: var(--radius-sm);
+  .pack-btn.on {
+    --ring: var(--accent);
   }
   .art-dot {
     display: inline-flex;
@@ -562,8 +541,7 @@
     box-sizing: border-box;
     width: 100%;
     padding: var(--space);
-    background: var(--selected);
-    border: 1px solid transparent;
+    background: var(--top);
     border-radius: var(--radius-ctl);
     outline: none;
     color: var(--text);
@@ -591,8 +569,7 @@
     min-width: 20px;
     height: 20px;
     padding: 0 var(--space);
-    background: var(--fill);
-    border: none;
+    background: var(--top);
     border-radius: var(--radius-ctl);
     color: var(--muted);
     font: inherit;
@@ -604,7 +581,7 @@
     color: var(--text);
   }
   .mini-icon.armed {
-    color: var(--bad-text);
+    color: var(--bad);
     font-weight: 600;
   }
 
@@ -623,7 +600,7 @@
     overflow: hidden;
     background: var(--bg);
     border: 1px solid transparent;
-    border-radius: var(--radius);
+    border-radius: var(--radius-ctl);
     color: var(--muted);
     font-size: var(--fs-sm);
     cursor: pointer;
@@ -642,7 +619,7 @@
     border-color: var(--accent);
   }
   .thumb.add {
-    border-style: dashed;
+    background: var(--top);
   }
   .thumb-wrap .mini-icon {
     position: absolute;
@@ -664,41 +641,9 @@
 
   /* ── Rows: segmented choices span the control column evenly ── */
 
-  .rows :global(.segmented-control) {
-    width: var(--w-ctl);
-  }
-  .rows :global(.segmented-control .seg-btn) {
-    flex: 1 1 0;
-    padding-left: 0;
-    padding-right: 0;
-    text-align: center;
-  }
-  .rows > .row > :global(.cf),
-  .panel-wrap > :global(.cf) {
+  .rows > .row > :global(.cf) {
     flex: 1;
     min-width: 0;
-  }
-  .panel-wrap {
-    display: flex;
-    flex: 1;
-    min-width: 0;
-  }
-  /* A quiet outlined button next to a field (Auto, reset). */
-  .mini {
-    flex: none;
-    height: var(--h-field);
-    padding: 0 calc(var(--space) * 3);
-    background: var(--fill);
-    border: 1px solid transparent;
-    border-radius: var(--radius-ctl);
-    color: var(--muted);
-    font: inherit;
-    font-size: var(--fs-sm);
-    cursor: pointer;
-  }
-  .mini:hover {
-    background: var(--hover);
-    color: var(--text);
   }
   .actions-row-end {
     display: flex;

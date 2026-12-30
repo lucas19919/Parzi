@@ -32,7 +32,7 @@ test("token values stay colors and lengths", () => {
   assert.match(ok, /--muted:color-mix/);
   assert.match(ok, /--card:color-mix/);
   assert.match(ok, /--raised:color-mix/);
-  assert.ok(ok.includes("--line:var(--outline)"));
+  assert.ok(ok.includes("--edge:var(--outline)"));
   const six = tokenStyle({ bg: "#111111", card: "#1a1a1a", raised: "#222222", outline: "#333333", text: "#eeeeee", accent: "#88aaff" });
   assert.match(six, /--card:#1a1a1a/);
   assert.match(six, /--raised:#222222/);

@@ -78,9 +78,8 @@ fn steps() -> serde_json::Value {
     })
 }
 
-/// A proposed plan waits on the session for the person's answer, and the
-/// agent's turn ends: nothing is asked inside the tool call, and nothing is
-/// saved as the plan until the person says yes.
+/// A proposed plan waits for the person's answer; the turn ends and nothing is saved until they
+/// say yes.
 #[tokio::test]
 async fn a_proposal_waits_on_the_session_and_the_turn_ends() {
     let person = Person::says(&[]);

@@ -367,6 +367,27 @@ async fn a_changed_tool_list_is_listed_again() {
     f.mgr.shutdown().await;
 }
 
+/// A session needs only the list: the connector does not stay running for it.
+#[tokio::test]
+async fn a_server_started_only_to_list_its_tools_stops_again() {
+    if !have_node() {
+        eprintln!("skipped: node not on PATH");
+        return;
+    }
+    let f = fake("listonly", 5_000, 600);
+    let tools = f.mgr.session_tools(Duration::from_secs(20)).await;
+    assert!(!tools.is_empty());
+    let pid = pid_of(&f.pid_file);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while alive(pid) && Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(!alive(pid), "server {pid} stayed after listing");
+    let (ok, out) = f.mgr.call_tool("fake", "grow", serde_json::json!({})).await;
+    assert!(ok, "a call starts it again: {out}");
+    f.mgr.shutdown().await;
+}
+
 #[tokio::test]
 async fn idle_server_is_reaped_on_a_timer() {
     if !have_node() {

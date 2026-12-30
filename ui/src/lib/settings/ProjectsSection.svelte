@@ -8,9 +8,8 @@
   import { tooltip } from "../tooltip";
   import "./shared.css";
 
-  /** Projects, one card each: its icon and name, then the folders on this
-   *  computer that belong to it (the first is where a new session starts),
-   *  then Add folder. A session in any of the folders gets its notes. */
+  /** Projects, one card each: its icon and name, then the folders on this computer that belong
+   *  to it (the first is where a new session starts), then Add folder. */
   export let notify: (msg: string, err?: boolean) => void = () => {};
 
   let projects: Project[] = [];
@@ -216,19 +215,16 @@
 </div>
 
 <style>
-  /* Folders sit under the name: the row's inset, the icon, the row's gap.
-     The branch runs down from under the icon (--rail, its centre) through
-     the folder rows, with a tick into each, and turns into Add folder on a
-     rounded corner. */
+  /* Folders sit under the name: the row's inset, the icon, the row's gap. */
   /* The projects stand apart from the New project card above them. */
   .rows:not(.project) + .project {
     margin-top: calc(var(--space) * 2);
   }
   .project {
-    --nest: calc(var(--space) * 3 + var(--h-sm) + var(--space) * 3);
-    --rail: calc(var(--space) * 3 + var(--h-sm) / 2);
+    --nest: calc(var(--inset) + var(--h-sm) + var(--space) * 3);
+    --rail: calc(var(--inset) + var(--h-sm) / 2);
     --tick: calc(var(--nest) - var(--rail) - var(--space) * 2);
-    --branch: color-mix(in srgb, var(--text) 22%, transparent);
+    --branch: var(--faint);
   }
   .head .row-label {
     font-weight: 600;
@@ -299,11 +295,11 @@
     flex: none;
     padding: 0 calc(var(--space) * 2);
     border-radius: var(--radius-ctl);
-    background: var(--selected);
+    background: var(--top);
     color: var(--muted);
     font-size: var(--fs-xs);
     font-weight: 500;
-    line-height: 1.6;
+    line-height: var(--lh-read);
   }
   .add .folder {
     font-size: var(--fs-sm);

@@ -1,8 +1,5 @@
-//! Tells the person about their agents while they are in another app: a
-//! Windows notification they can answer in place, and a count on Parzi's
-//! taskbar icon. The page decides what is worth telling (ui/src/lib/
-//! notices.ts) and does what a click asks for; here is only the way out to
-//! the system and the way back.
+//! Tells the person about their agents while they are in another app: a Windows notification
+//! they can answer in place, and a count on Parzi's taskbar icon.
 
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use serde::{Deserialize, Serialize};
@@ -155,9 +152,8 @@ pub async fn notice_settings() -> Result<(), String> {
     }
 }
 
-/// How many sessions wait for the person, on the taskbar icon; it also
-/// flashes when there is one more while they are elsewhere. `badge` is the
-/// drawn count (RGBA, base64).
+/// How many sessions wait for the person, on the taskbar icon; it also flashes when there is one
+/// more while they are elsewhere. `badge` is the drawn count (RGBA, base64).
 #[tauri::command]
 pub async fn notice_waiting(app: AppHandle, count: usize, badge: String) {
     static BEFORE: AtomicUsize = AtomicUsize::new(0);

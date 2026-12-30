@@ -117,7 +117,7 @@
   .go {
     flex: none;
     display: inline-flex;
-    color: var(--faint);
+    color: var(--muted);
   }
   .head:hover .go,
   .item:hover .go {
@@ -137,7 +137,6 @@
     min-height: var(--h);
     padding: 0;
     background: none;
-    border: none;
     color: var(--muted);
     font: inherit;
     font-size: var(--fs-md);
@@ -161,7 +160,7 @@
     flex: none;
     width: 16px;
     justify-content: center;
-    color: var(--faint);
+    color: var(--muted);
   }
   .chev {
     transform: rotate(-90deg);
@@ -180,8 +179,8 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     padding: 0 calc(var(--space) * 2);
-    line-height: 20px;
-    background: var(--fill);
+    line-height: var(--lh-read);
+    background: var(--top);
     border-radius: var(--radius-sm);
     color: var(--text);
     font-size: var(--fs-sm);
@@ -193,7 +192,7 @@
   .ms {
     flex: none;
     font-size: var(--fs-xs);
-    color: var(--faint);
+    color: var(--muted);
     font-variant-numeric: tabular-nums;
     opacity: 0;
     transition: opacity var(--dur) ease;
@@ -205,7 +204,7 @@
   .bad {
     flex: none;
     font-size: var(--fs-sm);
-    color: var(--bad-text);
+    color: var(--bad);
   }
   /* A tree under the line: one rail, a short tick into each step. */
   .tree {

@@ -1,7 +1,4 @@
-// A question's first line is what is asked. Any lines after it are what the
-// person weighs before they answer, such as a plan the agent proposes: a
-// numbered or bulleted line is an item of a list ("1. ", "2) ", "• ", "* "),
-// "+ " is work added, "- " dropped, "~ " changed, any other line a heading.
+// A question's first line is what is asked.
 
 export type LineKind = "heading" | "item" | "add" | "drop" | "change";
 

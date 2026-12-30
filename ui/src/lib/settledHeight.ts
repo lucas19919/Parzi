@@ -1,7 +1,5 @@
-/** Reports an element's height once it has stopped changing: the first
- *  size at once, then each new one after `quiet` ms without another. For a
- *  composer that folds and grows: what sits under it is padded once at the
- *  end, not laid out again on every frame of the motion. */
+/** Reports an element's height once it has stopped changing: the first size at once, then each
+ *  new one after `quiet` ms without another. */
 export function settledHeight(node: HTMLElement, opts: { set: (h: number) => void; quiet?: number }) {
   let set = opts.set;
   let quiet = opts.quiet ?? 180;

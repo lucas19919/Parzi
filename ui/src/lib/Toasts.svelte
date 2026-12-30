@@ -15,7 +15,7 @@
   {#each chrome ? $toasts.slice(-1) : $toasts as t (t.id)}
     {#if t.session}
       <button
-        class="toast go"
+        class="toast float go"
         transition:fade={{ duration: DUR }}
         on:click={() => {
           dismissToast(t.id);
@@ -23,7 +23,7 @@
         }}>{t.text}</button
       >
     {:else}
-      <div class="toast" class:err={t.err} class:acts={!!t.action} transition:fade={{ duration: DUR }}>
+      <div class="toast float" class:err={t.err} class:acts={!!t.action} transition:fade={{ duration: DUR }}>
         <span class="toast-text">{t.text}</span>
         {#if t.action}
           {@const act = t.action}
@@ -54,28 +54,20 @@
   .toast {
     max-width: 360px;
     padding: calc(var(--space) * 2) calc(var(--space) * 4);
-    background: var(--surface-raised);
-    border: 1px solid transparent;
-    -webkit-backdrop-filter: var(--blur);
-    backdrop-filter: var(--blur);
-    border-radius: var(--radius);
-    box-shadow: var(--shadow-float);
     color: var(--text);
     font: inherit;
     font-size: var(--fs-sm);
     text-align: left;
   }
   .toast.go {
-    border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
     cursor: pointer;
     pointer-events: auto;
   }
   .toast.go:hover {
-    background: color-mix(in srgb, var(--text) 6%, var(--panel));
+    background: var(--raised);
   }
   .toast.err {
-    border-color: var(--bad);
-    color: var(--bad-text);
+    color: var(--bad);
   }
   .toast.acts {
     display: flex;
@@ -93,7 +85,6 @@
     min-height: var(--h-sm);
     padding: var(--space) calc(var(--space) * 3);
     background: var(--hover);
-    border: 1px solid transparent;
     border-radius: var(--radius-ctl);
     color: var(--text);
     font: inherit;
@@ -101,7 +92,7 @@
     cursor: pointer;
   }
   .toast-act:hover {
-    background: var(--selected);
+    background: var(--top);
   }
   .toasts.chrome {
     top: 5px;

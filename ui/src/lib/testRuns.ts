@@ -1,7 +1,5 @@
-// A test run read from a command's output, so the thread can show one small
-// card (passed, failed, the first failure) instead of a wall of output.
-// Only the runners' own summary lines are trusted; anything else is not a
-// test run.
+// A test run read from a command's output, so the thread can show one small card (passed,
+// failed, the first failure) instead of a wall of output.
 
 export interface TestRun {
   runner: "cargo" | "node" | "jest" | "vitest" | "pytest" | "go";

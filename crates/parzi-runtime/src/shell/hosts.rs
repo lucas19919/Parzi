@@ -124,9 +124,7 @@ impl ShellRegistry {
         out
     }
 
-    /// Starts a stopped host or cleanly restarts a running one in its saved
-    /// working directory. Waits briefly for an existing process tree to exit
-    /// so the port is freed before relaunching.
+    /// Starts a stopped host or cleanly restarts a running one in its saved working directory.
     pub async fn restart_host(&self, host_id: &str) -> std::io::Result<HostJob> {
         let (cmd, workdir, old_child) = {
             let mut reg = self.reg();

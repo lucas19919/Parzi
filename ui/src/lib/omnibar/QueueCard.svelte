@@ -57,7 +57,7 @@
 
   <!-- One card for the queue: what waits and that it sends itself. Click a
        message to edit it, drag a row to reorder; the actions show on hover. -->
-  <div class="queue" transition:slide={{ duration: SLIDE, easing: easeOut }}>
+  <div class="queue glass" transition:slide={{ duration: SLIDE, easing: easeOut }}>
     <div class="queue-head">
       <span class="queue-title">{paused ? "Paused" : "Queued"} · {queue.length}</span>
       <span class="queue-note">{paused ? "nothing sends until you resume" : "sends when the agent is done"}</span>
@@ -104,11 +104,6 @@
     flex-direction: column;
     margin: 0 0 calc(var(--space) * 2);
     padding: var(--space);
-    background: var(--fill);
-    border: 1px solid transparent;
-    -webkit-backdrop-filter: var(--blur);
-    backdrop-filter: var(--blur);
-    border-radius: var(--radius);
   }
   .queue-head {
     display: flex;
@@ -134,9 +129,8 @@
     height: var(--h-sm);
     padding: 0 calc(var(--space) * 3);
     background: var(--accent);
-    border: none;
     border-radius: var(--radius-ctl);
-    color: var(--bg);
+    color: var(--on-accent);
     font: inherit;
     font-size: var(--fs-xs);
     font-weight: 600;
@@ -182,7 +176,6 @@
     gap: calc(var(--space) * 2);
     padding: 0;
     background: none;
-    border: none;
     color: var(--text);
     font: inherit;
     font-size: var(--fs-sm);
@@ -220,13 +213,12 @@
     justify-content: center;
     padding: 0;
     background: none;
-    border: none;
     border-radius: var(--radius-sm);
     color: var(--muted);
     cursor: pointer;
   }
   .queue-acts button:hover {
-    background: var(--fill-hover);
+    background: var(--press);
     color: var(--text);
   }
 </style>

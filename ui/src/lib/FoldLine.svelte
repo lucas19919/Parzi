@@ -24,7 +24,6 @@
     min-height: var(--h);
     padding: 0;
     background: none;
-    border: none;
     color: var(--muted);
     font: inherit;
     font-size: var(--fs-md);
@@ -39,7 +38,7 @@
     flex: none;
     width: 16px;
     justify-content: center;
-    color: var(--faint);
+    color: var(--muted);
     transform: rotate(-90deg);
     transition: transform var(--dur) var(--ease-out);
   }

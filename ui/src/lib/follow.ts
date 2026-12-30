@@ -22,9 +22,7 @@ const SETTLE_MS = 800;
 /** Less than this out of view under the composer is not worth a button. */
 const BELOW = 32;
 
-/** Scrolls a thread to its end when asked to: a chat opened, a message sent.
- *  Never because a reply grew: whoever reads it keeps their place, and
- *  `onBelow` says when there is more under the view. */
+/** Scrolls a thread to its end when asked to: a chat opened, a message sent. */
 export function follower(onBelow?: (below: boolean) => void): Follower {
   let el: HTMLElement | null = null;
   let glide = 0;

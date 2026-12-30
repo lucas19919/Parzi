@@ -127,7 +127,11 @@ impl Inner {
         }
         let (me, name) = (me.clone(), name.to_string());
         tokio::spawn(async move {
+            let ran = me.is_running(&name).await;
             let res = me.list_tools(&name, true).await;
+            if !ran {
+                me.stop_unused(&name).await;
+            }
             if let Ok(mut l) = me.listing.lock() {
                 l.remove(&name);
             }
@@ -140,6 +144,26 @@ impl Inner {
             me.settled.send_modify(|n| *n = n.wrapping_add(1));
         });
         true
+    }
+
+    async fn is_running(&self, name: &str) -> bool {
+        let slot = self.slot_for(name).await;
+        let guard = slot.lock().await;
+        guard.as_ref().is_some_and(|sv| !sv.conn.dead())
+    }
+
+    /// Stops a connector that was started only to list its tools, unless
+    /// something picked it up meanwhile (then the idle reaper has it).
+    async fn stop_unused(&self, name: &str) {
+        let slot = self.slot_for(name).await;
+        let mut guard = slot.lock().await;
+        let unused = guard
+            .as_ref()
+            .is_some_and(|sv| Arc::strong_count(sv) == 1 && !sv.called.load(Ordering::SeqCst));
+        if unused {
+            Self::drop_live(&mut guard).await;
+            tracing::debug!(server = %name, "mcp: listed, and stopped again");
+        }
     }
 
     /// Waits for the listings of `names`, each at most `budget` from when it
@@ -223,6 +247,7 @@ impl Inner {
             tools: std::sync::Mutex::new(None),
             last_used: std::sync::Mutex::new(Instant::now()),
             busy: AtomicUsize::new(0),
+            called: AtomicBool::new(false),
             epoch,
         })
     }
@@ -362,6 +387,7 @@ impl Inner {
         args: Value,
     ) -> Result<Value> {
         let sv = self.live(server).await?;
+        sv.called.store(true, Ordering::SeqCst);
         let _busy = sv.busy();
         let params = json!({"name": tool, "arguments": args});
         sv.conn

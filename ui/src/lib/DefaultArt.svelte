@@ -1,5 +1,6 @@
 <script context="module" lang="ts">
   import { DUR } from "./motion";
+  import { inkFor, type Box, type Pixels, type Rgb } from "./ink";
   /** A tile of random grey pixels, made once. Scaled up without smoothing,
    *  each pixel turns into a square dot of the dither size. */
   let tile = "";
@@ -21,18 +22,16 @@
     return tile;
   }
 
-  /** The picture blurred once, small: shown scaled up behind a session, it
-   *  looks like the live blur it replaces, but the window no longer re-blurs
-   *  the picture under every frame the thread scrolls or streams. */
+  /** The picture, blurred once and scaled up: looks like a live blur without the cost per frame. */
   const soft = new Map<string, Promise<string>>();
+  /** The same small picture's pixels, to pick the text colour over it. */
+  const pixels = new Map<string, Pixels>();
   export function softened(url: string): Promise<string> {
     let hit = soft.get(url);
     if (!hit) {
       hit = new Promise<string>((done) => {
         const img = new Image();
-        // A picture from disk comes from Tauri's asset origin: without CORS
-        // it taints the canvas, toBlob throws, and the window was left
-        // blurring the full-size picture live on every frame.
+        // Without CORS a picture from disk taints the canvas and toBlob throws.
         img.crossOrigin = "anonymous";
         img.onload = () => {
           const w = 96;
@@ -50,6 +49,7 @@
           // Written into the address: the window's rules (tauri.conf.json, csp)
           // refuse a blob: picture, and this one is only a few KB.
           try {
+            pixels.set(url, ctx.getImageData(0, 0, w, h));
             done(c.toDataURL("image/png"));
           } catch {
             done("");
@@ -67,7 +67,7 @@
 </script>
 
 <script lang="ts">
-  import { onDestroy } from "svelte";
+  import { onDestroy, onMount } from "svelte";
   import { fade } from "svelte/transition";
 
   export let bg = "";
@@ -76,20 +76,17 @@
   export let dim = false;
   const noise = noiseTile();
 
-  /* Leaving Home, the picture fades out by a CSS transition rather than a
-     Svelte one. Opening a session can hold the page for a moment while the
-     thread renders; a Svelte fade is timed from the click and would be all
-     but over by the first frame, so the picture would vanish. A CSS
-     transition starts from the first frame that shows the change. */
+  /* Leaving Home, the picture fades out by a CSS transition rather than a Svelte one. */
   let shown = bg;
   let blurred = "";
-  /* A picture that does not load is asked for again, a little later each time:
-     at the start the window can ask before Parzi may read the file, and the
-     address stays the same, so nothing else would try once more. The number in
-     the address only makes it a new request; the file is the same. */
+  /* Asks again, a little later each time: at start the window can ask before Parzi may read the
+     file. */
   const RETRY = [250, 1000, 4000, 15000];
   let tries = 0;
   let again: ReturnType<typeof setTimeout> | undefined;
+  /* First of the three: it changes `shown`, which the next two read, and Svelte cannot see that
+     from here. */
+  $: follow(bg);
   $: restart(shown);
   function restart(_url: string) {
     clearTimeout(again);
@@ -109,7 +106,6 @@
   }
   let leaving = false;
   let fallback: ReturnType<typeof setTimeout> | undefined;
-  $: follow(bg);
   function follow(next: string) {
     clearTimeout(fallback);
     if (next) {
@@ -125,16 +121,57 @@
     shown = "";
     leaving = false;
   }
+
+  /* The text on the picture: white or dark, by what is behind it (ink.ts).
+     Looked at again when the picture, the window or the theme changes. */
+  let backdrop: HTMLDivElement;
+  let art: HTMLDivElement | undefined;
+  let inkTimer: ReturnType<typeof setTimeout> | undefined;
+  $: inkSoon(blurred, dim, leaving);
+  function inkSoon(..._why: unknown[]) {
+    clearTimeout(inkTimer);
+    inkTimer = setTimeout(ink, 60);
+  }
+  function ink() {
+    const set = document.documentElement.dataset;
+    const pic = shown && !leaving ? pixels.get(src) : undefined;
+    const frame = art?.getBoundingClientRect();
+    const areas: Record<string, Box | null> = { inkLeft: null, inkRight: null, inkLine: null };
+    if (pic && frame?.width && frame.height) {
+      const css = getComputedStyle(document.documentElement);
+      const down = parseFloat(css.getPropertyValue("--bg-y") || "50") / 100;
+      const vignette = parseFloat(css.getPropertyValue("--vignette") || "0");
+      const page = (getComputedStyle(backdrop).backgroundColor.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number) as Rgb;
+      // What lies over the picture there: the wash, and behind a session the veil.
+      const wash = set.tone === "light" ? 0 : vignette * 0.4 + (dim ? 0.16 + vignette * 0.56 : 0);
+      areas.inkLeft = { x: 0, y: 0, w: frame.width * 0.7, h: 44 };
+      areas.inkRight = { x: frame.width * 0.7, y: 0, w: frame.width * 0.3, h: 44 };
+      const line = dim ? null : document.querySelector(".ob.hero .where")?.getBoundingClientRect();
+      if (line && line.bottom <= frame.bottom) areas.inkLine = { x: line.x - frame.x, y: line.y - frame.y, w: Math.min(line.width, 240), h: line.height };
+      for (const [k, at] of Object.entries(areas)) if (at) set[k] = inkFor(pic, { w: frame.width, h: frame.height }, at, down, page, Math.min(1, wash));
+    }
+    for (const [k, at] of Object.entries(areas)) if (!at) delete set[k];
+  }
+  onMount(() => {
+    const sized = new ResizeObserver(() => inkSoon());
+    sized.observe(backdrop);
+    const themed = new MutationObserver(() => inkSoon());
+    themed.observe(document.documentElement, { attributes: true, attributeFilter: ["style", "data-tone", "data-art-fill"] });
+    return () => (sized.disconnect(), themed.disconnect());
+  });
+
   onDestroy(() => {
+    clearTimeout(inkTimer);
     clearTimeout(fallback);
     clearTimeout(again);
   });
 </script>
 
-<div class="backdrop">
+<div class="backdrop" bind:this={backdrop}>
   {#if shown}
     <div
       class="art"
+      bind:this={art}
       class:leaving
       class:dim
       in:fade={{ duration: DUR }}
@@ -166,18 +203,13 @@
     height: var(--bg-height, 34%);
     overflow: hidden;
 
-    /* The band fades in under the tabs on Home. Dimmed, it starts at full
-       strength, so the title bar sits on the same glass as the card below. */
-    -webkit-mask-image: linear-gradient(to bottom, rgb(0 0 0 / var(--art-top)) 0, black 28%, black 55%, transparent 100%);
-    mask-image: linear-gradient(to bottom, rgb(0 0 0 / var(--art-top)) 0, black 28%, black 55%, transparent 100%);
+    /* The band ends in a fade into the page: short, and longer the stronger
+       the vignette. */
+    -webkit-mask-image: linear-gradient(to bottom, black calc(92% - var(--vignette) * 50%), transparent 100%);
+    mask-image: linear-gradient(to bottom, black calc(92% - var(--vignette) * 50%), transparent 100%);
     /* An even curve: the app's sharp ease-out would clear the picture in
        the first few frames, which reads as a cut. */
-    transition:
-      opacity var(--dur-slow) var(--ease-even),
-      --art-top var(--dur-slow) var(--ease-even);
-  }
-  .art.dim {
-    --art-top: 1;
+    transition: opacity var(--dur-slow) var(--ease-even);
   }
   .art.leaving {
     opacity: 0;
@@ -201,7 +233,7 @@
   .veil {
     position: absolute;
     inset: 0;
-    background: color-mix(in srgb, var(--bg) 60%, transparent);
+    background: color-mix(in srgb, var(--bg) calc(16% + var(--vignette) * 56%), transparent);
     opacity: 0;
     transition: opacity var(--dur-slow) var(--ease-even);
   }
@@ -228,27 +260,23 @@
       transition-duration: 1ms;
     }
   }
-  /* An even shade, and over it a darker top so the tabs read on Home. The
-     top goes when the picture is dimmed: behind a session or file the
-     title bar and the card then sit on the same glass, so the open tab is
-     the card's colour. */
+  /* The vignette (Appearance, --vignette from 0 to 1): a little of the page colour all over,
+     more of it toward the edges. */
   .shade {
     position: absolute;
     inset: 0;
-    background: color-mix(in srgb, var(--bg) 30%, transparent);
+    background: color-mix(in srgb, var(--bg) calc(var(--vignette) * 40%), transparent);
   }
   .shade::before {
     content: "";
     position: absolute;
     inset: 0;
-    background: linear-gradient(to bottom, color-mix(in srgb, var(--bg) 72%, transparent), transparent 55%);
+    background: radial-gradient(ellipse at center, transparent 40%, color-mix(in srgb, var(--bg) calc(var(--vignette) * 100%), transparent) 120%);
     transition: opacity var(--dur-slow) var(--ease-even);
   }
   .dim .shade::before {
     opacity: 0;
   }
-  /* Full window: the picture fills Home, with an even shade so the tabs,
-     the composer and the cards stay readable over it. */
   /* Full window, on Home and behind sessions alike; as a band it stays a
      band everywhere, as Appearance says. */
   :global(html[data-art-fill="full"]) .art {
@@ -256,38 +284,22 @@
     -webkit-mask-image: none;
     mask-image: none;
   }
-  /* A light theme gets no veil: a wash of white only fogs the picture.
-     Text over it reads by its own colour instead (App.svelte), and the
-     dither blends into the picture's tones rather than greying it. */
-  :global(html[data-tone="light"]) .shade,
-  :global(html[data-tone="light"]) .shade::before {
-    background: none;
-  }
-  /* No white fade on a light theme: fading the picture into a near-white
-     ground reads as a vignette. The band runs at full strength under the
-     tabs and ends on a short fade; behind a session its veil is light, so
-     the blurred picture still shows through the glass. */
-  :global(html[data-tone="light"]) .art {
-    --art-top: 1;
-    -webkit-mask-image: linear-gradient(to bottom, black 0, black 84%, transparent 100%);
-    mask-image: linear-gradient(to bottom, black 0, black 84%, transparent 100%);
-  }
-  :global(html[data-tone="light"][data-art-fill="full"]) .art {
-    -webkit-mask-image: none;
-    mask-image: none;
-  }
-  :global(html[data-tone="light"]) .veil {
-    background: color-mix(in srgb, var(--bg) 30%, transparent);
-  }
   :global(html[data-tone="light"]) .grain {
     mix-blend-mode: soft-light;
     opacity: min(1, calc(var(--dither, 0.055) * 3));
   }
-  :global(html:not([data-tone="light"])[data-art-fill="full"]) .shade {
-    background: color-mix(in srgb, var(--bg) 38%, transparent);
+  /* A light theme leaves the picture its own light: no veil and no wash, as
+     its page colour would only bleach it. Its vignette darkens the edges. */
+  :global(html[data-tone="light"]) .veil,
+  :global(html[data-tone="light"]) .shade {
+    background: none;
   }
-  :global(html:not([data-tone="light"])[data-art-fill="full"]) .shade::before {
-    background: linear-gradient(to bottom, color-mix(in srgb, var(--bg) 55%, transparent), transparent 22%);
+  :global(html[data-tone="light"]) .shade::before {
+    background: radial-gradient(ellipse at center, transparent 35%, rgb(14 20 30 / calc(var(--vignette) * 0.9)) 100%);
+  }
+  /* Behind a session it would show through the glass as a texture. */
+  :global(html[data-tone="light"]) .dim .grain {
+    opacity: 0;
   }
   /* Dither, sized and strengthened in Appearance (--dither-size, --dither). */
   .grain {

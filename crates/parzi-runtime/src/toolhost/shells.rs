@@ -404,10 +404,6 @@ impl ToolHost {
     }
 
     /// Sleep until background work finishes, then wake with the result.
-    /// One blocking call replaces polling shell.logs or session.read in a
-    /// loop: it watches background shells, sessions and a plain delay, and
-    /// returns when everything watched is done, the first finish with
-    /// any=true, or the timeout.
     pub(super) async fn execute_wait(&self, args: &Value) -> (bool, String) {
         fn ids(args: &Value, key: &str) -> Vec<String> {
             let mut out: Vec<String> = args

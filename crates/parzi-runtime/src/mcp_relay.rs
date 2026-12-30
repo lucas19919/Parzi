@@ -15,9 +15,7 @@ const DESCRIPTION_MAX: usize = 2048;
 const SCHEMA_MAX: usize = 16 * 1024;
 pub(crate) const TEXT_MAX: usize = 100 * 1024;
 pub(crate) const MEDIA_MAX: usize = 4 * 1024 * 1024;
-/// How much connector tool listing goes out with every turn. Connectors past
-/// it are listed by name only, and the agent asks for their tools when it
-/// needs them (`connector.tools`, then `connector.call`).
+/// How much connector tool listing goes out with every turn.
 pub(crate) const INLINE_BUDGET: usize = 16 * 1024;
 
 /// One connector tool as this session's agent sees it.
@@ -99,10 +97,7 @@ impl Relay {
         &self.deferred
     }
 
-    /// One connector's tools as the agent would see them listed, for
-    /// `connector.tools`.
-    /// Each entry also carries `tool`, the connector's own name for it, so a
-    /// script can call it by that name.
+    /// One connector's tools as the agent would see them listed, for `connector.tools`.
     pub fn catalog(&self, server: &str) -> Option<Value> {
         let tools: Vec<Value> = self
             .tools
@@ -190,9 +185,8 @@ fn hash8(server: &str, tool: &str) -> String {
     d[..4].iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// `<server>__<tool>`, only `[A-Za-z0-9_-]`, at most [`NAME_MAX`]. A name too
-/// long or already taken ends in a hash of the real pair instead. Parzi's own
-/// names never hold `__`, so a relayed name never shadows one of them.
+/// `<server>__<tool>`, only `[A-Za-z0-9_-]`, at most [`NAME_MAX`]. A name too long or already
+/// taken ends in a hash of the real pair instead.
 pub(crate) fn agent_names(pairs: &[(&str, &str)]) -> Vec<String> {
     let mut taken: HashSet<String> = HashSet::new();
     pairs

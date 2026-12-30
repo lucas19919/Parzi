@@ -284,9 +284,8 @@ pub fn wake_page<R: tauri::Runtime>(wv: &tauri::Webview<R>) {
     });
 }
 
-/// The window's own page while it is minimized: not drawn, on little memory.
-/// Not put to sleep like a hidden tab, so replies still reach it.
-/// `still` is asked on the UI thread, right before.
+/// The window's own page while it is minimized: not drawn, on little memory. Not put to sleep
+/// like a hidden tab, so replies still reach it.
 pub fn rest_window<R: tauri::Runtime>(
     wv: &tauri::Webview<R>,
     still: impl FnOnce() -> bool + Send + 'static,

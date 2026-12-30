@@ -194,9 +194,8 @@ impl Orchestrator {
             .await
     }
 
-    /// Sends the session's last message again, to the agent picked now (a
-    /// retry after a usage limit, say). It is already in the thread, so it is
-    /// not recorded a second time. Errors when the session has no message.
+    /// Sends the session's last message again, to the agent picked now (a retry after a usage
+    /// limit, say). It is already in the thread, so it is not recorded a second time.
     #[allow(clippy::too_many_arguments)]
     pub async fn resend_last(
         &self,
@@ -411,15 +410,7 @@ impl Orchestrator {
                 display_name(&provider)
             )));
         }
-        // Another agent takes the thread over. The old agent's own session is
-        // parked for when the thread comes back to it; the new agent resumes
-        // its own parked session if it has one (hearing what happened while
-        // it was away), else starts fresh with the transcript replayed
-        // (EngineRun::history). The thread stays one Parzi session.
-        // This runs whenever the agent is not the one bound, even with no
-        // binding: an agent that never kept a session still leaves the parked
-        // one of the agent coming back. A message queued for the new agent is
-        // already on record, so the returning agent hears it too.
+        // Another agent takes the thread over.
         if bound.as_deref() != Some(provider.as_str()) {
             tracing::info!(session = %session_id, from = ?bound, to = %provider, "agent switch: the thread carries over");
             let events_now = store.event_count(session_id).unwrap_or(0);

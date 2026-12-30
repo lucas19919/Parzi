@@ -292,9 +292,9 @@
               {:else if wait}
                 <span class="waiting">{wait.action === "install" ? "Installing…" : "Signing in…"}</span>
               {:else if ready}
-                <button class="btn" title={`Disconnect ${nameOf(id)}`} on:click={() => setEnabled(id, false)}>Connected</button>
+                <button class="btn" title={`Disconnect ${nameOf(id)}`} on:click={() => setEnabled(id, false)}>Disconnect</button>
               {:else}
-                <button class="btn" title={`Connect ${nameOf(id)}`} on:click={() => setEnabled(id, true)}>Disconnected</button>
+                <button class="btn" title={`Connect ${nameOf(id)}`} on:click={() => setEnabled(id, true)}>Connect</button>
               {/if}
             </span>
           </div>
@@ -425,7 +425,7 @@
     white-space: nowrap;
   }
   .row-label.bad {
-    color: var(--bad-text);
+    color: var(--bad);
   }
   .tin.key {
     flex: 1;
@@ -441,7 +441,7 @@
     display: block;
     height: 3px;
     overflow: hidden;
-    background: var(--line);
+    background: var(--edge);
   }
   .progress > span {
     display: block;
@@ -478,19 +478,19 @@
   .usage-bar {
     flex: 1;
     min-width: 40px;
-    height: 5px;
+    height: 4px;
     overflow: hidden;
-    background: var(--line);
+    background: var(--edge);
     border-radius: var(--radius-sm);
   }
   .usage-fill {
     display: block;
     height: 100%;
-    background: var(--accent);
+    background: var(--muted);
     border-radius: var(--radius-sm);
   }
   .usage-fill.hot {
-    background: var(--warn);
+    background: var(--bad);
   }
   .usage-num {
     flex: none;

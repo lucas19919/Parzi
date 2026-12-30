@@ -1,18 +1,5 @@
 #!/usr/bin/env node
 // The version and the release notes, in one place.
-//
-//   node scripts/release.mjs version          the version now
-//   node scripts/release.mjs check            every file agrees on it (CI runs this)
-//   node scripts/release.mjs next dev         what the next dev build would be
-//   node scripts/release.mjs set 1.5.0        write a version to every file
-//   node scripts/release.mjs cut dev          next + set, and for a full release
-//                                             move "Unreleased" in CHANGELOG.md
-//                                             under the new version
-//   node scripts/release.mjs notes 1.5.0      the release page's text
-//
-// Kinds for next and cut: dev (1.4.1-dev.2 -> 1.4.1-dev.3, 1.4.0 -> 1.4.1-dev.1),
-// patch, minor, major (a dev build of that version becomes the release:
-// 1.4.1-dev.3 -> 1.4.1), or an exact version.
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";

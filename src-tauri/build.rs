@@ -1,9 +1,7 @@
 use std::path::{Path, PathBuf};
 
-// With an app ACL manifest, Tauri checks app commands against capabilities
-// for every caller. Without one, any page on the app's local origin may call
-// them. The command list is read from generate_handler! so it cannot drift;
-// capabilities/default.json grants the set to the `main` webview only.
+// With an app ACL manifest, Tauri checks app commands against capabilities for every caller.
+// Without one, any page on the app's local origin may call them.
 fn main() {
     update_window();
     let manifest_dir =
@@ -30,9 +28,8 @@ fn main() {
     }
 }
 
-/// The window Windows updates run in: setup/ built with no installer inside
-/// (release.yml builds it first and sets `PARZI_UPDATER`). Unset, it is empty
-/// and updates use the plugin's own installer window.
+/// The window Windows updates run in: setup/ built with no installer inside (release.yml builds
+/// it first and sets `PARZI_UPDATER`).
 fn update_window() {
     println!("cargo:rerun-if-env-changed=PARZI_UPDATER");
     let out = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR")).join("update-window.exe");

@@ -68,7 +68,7 @@
     min-width: 0;
     height: 4px;
     margin: 0;
-    background: linear-gradient(90deg, var(--accent) var(--p), var(--line) var(--p));
+    background: linear-gradient(90deg, var(--accent) var(--p), var(--edge) var(--p));
     border-radius: 999px;
     outline: none;
     font-size: var(--fs-sm);
@@ -79,7 +79,6 @@
     width: 14px;
     height: 14px;
     background: var(--text);
-    border: none;
     border-radius: 50%;
     box-shadow: var(--shadow-knob);
     transition: transform var(--dur) ease;

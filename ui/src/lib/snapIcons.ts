@@ -1,10 +1,4 @@
-/** Keeps every icon inside `node` on a whole device pixel.
- *
- *  The icons are drawn so each line runs along a pixel's centre, but that only
- *  holds when the icon itself starts on a whole pixel. In the top bar, tabs are
- *  as wide as their titles, so whatever follows a tab can land at x.5 and its
- *  lines blur. This nudges each icon back by the fraction, again whenever
- *  anything in the bar changes size. */
+/** Keeps every icon inside `node` on a whole device pixel. */
 export function snapIcons(node: HTMLElement) {
   let frame = 0;
   const run = () => {

@@ -1,7 +1,5 @@
-//! What each connector offers, kept on disk so a session lists a connector's
-//! tools without waiting for it to start. An entry is keyed by a hash of the
-//! connector's name and the settings that decide what it runs, so changing the
-//! command, address or keys starts it over.
+//! What each connector offers, kept on disk so a session lists a connector's tools without
+//! waiting for it to start.
 
 use std::path::PathBuf;
 

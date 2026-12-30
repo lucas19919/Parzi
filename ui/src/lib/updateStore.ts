@@ -46,9 +46,7 @@ export function retryIn(failures: number): number {
   return minutes * 60 * 1000;
 }
 
-// Looks a few seconds after launch, every half hour while Parzi runs, and
-// when the window comes back after a while, so the indicator appears soon
-// after a build is out, not only after a look by hand.
+// Looks for a build after launch, every half hour, and when the window comes back after a while.
 export function checkForUpdatesSoon(ms = 12000) {
   if (scheduled) return;
   scheduled = true;
@@ -59,9 +57,7 @@ export function checkForUpdatesSoon(ms = 12000) {
   });
 }
 
-/** Looks for a newer build. `force` is a look by hand: it shows what it is
- *  doing and any error. A background look stays quiet and retries on its
- *  own, and keeps a downloaded update ready unless a newer one is out. */
+/** Looks for a newer build. `force` is a look by hand: it shows what it is doing and any error. */
 export async function check(force = false) {
   if (downloading) return;
   lastCheck = Date.now();

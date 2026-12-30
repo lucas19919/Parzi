@@ -1,8 +1,7 @@
 import type { ApprovalCall } from "./api";
 
-// What a notification says and which answers it offers, without the window.
-// It offers an answer only when it shows everything the answer is about;
-// for the rest the person opens Parzi.
+// What a notification says and which answers it offers, without the window. It offers an answer
+// only when it shows everything the answer is about; for the rest the person opens Parzi.
 
 export interface NoticeText {
   /** Under the session's name; two at most, Windows shows no more. */

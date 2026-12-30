@@ -1,9 +1,8 @@
 import { defineConfig, type Plugin } from "vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 
-// KaTeX ships woff2 + woff + ttf for every face (~800KB of legacy
-// fallbacks). All WebView2/Chromium targets use woff2, so strip the
-// woff/ttf urls and they are never emitted.
+// KaTeX ships woff2 + woff + ttf for every face (~800KB of legacy fallbacks). All
+// WebView2/Chromium targets use woff2, so strip the woff/ttf urls and they are never emitted.
 function katexWoff2Only(): Plugin {
   return {
     name: "katex-woff2-only",
@@ -24,8 +23,6 @@ export default defineConfig({
   build: {
     target: "es2021",
     rollupOptions: {
-      // The app, and Ask Parzi's floating composer (src-tauri/src/quick.rs).
-      input: { main: "index.html", quick: "quick.html" },
       output: {
         // Stable vendor/md chunks keep app-code hashes churn-free
         // across releases; heavy renderers split off by dynamic import.

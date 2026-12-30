@@ -1,8 +1,5 @@
-//! Real terminals inside the window: a command that needs the person (a
-//! password, a login, a yes or no) runs in one, and they answer it there
-//! instead of in a console window of its own. One list for the whole app.
-//! What the person types is passed on and never kept; what the program shows
-//! is, for the window to draw and for the agent that asked.
+//! Real terminals inside the window: a command that needs the person (a password, a login, a yes
+//! or no) runs in one, and they answer it there instead of in a console window of its own.
 
 use std::collections::{BTreeMap, HashMap};
 use std::io::{Read as _, Write as _};
@@ -619,9 +616,8 @@ impl Terminals {
         }
     }
 
-    /// Waits until the program ends, or `for_` is over, also when its
-    /// terminal is closed meanwhile. The text is what it showed, as `text`
-    /// gives it.
+    /// Waits until the program ends, or `for_` is over, also when its terminal is closed
+    /// meanwhile. The text is what it showed, as `text` gives it.
     pub async fn ended(&self, id: &str, for_: Duration, keep: usize) -> Option<(Info, String)> {
         let until = tokio::time::Instant::now() + for_;
         let t = self.find(id)?;

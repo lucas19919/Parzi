@@ -86,9 +86,8 @@ pub(super) struct Reused {
 
 pub(super) static LIVE: Mutex<Vec<Live>> = Mutex::new(Vec::new());
 const LIVE_FOR: Duration = Duration::from_secs(10 * 60);
-/// How long the last one used of a slow agent stays: reading a long answer
-/// takes more than ten minutes, and starting over costs the next message most
-/// of a minute.
+/// How long the last one used of a slow agent stays: reading a long answer takes more than ten
+/// minutes, and starting over costs the next message most of a minute.
 const SLOW_LIVE_FOR: Duration = Duration::from_secs(60 * 60);
 const LIVE_MAX: usize = 4;
 

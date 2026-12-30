@@ -1,14 +1,5 @@
-//! Updates on two channels. Stable follows the newest full release; dev
-//! follows a rolling `updater-dev` release that the release workflow points
-//! at every build, pre-releases included. Dev is opt-in, in Settings, General.
-//! The plugin's JavaScript check cannot pick an endpoint, so the check, the
-//! download and the install run here.
-//!
-//! On Windows the install runs in Parzi's own update window (setup/, built
-//! into this program by build.rs): Parzi writes the verified installer and
-//! that window to a temp folder, starts the window and closes; the window
-//! runs the installer silently and opens the new Parzi. A build without the
-//! window uses the plugin's installer window instead.
+//! Updates on two channels. Stable follows the newest full release; dev follows a rolling
+//! `updater-dev` release that the release workflow points at every build, pre-releases included.
 
 use std::sync::Mutex;
 
@@ -137,9 +128,8 @@ pub fn clear_leftovers() {
 #[cfg(not(windows))]
 pub fn clear_leftovers() {}
 
-/// Starts the update window on the installer, if this build has the window
-/// and the download is an installer program (an `MZ` executable). Returns
-/// whether it did; the caller then closes Parzi.
+/// Starts the update window on the installer, if this build has the window and the download is
+/// an installer program (an `MZ` executable).
 #[cfg(windows)]
 fn hand_off(app: &AppHandle, to: &str, installer: &[u8]) -> Result<bool, String> {
     use std::os::windows::process::CommandExt;

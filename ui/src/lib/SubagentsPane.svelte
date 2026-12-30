@@ -5,11 +5,7 @@
   import { gist, type SubagentRow } from "./timeline";
   import { tooltip } from "./tooltip";
 
-  /** The Subagents tab of the side pane: every subagent the session
-   *  started. The ones at work come first, with what they were asked and
-   *  how long they have been at it; then the finished ones, newest first,
-   *  with the start of their answer. One opens in its own tab, drawn as a
-   *  side chat. */
+  /** The Subagents tab of the side pane: every subagent the session started. */
   export let subagents: SubagentRow[] = [];
 
   const dispatch = createEventDispatcher<{ openSubagent: { id: string; title: string } }>();
@@ -100,7 +96,7 @@
     padding: 0 calc(var(--space) * 3);
     color: var(--muted);
     font-size: var(--fs-sm);
-    line-height: 1.5;
+    line-height: var(--lh);
   }
   /* The mark, the title and the time on one line; under the title, two
      lines at most of what it says. */
@@ -113,12 +109,11 @@
     width: 100%;
     padding: calc(var(--space) * 2) calc(var(--space) * 3);
     background: none;
-    border: none;
     border-radius: var(--radius-sm);
     color: var(--text);
     font: inherit;
     font-size: var(--fs-sm);
-    line-height: 1.5;
+    line-height: var(--lh);
     text-align: left;
     cursor: pointer;
     transition: background-color var(--dur) ease;
@@ -129,10 +124,10 @@
   /* At work: on a fill of its own, so it stands out from the finished ones. */
   .agent.working {
     padding-block: calc(var(--space) * 3);
-    background: var(--fill);
+    background: var(--top);
   }
   .agent.working:hover {
-    background: var(--fill-hover);
+    background: var(--press);
   }
   .mark {
     display: inline-flex;
@@ -142,7 +137,7 @@
     color: var(--text);
   }
   .bad .mark {
-    color: var(--bad-text);
+    color: var(--bad);
   }
   .title {
     overflow: hidden;

@@ -1,7 +1,5 @@
-// The suggestions under an address box: the composer's web mode and a page's
-// address bar both use this, so they complete, suggest and take keys the same
-// way. It knows nothing about Svelte components or the stores that hold
-// history; the box hands it what it needs.
+// The suggestions under an address box: the composer's web mode and a page's address bar both
+// use this, so they complete, suggest and take keys the same way.
 import { writable, type Readable } from "svelte/store";
 import { boxText, completeAddress, firstRows, looksLikeUrl, mergeRows, pageRows, phraseRows, type Suggestion } from "./suggest.ts";
 

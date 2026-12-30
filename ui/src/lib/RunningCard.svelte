@@ -10,10 +10,7 @@
   import { duration, elapsed } from "./format";
   import { commandIntent, isShellStepLabel, stepIntent } from "./intentLabel";
 
-  /** What the agent is doing in this session. First the sessions it started,
-   *  always in view, each with what it is doing now; then, oldest first, the
-   *  steps of its latest run and the commands it ran. One plain mark each:
-   *  a spinner while it runs, a check or a cross when done. */
+  /** What the agent is doing in this session. */
   export let session = "";
   export let helpers: SessionMeta[] = [];
   export let running: Set<string> = new Set();
@@ -105,14 +102,14 @@
 
 <!-- Nothing done yet, nothing to list: the card is gone. -->
 {#if rows.length || helpers.length}
-<InfoCard id="running" title="Running">
+<InfoCard id="running" title="Activity">
   <svelte:fragment slot="aside">{busy ? `${busy} running` : ""}</svelte:fragment>
   <!-- Sessions it started: open one to look into it. -->
   {#each helpers as h (h.id)}
     {@const tone = sessionTone(h, running, waiting)}
     {@const doing = detail(h, tone, $activity)}
-    <button class="info-line row sub" class:quiet={tone !== "live" && tone !== "need"} use:tooltip={"Open this session"} on:click={() => dispatch("openSession", { id: h.id })}>
-      <span class="mark">
+    <button class="info-line row sub" class:quiet={tone !== "live" && tone !== "need"} aria-label={`${h.title || "Untitled"}, ${TONE_WORDS[tone]}`} use:tooltip={doing || TONE_WORDS[tone]} on:click={() => dispatch("openSession", { id: h.id })}>
+      <span class="mark" class:bad={tone === "bad"}>
         {#if tone === "live"}
           <span class="spinner" aria-hidden="true" />
         {:else}
@@ -121,9 +118,8 @@
       </span>
       <span class="sub-text">
         <span class="info-v">{h.title || "Untitled"}</span>
-        {#if doing}<span class="sub-now" class:shine={tone === "live"}>{doing}</span>{/if}
+        {#if doing && (tone === "live" || tone === "need" || tone === "bad")}<span class="sub-now" class:shine={tone === "live"}>{doing}</span>{/if}
       </span>
-      <span class="info-time">{TONE_WORDS[tone]}</span>
     </button>
   {/each}
   {#if earlier || (showAll && rows.length > SHOWN)}
@@ -140,7 +136,7 @@
         {#if s.running}
           <span class="mark"><span class="spinner" aria-hidden="true" /></span>
         {:else}
-          <span class="mark"><Icon name={s.ok ? "check" : "close"} size={12} /></span>
+          <span class="mark" class:bad={!s.ok}><Icon name={s.ok ? "check" : "close"} size={12} /></span>
         {/if}
         <span class="info-v" use:tooltip={s.ok || s.running ? s.label : `${s.label} (failed)`}>{short}</span>
         <span class="info-time">{s.running ? elapsed(Math.max(0, now - s.at)) : s.ms ? duration(s.ms) : ""}</span>
@@ -152,7 +148,7 @@
         {#if j.running}
           <span class="mark"><span class="spinner" aria-hidden="true" /></span>
         {:else}
-          <span class="mark"><Icon name={j.exit === 0 ? "check" : "close"} size={12} /></span>
+          <span class="mark" class:bad={j.exit !== 0}><Icon name={j.exit === 0 ? "check" : "close"} size={12} /></span>
         {/if}
         <span class="info-v" use:tooltip={j.exit === 0 || j.running ? j.cmd : `${j.cmd} (exit ${j.exit})`}>{short}</span>
         <span class="info-time">{elapsed(took(j))}</span>
@@ -169,10 +165,10 @@
   /* A session it started: its title, and under it what it is doing now. */
   .sub {
     align-items: flex-start;
-    padding-block: calc(var(--space) * 2);
+    padding-block: var(--space);
   }
   .sub .mark {
-    margin-top: var(--space);
+    height: 1lh;
   }
   .sub-text {
     flex: 1;
@@ -204,7 +200,6 @@
     justify-content: center;
     padding: 0;
     background: none;
-    border: none;
     border-radius: var(--radius-ctl);
     cursor: pointer;
   }
@@ -227,5 +222,8 @@
   }
   .chev.open {
     transform: none;
+  }
+  .mark.bad :global(svg) {
+    color: var(--bad);
   }
 </style>

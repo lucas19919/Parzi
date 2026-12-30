@@ -1,7 +1,4 @@
-// Text quoted from a thread into a side chat. In the composer each quote is
-// a card of its own; sent, it travels as a <quoted> block in front of the
-// message, which the agent reads as the passage being asked about and the
-// thread draws as the same card again.
+// Text quoted from a thread into a side chat.
 
 export type Quote = {
   /** The passage, math as $TeX$. */

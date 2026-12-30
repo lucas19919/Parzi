@@ -44,9 +44,8 @@
     const mark = markOf(sessionId);
     return mark ? `${title} · ${MARK_WORDS[mark]}` : title;
   };
-  /** The dot after a session tab's title: it needs you, or its last run
-   *  finished or failed and nobody has opened it since. Working shows as
-   *  the spinner instead. */
+  /** The dot after a session tab's title: it needs you, or its last run finished or failed and
+   *  nobody has opened it since. Working shows as the spinner instead. */
   $: dotOf = (sessionId?: string | null) => {
     const mark = markOf(sessionId);
     return mark && mark !== "running" ? mark : "";
@@ -153,7 +152,7 @@
     {@const provider = markById.get(tab.id) ?? ""}
     <div
       bind:this={els[tab.id]}
-      class="tab"
+      class="top-tab tab"
       class:active={tab.id === activeTabId}
       class:dragging={tab.id === dragId}
       style={tab.id === dragId ? `transform: translateX(${dragX}px)` : ""}
@@ -216,47 +215,21 @@
     display: none;
   }
   .tab {
-    display: inline-flex;
-    align-items: center;
-    height: var(--h);
     max-width: 220px;
     flex: 0 1 auto;
     min-width: 96px;
     padding: 0 var(--space) 0 0;
-    border: 1px solid transparent;
-    border-radius: var(--radius-ctl);
-    color: var(--muted);
-    font-size: var(--fs-sm);
-    font-weight: 500;
-    white-space: nowrap;
     cursor: pointer;
     user-select: none;
-    transition: background var(--dur) ease, color var(--dur) ease, transform var(--dur) ease;
   }
   .tab.dragging {
     position: relative;
     z-index: 2;
-    background: var(--surface);
-    border-color: var(--edge);
-    -webkit-backdrop-filter: var(--blur);
-    backdrop-filter: var(--blur);
-    box-shadow: var(--shadow-float);
     cursor: grabbing;
-    transition: background var(--dur) ease, color var(--dur) ease;
-  }
-  .tab:hover {
-    background: var(--surface-hover);
-    color: var(--text);
   }
 
-  /* The open tab is the glass of what it opens onto: the session card's
-     (no blur, like the card), and on Home the composer's (App.svelte adds
-     the blur there). */
-  .tab.active {
-    background: var(--surface);
-    border-color: var(--edge);
-    color: var(--text);
-  }
+  /* The open tab is the glass of what it opens onto: the session card's (no blur, like the
+     card), and on Home the composer's (App.svelte adds the blur there). */
   .pick {
     flex: 1;
     align-self: stretch;
@@ -270,7 +243,7 @@
     outline: none;
   }
   .tab:has(> .pick:focus-visible) {
-    outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
+    outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
   .kind {
@@ -287,7 +260,7 @@
     height: 7px;
     flex: none;
     border-radius: 50%;
-    background: var(--warn);
+    background: var(--accent);
   }
   .dot.done {
     background: var(--ok);
@@ -314,7 +287,6 @@
     justify-content: center;
     padding: 0;
     background: transparent;
-    border: none;
     border-radius: var(--radius-ctl);
     color: var(--muted);
     cursor: pointer;
@@ -325,7 +297,7 @@
     opacity: 1;
   }
   .close:hover {
-    background: var(--selected);
+    background: var(--top);
     color: var(--text);
   }
   .new {
@@ -337,7 +309,6 @@
     justify-content: center;
     padding: 0;
     background: transparent;
-    border: none;
     border-radius: var(--radius-ctl);
     color: var(--muted);
     cursor: pointer;

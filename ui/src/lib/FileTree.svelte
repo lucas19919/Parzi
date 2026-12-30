@@ -108,7 +108,6 @@
     --indent: calc(var(--space) * 3 + var(--depth) * var(--space) * 5);
     padding: 0 calc(var(--space) * 2) 0 var(--indent);
     background: none;
-    border: none;
     border-radius: var(--radius-ctl);
     color: var(--text);
     font: inherit;

@@ -6,9 +6,7 @@ export interface Live {
   events: ChatEvent[];
   /** Reply text received but not shown yet: it is let out at an even pace. */
   pending: string;
-  /** How much of the unsaved reply has been received, in UTF-16 units. The
-   *  window reads this off each text event, so text it already has (from
-   *  `get_thread` while the reply was being written) is skipped. */
+  /** How much of the unsaved reply has been received, in UTF-16 units. */
   upto: number;
 }
 
@@ -97,10 +95,7 @@ export function applyRun(s: Live, e: UiEvent): Live {
   }
 }
 
-/** Lets the text that waits in a live turn onto the screen at an even pace.
- *  It arrives in bursts; the pace is measured in time, not frames: at least
- *  600 characters a second, faster when behind so the backlog clears in
- *  about a tenth of a second. The same speed at 60 or 120Hz. */
+/** Lets the text that waits in a live turn onto the screen at an even pace. */
 export function pacer(read: () => Live, write: (s: Live) => void): { go: () => void; stop: () => void } {
   let frame = 0;
   let last = 0;
@@ -131,15 +126,8 @@ export function isUnsaved(e: ChatEvent | undefined): boolean {
   return !!e && e.kind === "assistant" && (e as { unsaved?: boolean }).unsaved === true;
 }
 
-/**
- * A fresh read of the store arrived while a turn runs. Returns the saved
- * events to show and what of the live turn is still not in them:
- * - steps the store has are dropped from the live turn, with everything said
- *   before the last of them;
- * - thinking the store already has is dropped;
- * - the unsaved reply it returned becomes the live reply, with anything
- *   that arrived after the read kept on its end.
- */
+/** A fresh read of the store arrived while a turn runs: the saved events to show, and what of
+ *  the live turn they lack. */
 export function reconcile(read: ChatEvent[], s: Live): { stored: ChatEvent[]; live: Live } {
   const unsaved = isUnsaved(read[read.length - 1]) ? (read[read.length - 1] as Extract<ChatEvent, { kind: "assistant" }>) : null;
   const stored = unsaved ? read.slice(0, -1) : read;
@@ -170,9 +158,8 @@ export function reconcile(read: ChatEvent[], s: Live): { stored: ChatEvent[]; li
   return { stored, live };
 }
 
-/** `next`, with each event equal to the one at its place in `prev` swapped
- *  for that one, so what did not change keeps its identity. `prev` itself
- *  when nothing changed. */
+/** `next`, with each event equal to the one at its place in `prev` swapped for that one, so what
+ *  did not change keeps its identity. `prev` itself when nothing changed. */
 export function sameEvents(prev: ChatEvent[], next: ChatEvent[]): ChatEvent[] {
   let same = prev.length === next.length;
   const out = next.map((e, i) => {

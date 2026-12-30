@@ -1,6 +1,6 @@
 use super::Theme;
 #[test]
-fn the_untouched_old_default_moves_to_slate_and_a_chosen_look_stays() {
+fn an_untouched_old_default_moves_and_a_chosen_look_stays() {
     let mut old = super::ColorTheme::default();
     for (field, hex) in [
         (&mut old.sidebar, "#07070b"),
@@ -30,6 +30,7 @@ fn the_untouched_old_default_moves_to_slate_and_a_chosen_look_stays() {
         outline: String::new(),
     };
     assert!(slate.is_old_default());
+    assert_eq!(slate.moved_to(), Some(crate::paths::DEFAULT_PACK));
 }
 
 #[test]

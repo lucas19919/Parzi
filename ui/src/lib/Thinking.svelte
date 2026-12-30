@@ -38,7 +38,7 @@
     border-left: 1px solid var(--edge);
     color: var(--muted);
     font-size: var(--fs-md);
-    line-height: 1.6;
+    line-height: var(--lh-read);
   }
   .words :global(p) {
     margin: 0 0 0.6em;

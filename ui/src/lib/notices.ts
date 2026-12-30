@@ -4,9 +4,8 @@ import type { NoticeText } from "./noticeRules";
 import { readJSON, writeJSON } from "./storage";
 import { chime, toastError } from "./toast";
 
-/** Notifications outside the window, for when the person is in another app
- *  (src-tauri/src/notices.rs). In front, nothing is sent: `tell` says so,
- *  and the window shows it its own way. */
+/** Notifications for when the person is in another app (src-tauri/src/notices.rs). In front,
+ *  `tell` sends nothing. */
 
 export interface NoticePrefs {
   /** When an agent needs the person. */
@@ -128,7 +127,7 @@ function drawBadge(count: number): string {
   const g = c.getContext("2d");
   if (!g) return "";
   const style = getComputedStyle(document.documentElement);
-  g.fillStyle = style.getPropertyValue("--warn").trim() || "orange";
+  g.fillStyle = style.getPropertyValue("--accent").trim() || "white";
   g.beginPath();
   g.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
   g.fill();

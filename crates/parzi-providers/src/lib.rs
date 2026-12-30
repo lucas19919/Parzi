@@ -206,9 +206,8 @@ mod tests {
 
 #[cfg(test)]
 mod live_usage {
-    /// Reads this machine's real plan limits from each agent that has a
-    /// reading; prints the windows only.
-    /// `cargo test -p parzi-providers live_usage -- --ignored --nocapture`
+    /// Reads this machine's real plan limits from each agent that has a reading; prints the
+    /// windows only. `cargo test -p parzi-providers live_usage -- --ignored --nocapture`
     #[tokio::test]
     #[ignore = "reads the signed-in accounts over the network"]
     async fn live_usage() {

@@ -78,10 +78,6 @@
     title={expanded ? "Hide breakdown" : "Show context breakdown"}
     on:click={() => (expanded = !expanded)}
   >
-    <div class="top">
-      <span class="pct" class:warn={pct >= 70} class:bad={pct >= 90}>{pct}% used</span>
-      <span class="of">{tokenCount(used)} / {tokenCount(limit)}</span>
-    </div>
     <div class="bar" aria-hidden="true">
       {#each rows as r (r.id)}
         <i class="s-{r.id}" style:flex-grow={r.n} />
@@ -111,9 +107,9 @@
   </div>
   <div class="foot">
     <button class="details-btn" aria-expanded={expanded} on:click={() => (expanded = !expanded)}>
-      {expanded ? "Less" : "Details"}
+      {tokenCount(used)} of {tokenCount(limit)}
     </button>
-    <button class="btn sm" disabled={compacting || streaming} on:click={() => dispatch("compact")}>
+    <button class="details-btn end" disabled={compacting || streaming} on:click={() => dispatch("compact")}>
       {compacting ? "Compacting…" : "Compact"}
     </button>
   </div>
@@ -123,7 +119,7 @@
   .ctx {
     display: flex;
     flex-direction: column;
-    gap: calc(var(--space) * 2);
+    gap: var(--space);
   }
   .summary {
     display: flex;
@@ -133,7 +129,6 @@
     margin: 0 calc(var(--space) * -2);
     padding: var(--space) calc(var(--space) * 2);
     background: none;
-    border: none;
     border-radius: var(--radius-ctl);
     font: inherit;
     text-align: left;
@@ -142,70 +137,47 @@
   .summary:hover {
     background: var(--hover);
   }
-  .top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: calc(var(--space) * 2);
-  }
-  .pct {
-    font-size: var(--fs-md);
-    font-weight: 600;
-    color: var(--text);
-    font-variant-numeric: tabular-nums;
-  }
-  .pct.warn {
-    color: var(--warn-text);
-  }
-  .pct.bad {
-    color: var(--bad-text);
-  }
-  .of,
   .n,
   .p {
     font-variant-numeric: tabular-nums;
     color: var(--muted);
     white-space: nowrap;
   }
-  .of {
-    font-size: var(--fs-xs);
-  }
-  /* Steps of the text colour, apart by a hair, on a track that shows on any
-     surface: the accent and --line could both sit too close to the card. */
+  /* Steps of the text colour, apart by a hair. */
   .bar {
     display: flex;
     align-items: stretch;
     gap: calc(var(--space) / 2);
-    height: 6px;
+    height: 4px;
     overflow: hidden;
     border-radius: var(--radius-sm);
-    background: color-mix(in srgb, var(--text) 12%, transparent);
+    background: var(--edge);
     line-height: 0;
   }
   .bar i {
     display: block;
     flex: 1 1 0;
-    height: 6px;
+    height: 4px;
     min-width: 0;
     min-height: 0;
   }
   .s-conv {
-    background: color-mix(in srgb, var(--text) 85%, transparent);
+    background: var(--text);
   }
   .s-inst {
-    background: color-mix(in srgb, var(--text) 58%, transparent);
+    background: var(--muted);
   }
   .s-tools {
-    background: color-mix(in srgb, var(--text) 40%, transparent);
+    background: var(--faint);
   }
   .s-notes {
-    background: color-mix(in srgb, var(--text) 26%, transparent);
+    box-shadow: inset 0 0 0 1px var(--faint);
   }
   .s-free {
     background: transparent;
   }
   .dot.s-free {
-    background: color-mix(in srgb, var(--text) 12%, transparent);
+    background: var(--edge);
   }
   .rows {
     display: flex;
@@ -214,7 +186,6 @@
     margin: 0;
     padding: var(--space) 0;
     background: none;
-    border: none;
     overflow: visible;
   }
   .row {
@@ -224,10 +195,9 @@
     min-height: var(--h-sm);
     margin: 0;
     padding: 0;
-    border: none;
     background: none;
     font-size: var(--fs-sm);
-    line-height: 1.4;
+    line-height: var(--lh);
   }
   .dot {
     display: block;
@@ -263,14 +233,20 @@
     padding: var(--space) calc(var(--space) * 2);
     margin-left: calc(var(--space) * -2);
     background: none;
-    border: none;
     border-radius: var(--radius-ctl);
     color: var(--muted);
     font: inherit;
     font-size: var(--fs-sm);
     cursor: pointer;
   }
-  .details-btn:hover {
+  .details-btn.end {
+    margin: 0 calc(var(--space) * -2) 0 0;
+  }
+  .details-btn:disabled {
+    opacity: var(--disabled);
+    cursor: default;
+  }
+  .details-btn:hover:not(:disabled) {
     background: var(--hover);
     color: var(--text);
   }

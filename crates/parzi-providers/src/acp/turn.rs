@@ -24,10 +24,7 @@ use super::Agent;
 
 const AUTH_REQUIRED: i64 = -32000;
 
-/// Subagents an agent runs in the background (Grok's spawn_subagent). The
-/// prompt answers as soon as the agent ends its own turn, but the subagents
-/// keep working, ask for permissions, and wake the agent for a turn of its
-/// own when they finish. The process has to stay with the turn until then.
+/// Subagents an agent runs in the background (Grok's spawn_subagent).
 #[derive(Default)]
 struct Background {
     running: HashSet<String>,
@@ -457,10 +454,8 @@ pub(super) async fn drive(
     let mut background = Background::default();
     // The prompt was answered but background subagents still work.
     let mut answered = false;
-    // Some ACP servers in long sessions stream the whole reply and usage_update
-    // with no open tools left, then never answer session/prompt. Settle cleanly
-    // after a quiet grace window and drop the wedged connection instead of
-    // hanging until the 20-minute idle cap.
+    // Some ACP servers in long sessions stream the whole reply and usage_update with no open
+    // tools left, then never answer session/prompt.
     let mut settle_by: Option<tokio::time::Instant> = None;
     loop {
         tokio::select! {

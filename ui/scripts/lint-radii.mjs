@@ -1,15 +1,5 @@
-// Checks corners on the rendered mock UI, which the static token lint cannot:
-// no element anywhere has a corner off the scale, every control up to a tall
-// row (button, tab, input, row) has the one control corner (--radius-ctl)
-// wherever it sits, and no picture of 16px or more has the mark corner.
-// Taller clickable things are cards and take the box corner (--radius).
-// Controls draw no outline either: they show by fill, so a button, tab,
-// field or chip with a visible border all round (or a 1px ring) is flagged.
-//
-//   npm run dev            (in another terminal)
-//   npm run lint:radii     (PARZI_UI_URL overrides the mock address)
-//
-// Uses Playwright from the machine (`npm i -g playwright` or PLAYWRIGHT=path).
+// Checks corners and outlines on the rendered mock UI: `npm run dev`, then `npm run lint:radii`.
+// PARZI_UI_URL overrides the address. Needs Playwright (`npm i -g playwright`).
 const BASE = process.env.PARZI_UI_URL ?? "http://localhost:1420/mock.html";
 const VIEWS = {
   home: "view=home",

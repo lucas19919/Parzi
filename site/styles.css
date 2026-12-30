@@ -1,25 +1,4 @@
-/* Parzi marketing site.
-   Tokens below are an exact copy of ui/src/theme.css :root,
-   with graphite values from crates/parzi-core/src/paths.rs
-   (stage #161616 -> --bg, text #ECECEC -> --text,
-   accent #E8E8E8 -> --accent; --panel and the mixes derive
-   in CSS exactly as theme.css derives them).
-   The light page reuses the same tokens inverted: --paper is
-   graphite --text, --ink is graphite --bg, and --grey surfaces
-   are color-mixes of the two. No hex appears outside :root.
-
-   Grid (2026-11-28). One frame, one content line:
-   - the frame is --page wide, held --rim from the window, and
-     draws a hairline rail on each side (desktop only);
-   - every section, the top bar and the footer put their first
-     ink --gutter inside the rail. At 1440px that is 44px from
-     the window; on phones the rail goes and the line is 24px;
-   - screenshots, logo grids and stat grids are boxes that sit
-     flush on the same line as the text (box line = text line);
-   - sections are separated by a full-width hairline with a
-     cross where it meets each rail.
-   Spacing uses --space steps 1, 2, 3, 4, 6, 8, 12, 16, 28.
-   Radii use --radius only. */
+/* Parzi's site. The tokens are copied from ui/src/theme.css. */
 
 @font-face {
   font-family: "Figtree";

@@ -1,6 +1,4 @@
-//! Where the window's UI thread is stuck, for the watchdog's log line. A
-//! freeze is over once Parzi is killed and leaves no other trace, so the
-//! calls it was in are written down while it lasts.
+//! Where the window's UI thread is stuck, for the watchdog's log line.
 #![allow(
     unsafe_code,
     reason = "reads another thread's registers and walks its stack"
@@ -37,8 +35,6 @@ pub fn this_is_the_ui_thread() {
 struct Registers(CONTEXT);
 
 /// The calls the UI thread is in, innermost first: `user32.dll!SetFocus+0x14`.
-/// Only for a thread that has not moved for seconds: it is paused just to
-/// read its registers, and its stack is walked after it may run again.
 pub fn ui_calls() -> Vec<String> {
     let id = UI_THREAD.load(Ordering::Relaxed);
     if id == 0 {
@@ -142,9 +138,8 @@ fn place(at: u64) -> String {
     }
 }
 
-/// The exported function that starts closest before `offset` in a loaded
-/// file. A private function in between shows as the one before it, so a large
-/// distance means "somewhere after".
+/// The exported function that starts closest before `offset` in a loaded file. A private
+/// function in between shows as the one before it, so a large distance means "somewhere after".
 unsafe fn nearest_export(base: *const u8, offset: u64) -> Option<(String, u64)> {
     unsafe fn at<T: Copy>(base: *const u8, offset: u32) -> T {
         unsafe { base.add(offset as usize).cast::<T>().read_unaligned() }

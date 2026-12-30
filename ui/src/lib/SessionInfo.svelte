@@ -120,25 +120,24 @@
   });
 </script>
 
-<!-- Session info lives in a tab's side pane (SidePane's info slot): borderless sections, no frame of its own. -->
+<!-- Session info lives in a tab's side pane (SidePane's info slot): sections on the pane itself, ruled off from the split line, so nothing floats in it. -->
 <aside class="info" aria-label="Session">
   <div class="col">
-  <InfoCard id="env" title="Environment" foldedAside>
-    <svelte:fragment slot="aside">{remoteHost ? "Remote" : "Local"}</svelte:fragment>
+  <InfoCard id="env" title="Environment">
     {#if canToggleHost}
       <button
         class="info-line row"
         use:tooltip={remoteHost ? `Switch to this computer (currently ${remoteHost})` : `Switch to remote host ${remoteAvailable}`}
         on:click={() => dispatch("toggleRemote", { on: !remoteHost })}
       >
-        <Icon name={remoteHost ? "server" : "desktop"} size={12} />
-        <span class="info-v">{remoteHost || "This computer"}</span>
+        <span class="key">Runs on</span>
+        <span class="info-v value">{remoteHost || "This computer"}</span>
         <span class="row-chev" aria-hidden="true"><Icon name="chevDown" size={12} /></span>
       </button>
     {:else}
       <div class="info-line" use:tooltip={remoteAvailable && session ? "Host is fixed once a session starts" : ""}>
-        <Icon name={remoteHost ? "server" : "desktop"} size={12} />
-        <span class="info-v">{remoteHost || "This computer"}</span>
+        <span class="key">Runs on</span>
+        <span class="info-v value">{remoteHost || "This computer"}</span>
       </div>
     {/if}
     {#if session}
@@ -155,8 +154,8 @@
           projOpen = !projOpen;
         }}
       >
-        <Icon name={project ? "project" : "folder"} size={12} />
-        <span class="info-v">{projectTitle || (folder ? folderName(folder) : "No folder")}</span>
+        <span class="key">{project ? "Project" : "Folder"}</span>
+        <span class="info-v value">{projectTitle || (folder ? folderName(folder) : "No folder")}</span>
         {#if movable}<span class="row-chev" aria-hidden="true"><Icon name="chevDown" size={12} /></span>{/if}
       </button>
       <!-- Only a git folder has a branch to show. -->
@@ -174,15 +173,15 @@
             branchOpen = !branchOpen;
           }}
         >
-          <Icon name="branch" size={12} />
-          <span class="info-v mono">{branch || "No branch"}</span>
+          <span class="key">Branch</span>
+          <span class="info-v value">{branch || "No branch"}</span>
           {#if canSwitchBranch}<span class="row-chev" aria-hidden="true"><Icon name="chevDown" size={12} /></span>{/if}
         </button>
       {/if}
     {:else}
       <div class="info-line" use:tooltip={folder}>
-        <Icon name={project ? "project" : "folder"} size={12} />
-        <span class="info-v">{projectTitle || (folder ? folderName(folder) : "No folder")}</span>
+        <span class="key">{project ? "Project" : "Folder"}</span>
+        <span class="info-v value">{projectTitle || (folder ? folderName(folder) : "No folder")}</span>
       </div>
       <!-- Only a git folder has a branch to show. -->
       {#if folder && branch}
@@ -198,8 +197,8 @@
             branchOpen = !branchOpen;
           }}
         >
-          <Icon name="branch" size={12} />
-          <span class="info-v mono">{branch || "No branch"}</span>
+          <span class="key">Branch</span>
+          <span class="info-v value">{branch || "No branch"}</span>
           {#if canSwitchBranch}<span class="row-chev" aria-hidden="true"><Icon name="chevDown" size={12} /></span>{/if}
         </button>
       {/if}
@@ -234,8 +233,8 @@
   <!-- A card with nothing to say yet stays away: Context once the session
        has used some, Running once something runs. -->
   {#if contextUsed > 0}
-    <InfoCard id="context" title="Context" foldedAside>
-      <svelte:fragment slot="aside">{contextLimit > 0 ? `${pct}%` : ""}</svelte:fragment>
+    <InfoCard id="context" title="Context">
+      <svelte:fragment slot="aside"><span class:warn={pct >= 70} class:bad={pct >= 90}>{contextLimit > 0 ? `${pct}%` : ""}</span></svelte:fragment>
       {#if contextLimit > 0}
         <ContextBreakdown
           used={contextUsed}
@@ -274,31 +273,22 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
-    gap: 0;
-    padding-bottom: calc(var(--space) * 4);
     overflow-x: hidden;
     overflow-y: auto;
     scrollbar-width: none;
   }
-  .info :global(.card) {
-    background: none;
-    border: none;
-    border-bottom: 1px solid var(--edge);
-    border-radius: 0;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
+  .key {
+    flex: none;
+    color: var(--muted);
   }
-  .info :global(.card:last-child) {
-    border-bottom: none;
+  .value {
+    text-align: right;
   }
-  .info :global(.card .bar) {
-    border-radius: 0;
+  .warn {
+    color: var(--accent);
   }
-  .info :global(.card .head) {
-    padding: 0 calc(var(--space) * 4);
-  }
-  .info :global(.card .body) {
-    padding: 0 calc(var(--space) * 4) calc(var(--space) * 3);
+  .bad {
+    color: var(--bad);
   }
   /* Stopped only: while it runs the line still says where, and why it can't move. */
   button.info-line[aria-disabled="true"] {
@@ -311,15 +301,14 @@
     flex: none;
     font-variant-numeric: tabular-nums;
   }
+  /* Takes no room until the row is pointed at, so the values share one edge. */
   .row-chev {
+    display: none;
     flex: none;
-    display: inline-flex;
-    /* Ends on the values' line, as the section chevron does (InfoCard). */
     margin-right: calc(var(--icon-inset) * -1);
-    color: var(--faint);
-    transition: color var(--dur) ease;
+    color: var(--muted);
   }
-  button.info-line.row:hover .row-chev {
-    color: var(--text);
+  button.info-line.row:is(:hover, :focus-visible, [aria-expanded="true"]) .row-chev {
+    display: inline-flex;
   }
 </style>

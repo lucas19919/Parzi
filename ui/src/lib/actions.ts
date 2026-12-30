@@ -1,7 +1,4 @@
-// Everything Parzi can do, by name. Surfaces register what they can do
-// (open a tab, pick a model, set the theme) and agents run it with app_do,
-// so a person's click and an agent's request take the same path. What is
-// not registered here an agent still reaches through appScreen.ts.
+// Everything Parzi can do, by name.
 
 export interface ActionArg {
   name: string;

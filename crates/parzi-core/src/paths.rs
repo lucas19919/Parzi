@@ -114,10 +114,8 @@ pub fn scratch_dir(session_id: &str) -> Result<PathBuf> {
     Ok(parzi_dir()?.join("scratch").join(session_id))
 }
 
-/// A folder in the system temp folder for this test run, named
-/// `parzi-test-{name}-{pid}`; tests running at once share it. Folders an
-/// earlier run of the same tests left (over ten minutes old) are cleared
-/// first, so test runs never pile up.
+/// A folder in the system temp folder for this test run, named `parzi-test-{name}-{pid}`; tests
+/// running at once share it.
 #[doc(hidden)]
 #[must_use]
 pub fn test_home(name: &str) -> PathBuf {
@@ -170,24 +168,39 @@ pub fn ensure_dirs() -> Result<PathBuf> {
     Ok(root)
 }
 
+/// A built-in theme, written as its theme.toml.
+macro_rules! pack {
+    ($name:literal, $bg:literal, $card:literal, $raised:literal, $outline:literal, $accent:literal, $text:literal, $dim:literal) => {
+        (
+            $name,
+            concat!(
+                "[font]\nfamily = \"Inter\"\nsize = 14\nmono = \"JetBrains Mono\"\nmono_size = 13\n\n[colors]\nsidebar = \"", $bg,
+                "\"\nstage = \"", $bg,
+                "\"\ncard = \"", $card,
+                "\"\nraised = \"", $raised,
+                "\"\noutline = \"", $outline,
+                "\"\naccent = \"", $accent,
+                "\"\ntext = \"", $text,
+                "\"\ntext_dim = \"", $dim,
+                "\"\nbar = \"", $card,
+                "\"\nborder = \"", $outline,
+                "\"\n\n[background]\nimage = \"\"\n"
+            ),
+        )
+    };
+}
+
+/// Background, card, raised, outline, accent, text, quiet text. Newspaper is the light one.
+#[rustfmt::skip]
 pub(crate) const BUILTIN_PACKS: &[(&str, &str)] = &[
-    (
-        "dark",
-        "[font]\nfamily = \"Inter\"\nsize = 14\nmono = \"JetBrains Mono\"\nmono_size = 13\n\n[colors]\nsidebar = \"#000000\"\nstage = \"#000000\"\ncard = \"#0E0E0E\"\nraised = \"#161616\"\noutline = \"#262626\"\naccent = \"#E8E8E8\"\ntext = \"#F2F2F2\"\ntext_dim = \"#8A8A8A\"\nbar = \"#0A0A0A\"\nborder = \"#1F1F1F\"\n\n[background]\nimage = \"\"\n",
-    ),
-    (
-        "graphite",
-        "[font]\nfamily = \"Inter\"\nsize = 14\nmono = \"JetBrains Mono\"\nmono_size = 13\n\n[colors]\nsidebar = \"#0F0F0F\"\nstage = \"#161616\"\ncard = \"#1E1E1E\"\nraised = \"#252525\"\noutline = \"#333333\"\naccent = \"#E8E8E8\"\ntext = \"#ECECEC\"\ntext_dim = \"#9B9B9B\"\nbar = \"#1C1C1C\"\nborder = \"#2A2A2A\"\n\n[background]\nimage = \"\"\n",
-    ),
-    (
-        "light",
-        "[font]\nfamily = \"Inter\"\nsize = 14\nmono = \"JetBrains Mono\"\nmono_size = 13\n\n[colors]\nsidebar = \"#F3EEE6\"\nstage = \"#F3EEE6\"\ncard = \"#FBF8F3\"\nraised = \"#FFFFFF\"\noutline = \"#DDD3C5\"\naccent = \"#4A4238\"\ntext = \"#3A342C\"\ntext_dim = \"#70685E\"\nbar = \"#FBF8F3\"\nborder = \"#DDD3C5\"\n\n[background]\nimage = \"\"\n",
-    ),
-    (
-        "tokyo-night",
-        "[font]\nfamily = \"Inter\"\nsize = 14\nmono = \"JetBrains Mono\"\nmono_size = 13\n\n[colors]\nsidebar = \"#16161E\"\nstage = \"#1A1B26\"\ncard = \"#1F2335\"\nraised = \"#24283B\"\noutline = \"#3B4261\"\naccent = \"#7AA2F7\"\ntext = \"#C0CAF5\"\ntext_dim = \"#9AA5CE\"\nbar = \"#16161E\"\nborder = \"#3B4261\"\n\n[background]\nimage = \"\"\n",
-    ),
+    pack!("journal", "#1F1D1B", "#282624", "#322F2C", "#3F3C38", "#9FB4C7", "#E8E3D9", "#BCB8AF"),
+    pack!("tokyo", "#1A1B26", "#1F2335", "#24283B", "#3B4261", "#7AA2F7", "#C0CAF5", "#9AA5CE"),
+    pack!("midnight", "#000000", "#0E0E0E", "#161616", "#262626", "#E8E8E8", "#F2F2F2", "#A8A8A8"),
+    pack!("newspaper", "#E0DEDA", "#EAE9E6", "#F5F4F2", "#CDCBC6", "#3F5873", "#2F2E2B", "#55534E"),
 ];
+
+/// How Parzi looks until someone picks a theme.
+pub(crate) const DEFAULT_PACK: &str = "journal";
 
 fn seed_builtin_packs(root: &std::path::Path) -> Result<()> {
     retire_legacy_packs(root);
@@ -205,6 +218,23 @@ fn seed_builtin_packs(root: &std::path::Path) -> Result<()> {
 }
 
 const OLD_SEEDS: &[(&str, &str)] = &[
+    // The last of the themes that were light or dark only.
+    (
+        "dark",
+        "[font]\nfamily = \"Inter\"\nsize = 14\nmono = \"JetBrains Mono\"\nmono_size = 13\n\n[colors]\nsidebar = \"#000000\"\nstage = \"#000000\"\ncard = \"#0E0E0E\"\nraised = \"#161616\"\noutline = \"#262626\"\naccent = \"#E8E8E8\"\ntext = \"#F2F2F2\"\ntext_dim = \"#8A8A8A\"\nbar = \"#0A0A0A\"\nborder = \"#1F1F1F\"\n\n[background]\nimage = \"\"\n",
+    ),
+    (
+        "graphite",
+        "[font]\nfamily = \"Inter\"\nsize = 14\nmono = \"JetBrains Mono\"\nmono_size = 13\n\n[colors]\nsidebar = \"#0F0F0F\"\nstage = \"#161616\"\ncard = \"#1E1E1E\"\nraised = \"#252525\"\noutline = \"#333333\"\naccent = \"#E8E8E8\"\ntext = \"#ECECEC\"\ntext_dim = \"#9B9B9B\"\nbar = \"#1C1C1C\"\nborder = \"#2A2A2A\"\n\n[background]\nimage = \"\"\n",
+    ),
+    (
+        "tokyo-night",
+        "[font]\nfamily = \"Inter\"\nsize = 14\nmono = \"JetBrains Mono\"\nmono_size = 13\n\n[colors]\nsidebar = \"#16161E\"\nstage = \"#1A1B26\"\ncard = \"#1F2335\"\nraised = \"#24283B\"\noutline = \"#3B4261\"\naccent = \"#7AA2F7\"\ntext = \"#C0CAF5\"\ntext_dim = \"#9AA5CE\"\nbar = \"#16161E\"\nborder = \"#3B4261\"\n\n[background]\nimage = \"\"\n",
+    ),
+    (
+        "light",
+        "[font]\nfamily = \"Inter\"\nsize = 14\nmono = \"JetBrains Mono\"\nmono_size = 13\n\n[colors]\nsidebar = \"#F3EEE6\"\nstage = \"#F3EEE6\"\ncard = \"#FBF8F3\"\nraised = \"#FFFFFF\"\noutline = \"#DDD3C5\"\naccent = \"#4A4238\"\ntext = \"#3A342C\"\ntext_dim = \"#70685E\"\nbar = \"#FBF8F3\"\nborder = \"#DDD3C5\"\n\n[background]\nimage = \"\"\n",
+    ),
     // The built-in packs before the six colours (background, card, raised,
     // outline, text, accent).
     (
@@ -297,16 +327,21 @@ const GLASS_TAIL: &str = "\n[glass]\nopacity = 0.85\nradius = 12\nblur_px = 20\n
 
 fn refresh_builtin_defaults(root: &std::path::Path) {
     for (name, old) in OLD_SEEDS {
-        let Some((_, seed)) = BUILTIN_PACKS.iter().find(|(n, _)| n == name) else {
-            continue;
-        };
-        let marker = root.join("themes").join(name).join("theme.toml");
+        let dir = root.join("themes").join(name);
+        let marker = dir.join("theme.toml");
         let Ok(raw) = std::fs::read_to_string(&marker) else {
             continue;
         };
-        if raw == *old || raw.strip_suffix(GLASS_TAIL) == Some(old) {
-            let _ = crate::atomic_write(&marker, seed.as_bytes());
+        if raw != *old && raw.strip_suffix(GLASS_TAIL) != Some(old) {
+            continue;
         }
+        // A theme Parzi no longer has goes; `remove_dir` spares a folder with more in it.
+        let _ = match BUILTIN_PACKS.iter().find(|(n, _)| n == name) {
+            Some((_, seed)) => crate::atomic_write(&marker, seed.as_bytes()),
+            None => std::fs::remove_file(&marker)
+                .and_then(|()| std::fs::remove_dir(&dir))
+                .map_err(Into::into),
+        };
     }
 }
 
@@ -405,17 +440,21 @@ mod tests {
             let color = |key: &str| colors.get(key).and_then(toml::Value::as_str);
             let text = rgb(color("text").unwrap());
             let bg = rgb(color("stage").unwrap());
-            let panel = color("panel").map_or_else(|| mix(text, 6.0, bg), rgb);
+            let card = rgb(color("card").unwrap());
+            let raised = rgb(color("raised").unwrap());
             let muted = mix(text, percent(css, "muted"), bg);
             let mut shown = vec![("text", text), ("muted", muted)];
-            for status in ["ok", "warn", "bad"] {
-                let pure = rgb(token(css, status));
-                let label = format!("{status}-text");
-                let at = percent(css, &label);
-                shown.push((status, mix(pure, at, text)));
+            let tone = if luminance(bg) > 0.4 {
+                &css[css.find(":root[data-tone=\"light\"]").unwrap()..]
+            } else {
+                css
+            };
+            for ink in ["ok", "bad"] {
+                shown.push((ink, rgb(token(tone, ink))));
             }
+            shown.push(("accent", rgb(color("accent").unwrap())));
             for (what, ink) in shown {
-                for (surface, under) in [("background", bg), ("panel", panel)] {
+                for (surface, under) in [("background", bg), ("card", card), ("raised", raised)] {
                     let got = contrast(ink, under);
                     assert!(got >= AA, "{name}: {what} on {surface} is {got:.2}:1");
                 }
@@ -428,21 +467,25 @@ mod tests {
     #[test]
     fn only_untouched_old_seeds_are_refreshed() {
         let root = tempfile::tempdir().unwrap();
-        // Each old seed becomes its own pack as it is now.
+        // Each old seed becomes its own pack as it is now, or goes with a theme that is gone.
         for (name, old) in OLD_SEEDS {
             let dir = root.path().join("themes").join(name);
-            std::fs::create_dir_all(&dir).unwrap();
             let marker = dir.join("theme.toml");
-            let current = BUILTIN_PACKS.iter().find(|(n, _)| n == name).unwrap().1;
-            std::fs::write(&marker, old).unwrap();
-            refresh_builtin_defaults(root.path());
-            assert_eq!(std::fs::read_to_string(&marker).unwrap(), current, "{name}");
-
-            std::fs::write(&marker, format!("{old}{GLASS_TAIL}")).unwrap();
-            refresh_builtin_defaults(root.path());
-            assert_eq!(std::fs::read_to_string(&marker).unwrap(), current, "{name}");
+            let current = BUILTIN_PACKS.iter().find(|(n, _)| n == name);
+            for was in [old.to_string(), format!("{old}{GLASS_TAIL}")] {
+                std::fs::create_dir_all(&dir).unwrap();
+                std::fs::write(&marker, was).unwrap();
+                refresh_builtin_defaults(root.path());
+                match current {
+                    Some((_, now)) => {
+                        assert_eq!(std::fs::read_to_string(&marker).unwrap(), *now, "{name}");
+                    }
+                    None => assert!(!dir.exists(), "{name}"),
+                }
+            }
         }
 
+        std::fs::create_dir_all(root.path().join("themes").join("light")).unwrap();
         let marker = root.path().join("themes").join("light").join("theme.toml");
         let first_light = OLD_SEEDS
             .iter()

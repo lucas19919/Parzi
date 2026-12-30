@@ -3,9 +3,8 @@ mod common;
 use common::*;
 use parzi_providers::TurnEnd;
 
-/// Switching agents mid-thread (say, at a usage limit) keeps the thread: the
-/// same session goes on, the new agent starts without the old agent's resume
-/// and is handed the conversation so far.
+/// Switching agents mid-thread keeps the session and hands the new agent the conversation so
+/// far.
 #[tokio::test]
 async fn another_agent_takes_over_the_same_thread_with_its_history() {
     home("agent-switch");
@@ -120,9 +119,7 @@ async fn another_agent_takes_over_the_same_thread_with_its_history() {
     assert!(back.prompt.ends_with("check the tests"));
 }
 
-/// Moving a session to another folder (another project, or a branch's
-/// worktree) drops the agent's own session, which belongs to the old folder:
-/// the next turn starts fresh and is handed the thread.
+/// A session moved to another folder drops the agent's own session and is handed the thread.
 #[tokio::test]
 async fn a_session_moved_to_another_folder_hands_the_thread_over() {
     home("env-move");
@@ -219,9 +216,7 @@ async fn answering_a_proposal_saves_it_or_drops_it() {
     assert_eq!(yes.plan.expect("saved").items[0].title, "one");
 }
 
-/// An agent that never keeps a session of its own (an ACP agent with no
-/// resume, or one whose run failed early) still leaves the first agent's
-/// parked session for when the thread comes back to it.
+/// An agent without a session of its own leaves the first agent's parked one for later.
 #[tokio::test]
 async fn coming_back_past_an_agent_without_a_session_still_resumes() {
     home("switch-unbound");

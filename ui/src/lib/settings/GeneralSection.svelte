@@ -5,13 +5,11 @@
   import { check as checkUpdates, devChannel, dlDone, dlTotal, installUpdate, setDevChannel, updateState, updateVersion } from "../updateStore";
   import { clearFinishedSessions } from "../sessions";
   import ConnectionsSection from "./ConnectionsSection.svelte";
-  import AskParziSection from "./AskParziSection.svelte";
   import NotificationsSection from "./NotificationsSection.svelte";
   import Switch from "./Switch.svelte";
   import "./shared.css";
 
   export let notify: (msg: string, err?: boolean) => void = () => {};
-  export let onSetup: () => void = () => {};
   export let onReport: () => void = () => {};
 
   let web: BrowserPrefs | null = null;
@@ -81,8 +79,6 @@
 
 <NotificationsSection {notify} />
 
-<AskParziSection {notify} />
-
 <div class="pref-section">
   <div class="rows">
     <div class="row row-title"><span>Browser</span></div>
@@ -106,15 +102,6 @@
     <div class="row">
       <span class="row-label">Sessions</span>
       <span class="row-ctl auto"><button class="btn" on:click={clearSessions}><Icon name="trash" size={12} /><span>Delete</span></button></span>
-    </div>
-  </div>
-</div>
-
-<div class="pref-section">
-  <div class="rows">
-    <div class="row">
-      <span class="row-label">Set up Parzi</span>
-      <span class="row-ctl auto"><button class="btn" on:click={onSetup}><Icon name="wrench" size={12} /><span>Set up</span></button></span>
     </div>
   </div>
 </div>

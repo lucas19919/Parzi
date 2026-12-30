@@ -274,9 +274,8 @@ impl Orchestrator {
         self.with_gates(self.status.all())
     }
 
-    /// Reads each signed-in agent's plan limits from its own source (what
-    /// its `/usage` or `/status` shows), without a full status check, and
-    /// returns the board.
+    /// Reads each signed-in agent's plan limits from its own source (what its `/usage` or
+    /// `/status` shows), without a full status check, and returns the board.
     pub async fn refresh_usage(&self) -> Vec<parzi_providers::ProviderStatus> {
         let cfg = self.config();
         let ready: Vec<String> = self
@@ -317,9 +316,8 @@ impl Orchestrator {
         all
     }
 
-    /// Answers the plan an agent proposed: a yes saves it as the session's
-    /// plan; either way the proposal is cleared. The window then sends the
-    /// person's answer as their next message.
+    /// Answers the plan an agent proposed: a yes saves it as the session's plan; either way the
+    /// proposal is cleared. The window then sends the person's answer as their next message.
     pub fn answer_proposal(&self, id: &str, accept: bool) -> Result<SessionMeta> {
         let meta = self.store.get(id)?;
         let Some(plan) = meta.proposal else {
@@ -332,10 +330,8 @@ impl Orchestrator {
         self.store.get(id)
     }
 
-    /// Moves a session to another folder (a project, or a branch's worktree)
-    /// and project while it is not running. When the folder changes, the
-    /// agents' own sessions are dropped: they belong to the old folder, and
-    /// the next turn hands the new agent the thread instead.
+    /// Moves a session to another folder (a project, or a branch's worktree) and project while
+    /// it is not running.
     pub async fn set_environment(
         &self,
         id: &str,

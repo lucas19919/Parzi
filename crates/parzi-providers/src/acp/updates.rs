@@ -52,14 +52,10 @@ pub(super) struct Seen {
     /// Tool calls not yet reported finished, with the reply-text count when
     /// each started.
     pub(super) open_tools: HashMap<String, u64>,
-    /// Open commands, which run until they report finished however much the
-    /// agent writes meanwhile (Antigravity sends a command to the background
-    /// after a few seconds and narrates while it runs).
+    /// Open commands. They run until they report finished, however much the agent writes
+    /// meanwhile.
     pub(super) open_commands: HashSet<String>,
-    /// The agent started subagents of its own this turn (Antigravity's
-    /// `invoke_subagent`). It says "waiting for the other one" and goes quiet
-    /// while they think, then answers the prompt when they are done, so its
-    /// silence is not a wedge.
+    /// The agent started subagents of its own this turn (Antigravity's `invoke_subagent`).
     pub(super) subagents: bool,
     /// How many non-empty reply chunks have streamed this turn.
     pub(super) text_seq: u64,
@@ -67,11 +63,8 @@ pub(super) struct Seen {
 }
 
 impl Seen {
-    /// Whether an open tool call may still be working. A tool started before
-    /// the latest reply text has been answered: the model wrote more after
-    /// it, so it took its next step. Some agents (Antigravity) only report
-    /// their read and edit calls finished when the whole prompt ends, and
-    /// those must not hold the turn open once the reply is written.
+    /// Whether an open tool call may still be working. A tool started before the latest reply
+    /// text has been answered: the model wrote more after it, so it took its next step.
     pub(super) fn tools_running(&self) -> bool {
         !self.open_commands.is_empty() || self.open_tools.values().any(|&at| at == self.text_seq)
     }

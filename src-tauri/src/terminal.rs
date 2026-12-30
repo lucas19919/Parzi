@@ -1,6 +1,5 @@
-//! The window's side of the terminals: what the person types goes in, what
-//! the programs show comes out as events. A page that draws one reads it
-//! whole once and matches the events to it by their place in the output.
+//! The window's side of the terminals: what the person types goes in, what the programs show
+//! comes out as events.
 
 use std::collections::HashMap;
 use std::path::PathBuf;

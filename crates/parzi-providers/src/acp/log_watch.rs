@@ -4,10 +4,8 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-/// OpenCode can log a failed model call, such as a used-up quota, and then wait
-/// with nothing on the protocol and no answer to the prompt. Its log is the only
-/// place that says why, so a turn reads it. A call it retries moves on in the
-/// log, so only an error that stays the session's last word counts.
+/// OpenCode can log a failed model call, such as a used-up quota, and then wait with nothing on
+/// the protocol and no answer to the prompt.
 pub(super) struct LoggedFailure {
     path: PathBuf,
     sid: String,

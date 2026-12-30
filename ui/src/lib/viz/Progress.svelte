@@ -55,7 +55,7 @@
     height: 6px;
     overflow: hidden;
     border-radius: var(--radius-sm);
-    background: var(--selected);
+    background: var(--edge);
   }
   .track i {
     display: block;

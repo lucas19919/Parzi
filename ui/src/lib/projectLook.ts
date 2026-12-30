@@ -1,7 +1,5 @@
-/** How a project looks wherever it shows (Settings, the composer's project
- *  menu): a rounded square with its initial, or the one or two characters
- *  chosen for it, tinted with a colour from this palette. The project note
- *  keeps the palette name (parzi-core brain.rs, `color:` and `icon:`). */
+/** A project's square: its initial or chosen characters, tinted from this palette. The note
+ *  stores the palette name. */
 
 export const PROJECT_COLORS: readonly { id: string; label: string; value: string }[] = [
   { id: "slate", label: "Slate", value: "#7c8594" },

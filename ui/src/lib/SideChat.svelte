@@ -44,13 +44,8 @@
   import { toastError } from "./toast";
   import { tooltip } from "./tooltip";
 
-  /** A side chat in the pane: a second conversation beside the session, for
-   *  a quick question that should not go into the main thread. Its first
-   *  message carries a brief of what the session was asked and last said,
-   *  and starts a child session of it; the rest go to that session.
-   *  Sending, queueing and stopping are the session's own
-   *  (lib/sessionController), so they go on while another tab is in front;
-   *  this only draws one chat and holds its composer. */
+  /** A side chat in the pane: a second conversation beside the session, for a quick question
+   *  that should not go into the main thread. */
   /** This chat's pane tab: its session, and the model picked in it. */
   export let item: PaneItem;
   /** The session this chat sits beside. */
@@ -103,10 +98,8 @@
   $: permissionOf.set(id, permission);
   let askHeight = 0;
 
-  // Its own model and effort: the one picked here before, else the one its
-  // chat last ran on (load), else the session's composer. Never the
-  // session's composer again once it has its own: a redraw used to send the
-  // next message to whatever the session was set to.
+  // Its own model and effort: the one picked here before, else the one its chat last ran on
+  // (load), else the session's composer.
   let chatModel = item.model || model;
   let chatEffort = item.effort || effort;
   let ownModel = !!item.model;
@@ -266,9 +259,7 @@
     edit([said.text, text.trim()].filter(Boolean).join("\n\n"), said.quotes.reduce(addQuote, quotes), [...new Set([...held.files, ...attachments])]);
   }
 
-  /** Takes a message back: the chat goes on from before it, its words in the
-   *  composer. The first message (or a subagent's own request) has nothing
-   *  before it, so taking it back starts the chat afresh. */
+  /** Takes a message back: the chat goes on from before it, its words in the composer. */
   async function rewind(nth: number, t: string, qs: Quote[], files: string[]) {
     if (working) return;
     const at = nth - seed.filter((e) => e.kind === "user").length;
@@ -303,9 +294,8 @@
     if (!working) retry();
   }
 
-  /** Starts this chat over: the next message opens a new session beside the
-   *  parent, briefed on it like a first one. What is typed or quoted in the
-   *  composer stays, and the old chat stays among the parent's sessions. */
+  /** Starts this chat over: the next message opens a new session beside the parent, briefed on
+   *  it like a first one. */
   function clear() {
     if (!session) return;
     stop(session);
@@ -449,11 +439,12 @@
     background: var(--card);
     border-radius: var(--radius-ctl);
   }
-  /* The thread and its composer are a session's: the same reading column,
-     centred, so a side chat filling the window reads like a session. Its
-     foot clears the composer as a session's does. */
+  /* The thread and its composer are a session's: the same reading column, centred, so a side
+     chat filling the window reads like a session. */
   .scroll {
+    --foot: calc(var(--ask) + var(--space) * 8 - var(--tuck));
     flex: 1;
+    margin-bottom: var(--tuck);
     min-height: 0;
     overflow-y: auto;
     container-name: thread-scroll;
@@ -464,12 +455,11 @@
   }
   .error {
     margin: 0 0 calc(var(--space) * 2);
-    color: var(--bad-text);
+    color: var(--bad);
     font-size: var(--fs-sm);
   }
-  /* Where and how wide the session's composer sits on its card (App.svelte
-     .composer.docked): 14px off the foot, centred, the reading width at most
-     and 32px in from each side. */
+  /* Where and how wide the session's composer sits on its card (App.svelte .composer.docked):
+     14px off the foot, centred, the reading width at most and 32px in from each side. */
   .ask {
     position: absolute;
     left: 50%;

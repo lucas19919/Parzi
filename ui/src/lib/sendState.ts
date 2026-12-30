@@ -1,14 +1,8 @@
-// One send state per session: whether a message is being handed to the
-// engine, a run is going or being stopped, what waits in the queue, and the
-// message kept on screen until the store has it. App.svelte feeds it events
-// and carries out the effects it returns; nothing else tracks sending.
+// One send state per session: whether a message is being handed to the engine, a run is going or
+// being stopped, what waits in the queue, and the message kept on screen until the store has it.
 import { dropId, enqueue, heldId, moveHeld, moveId, putFront, takeAll, takeHead, takeId, type HeldItem, type HoldQueue } from "./held.ts";
 
-/**
- * idle: nothing of ours is going. sending: a message is with the engine and
- * the run is not confirmed yet. running: a run is going. stopping: a stop was
- * asked and the engine has not let go of the run yet.
- */
+/** idle, sending (not confirmed yet), running, stopping (asked, not let go yet). */
 export type Phase = "idle" | "sending" | "running" | "stopping";
 
 /** How a run ended. "exited" is an agent that quit before its turn was done. */
@@ -78,9 +72,8 @@ export type Effect =
   /** Hand this queued message to the engine (the session is already "sending"). */
   | { do: "deliver"; key: string; item: HeldItem }
   | { do: "kill"; key: string }
-  /** Check again in `ms` and report with "woke", passing `tries` back. A
-   *  later retry or run end makes an earlier one a no-op, so timers need no
-   *  cancelling. */
+  /** Check again in `ms` and report with "woke", passing `tries` back. A later retry or run end
+   *  makes an earlier one a no-op, so timers need no cancelling. */
   | { do: "retry"; key: string; ms: number; tries: number };
 
 export interface Step {

@@ -1,8 +1,7 @@
-// What a person can press or fill in Parzi's window, read from the page as
-// it is, so an agent can use any control, registered as an action or not.
-// Each control gets a ref for app_click and app_type until the next look.
+// What a person can press or fill in Parzi's window, read from the page as it is, so an agent
+// can use any control, registered as an action or not.
 
-export interface Control {
+interface Control {
   ref: number;
   role: string;
   label: string;

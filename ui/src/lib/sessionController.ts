@@ -24,12 +24,8 @@ import { ensureComposer, rememberModel, sessionTab, type Tab } from "./tabs";
 import { coalesce } from "./threadList";
 import { keyedToast, toast, toastError } from "./toast";
 
-/** The session on screen and every run behind it: what the thread holds,
- *  the turn streaming in, what waits on the person (approvals, questions,
- *  requests), sending, queueing, stopping, rewinding and retrying,
- *  and the composer's drafts. The window shows it; what the window itself
- *  owns (the composer box, scrolling, which file is in view) it lends
- *  through bindSessionHost. */
+/** The session on screen and every run behind it. What the window owns it lends through
+ *  bindSessionHost. */
 
 export interface SessionState {
   shown: string | null;
@@ -185,12 +181,6 @@ export function isSending(): boolean {
   return phaseOf(s.sends, t.sessionId ?? tabKey(t.id)) === "sending";
 }
 
-/** Sessions started from Ask Parzi: their run's end rings, wherever the window is. */
-const bellFor = new Set<string>();
-export function bellWhenDone(id: string) {
-  bellFor.add(id);
-}
-
 /** An approval answered elsewhere (the command line). */
 export function dropApproval(key: string) {
   s.approvals = s.approvals.filter((a) => a.key !== key);
@@ -286,9 +276,8 @@ function showDraft() {
   clearLive();
 }
 
-// Keep recently opened get(threadList) warm in memory so switching sessions is
-// instant without fading out or jumping; the fresh disk read reconciles
-// quietly right behind it.
+// Keep recently opened get(threadList) warm in memory so switching sessions is instant without
+// fading out or jumping; the fresh disk read reconciles quietly right behind it.
 const THREAD_CACHE_MAX = 24;
 const threadCache = new Map<string, { meta: SessionMeta; events: ChatEvent[] }>();
 function cacheThread(id: string, m: SessionMeta, ev: ChatEvent[]) {
@@ -363,10 +352,7 @@ async function showSession(id: string) {
   }
 }
 
-// A message just sent stays on screen until the store has it. The run
-// records it when it starts, which can come after the first reload (an agent
-// still starting, a queued run); without this the bubble vanished and only
-// "Thinking" showed.
+// A message just sent stays on screen until the store has it.
 const usersIn = (ev: ChatEvent[]) => ev.filter((e) => e.kind === "user").length;
 /** Whose history `s.stored` holds. */
 let storedFor = "";
@@ -375,9 +361,7 @@ function showStored(id: string, ev: ChatEvent[]) {
   // reply it was writing (the store does not have it yet) carries on s.live.
   const r = reconcile(ev, id === s.shown ? s.live : emptyLive());
   act({ type: "stored", key: id, users: usersIn(r.stored) });
-  // A read of the session on screen hands back the same history plus the
-  // new turn: keep the events it already shows, so only the new turn is
-  // built again (all of them were, a long hitch as each reply ended).
+  // Keeps the events already shown, so only the new turn is built again.
   s.stored = id === s.shown && storedFor === id ? sameEvents(s.stored, r.stored) : r.stored;
   storedFor = id;
   if (id === s.shown) {
@@ -430,9 +414,7 @@ async function settleProposal(session: string, accept: boolean): Promise<boolean
   }
 }
 
-/** Accept on a proposed plan: the answer goes to the agent as the
- *  person's next message (its turn ended when it proposed), from the tab()
- *  it was given in, and whatever they were typing stays in the composer. */
+/** Accepting a plan sends the answer as the person's next message; what they were typing stays. */
 let accepting = "";
 async function answerProposal(session: string) {
   const target = tab();
@@ -466,9 +448,8 @@ interface HandOver {
 
 type Sent = { went: "sent"; sid: string } | { went: "held" } | { went: "full" } | { went: "failed"; error: unknown };
 
-/** Hands a message to the engine, or queues it while the session is at
- *  work. `sid` is null for a session this message starts, kept under `key`
- *  until it has an id. */
+/** Hands a message to the engine, or queues it while the session is at work. `sid` is null for a
+ *  session this message starts, kept under `key` until it has an id. */
 async function handOver(key: string, sid: string | null, m: Message, o: HandOver = {}): Promise<Sent> {
   if (isBusy(s.sends, key)) return act({ type: "hold", key, item: m }).ok ? { went: "held" } : { went: "full" };
   // The engine resends only on this PC; elsewhere it goes as a new message.
@@ -534,9 +515,8 @@ async function send(given?: { target: Tab; text: string; files: string[]; resend
     host.openModels();
     return;
   }
-  // Words sent while a plan waits answer it: the card goes, the words go
-  // to the agent as usual. Read from the session itself, not from what
-  // the window last drew.
+  // Words sent while a plan waits answer it: the card goes, the words go to the agent as usual.
+  // Read from the session itself, not from what the window last drew.
   const plans = target.sessionId && metaOf(target.sessionId)?.proposal?.items?.length ? target.sessionId : "";
   if (plans && !(await settleProposal(plans, false))) return;
   const place = placeOf(target);
@@ -892,18 +872,10 @@ interface News {
   away: NoticeText;
   answer?: Told["answer"];
   opened?: Told["opened"];
-  /** Rings at the end, also in front (Ask Parzi). */
-  bell?: boolean;
 }
 
-/** Tells the person about an agent they are not looking at. In another app
- *  they get a notification they can answer. With Parzi in front:
- *  - "needs": an approval, question or request. A toast that goes once
- *    it is answered, and a short tone.
- *  - "done": a run finished. Only its tab says so.
- *  - "problem": an error or a spending pause. A toast.
- *  A subagent's finish or error is news for the agent that started it,
- *  not the person. */
+/** Tells the person about an agent they are not looking at: a notification when they are in
+ *  another app, else a toast. A finished run is quiet in front. */
 async function announce(session: string, what: string, n: News) {
   const needs = n.news === "needs";
   const child = get(threadList).some((t) => t.id === session && t.parent_id);
@@ -918,7 +890,6 @@ async function announce(session: string, what: string, n: News) {
     opened: n.opened,
   });
   if (told === "sent" || told === "gone") return;
-  if (n.bell) ring(n.news === "done");
   if (told === "off") {
     if (needs) ring(false);
     return;
@@ -931,14 +902,14 @@ async function announce(session: string, what: string, n: News) {
 
 /** A run ended for good: no queued message follows it, and no helper of
  *  this session works on, whose end will wake it again. */
-async function announceEnd(session: string, end: "done" | "failed" | "paused", error: string, bell: boolean) {
+async function announceEnd(session: string, end: "done" | "failed" | "paused", error: string) {
   if (end === "done" && get(threadList).some((t) => t.parent_id === session && isWorking(s.sends, t.id))) return;
   // Its last words are on the session once the list is read again.
   await refreshThreads();
   if (isWorking(s.sends, session)) return;
   const said = get(threadList).find((t) => t.id === session)?.last_run?.summary ?? "";
   const what = end === "done" ? "finished" : end === "paused" ? "paused at its spending limit" : "stopped with an error";
-  await announce(session, what, { news: end === "done" ? "done" : "problem", away: endedNotice(end, end === "failed" ? error || said : end === "done" ? said : ""), bell });
+  await announce(session, what, { news: end === "done" ? "done" : "problem", away: endedNotice(end, end === "failed" ? error || said : end === "done" ? said : "") });
 }
 
 /** Answers from a notification. A refusal (too late) is the notification's to tell. */
@@ -1018,25 +989,22 @@ function onEvent(e: UiEvent) {
     const next = act({ type: "ended", key: e.session, outcome }).effects.some((fx) => fx.do === "deliver");
     if (!next) void views.get(e.session)?.reload(true);
     if (e.session === s.shown && !next) {
-      // The turn on screen ends once its saved message is in place: ending
-      // it first drops the working line and the live fold while the reply
-      // still shows, then the saved message pops in.
+      // Ends the turn only once its saved message is in place, so the reply never flickers.
       const id = e.session;
       if (was) s.closing = id;
       void reload(clearLive).finally(() => {
         if (s.closing === id) s.closing = "";
       });
     }
-    const bell = bellFor.delete(e.session);
     if (e.kind === "paused") {
-      void announceEnd(e.session, "paused", "", bell);
+      void announceEnd(e.session, "paused", "");
       markEnded(e.session, "waiting");
     } else if (e.kind === "done") {
-      if (!next) void announceEnd(e.session, "done", "", bell);
+      if (!next) void announceEnd(e.session, "done", "");
       markEnded(e.session, "done");
     } else if (!stopped(e.error)) {
       // A stop someone asked for (the person, or a parent agent) is not an error.
-      void announceEnd(e.session, "failed", e.error ?? "", bell);
+      void announceEnd(e.session, "failed", e.error ?? "");
       markEnded(e.session, "failed");
     }
     return;

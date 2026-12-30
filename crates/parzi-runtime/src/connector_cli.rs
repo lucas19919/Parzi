@@ -1,11 +1,4 @@
-//! `parzi connector`: connector tools from a session's shell, so an agent can
-//! script several calls (list, filter, act) in one command instead of one
-//! model turn per call, and keep bulky results out of the conversation.
-//!
-//! Parzi gives every session's shell the address of that session's own tool
-//! server (`PARZI_MCP_URL`). This client speaks MCP to it, so each call goes
-//! through the session's approvals, hooks and per-tool choices like any
-//! connector call.
+//! `parzi connector`: lets an agent script several connector calls in one shell command.
 
 use serde_json::{json, Value};
 

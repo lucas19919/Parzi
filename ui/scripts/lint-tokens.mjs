@@ -20,15 +20,27 @@ const radiusProp = /(?:^|[;{\s])border-radius\s*:\s*([^;]+);/g;
 const sizeProp = /(?:^|[;{\s])font-size\s*:\s*([^;]+);/g;
 const weightProp = /(?:^|[;{\s])font-weight\s*:\s*([^;]+);/g;
 
-// Only the switch and the slider track are pills. Corners go by what a thing
-// is: boxes are --radius, controls (buttons, tabs, inputs, rows, chips) are
-// --radius-ctl wherever they sit, marks are --radius-sm, dots and knobs 50%.
-// Which of the two a box needs depends on what it is, so lint-radii.mjs
-// checks that on the rendered page.
-// Pills: settings controls, and a page's tabs (theme.css .page-tabs).
+// Only the switch and the slider track are pills. Corners go by what a thing is: boxes are
+// --radius, controls (buttons, tabs, inputs, rows, chips) are
 const PILLS = new Set(["lib/settings/shared.css", "lib/settings/Slider.svelte", "theme.css"]);
 const WEIGHTS = new Set(["400", "500", "600", "inherit"]);
 const RAW_SIZE_OK = new Set(["theme.css"]);
+// Marks drawn with a border: a spinner, a tree's branches, a quote's bar, a
+// small picture of a theme.
+const LINES_OK = new Set(["theme.css", "lib/WorkRun.svelte", "lib/SidePane.svelte", "lib/settings/ProjectsSection.svelte", "lib/settings/AppearanceSection.svelte"]);
+// Glass comes from .glass, .float and .pop in theme.css. These add blur to something that is not one of them.
+const BLURS = new Set(["theme.css", "App.svelte", "lib/SidePane.svelte", "lib/FileReader.svelte"]);
+
+// The palette (docs/design.md). A new look uses one of these.
+const PALETTE = new Set([
+  ...["bg", "card", "raised", "top", "hover", "press"], // surfaces
+  ...["text", "muted", "faint", "outline", "edge"], // inks and the line
+  ...["accent", "on-accent", "mark", "ok", "bad"], // the accent and the two states
+  ...["auto-card", "auto-raised", "auto-outline"], // what a theme leaves empty
+  ...["surface", "surface-raised", "surface-hover", "well", "rim", "scrim", "shadow-float", "shadow-knob"], // glass and depth
+]);
+// Colours that are data: the wallpaper's own, and the one a person picks for a project.
+const OWN_COLOURS = new Set(["lib/DefaultArt.svelte", "lib/ProjectIcon.svelte", "lib/settings/ProjectIconMenu.svelte"]);
 
 function stylesOf(text, file) {
   if (file.endsWith(".css")) return text;
@@ -76,9 +88,34 @@ for (const file of styled) {
   for (const m of css.matchAll(weightProp)) {
     if (!WEIGHTS.has(m[1].trim())) problems.push(`${rel}: font-weight: ${m[1].trim()}`);
   }
-  if (rel !== "theme.css" && rel !== "lib/DefaultArt.svelte") {
-    for (const m of css.matchAll(/#[0-9a-fA-F]{3,8}\b/g)) {
-      problems.push(`${rel}: hex ${m[0]}`);
+  // docs/design.md: lines, shadows and blur each have one meaning. A field in
+  // error has a red line, an unticked mark a thicker muted one.
+  for (const m of css.matchAll(/(?:^|[;{\s])(border(?:-(?:top|right|bottom|left))?)\s*:\s*([^;]+);/g)) {
+    if (!/^(none|0|1px solid var\(--(edge|bad)\)|1\.5px solid var\(--muted\))$/.test(m[2].trim()) && !LINES_OK.has(rel)) {
+      problems.push(`${rel}: ${m[1]}: ${m[2].trim()} (a line is 1px of --edge)`);
+    }
+  }
+  for (const m of css.matchAll(/(?:^|[;{\s])box-shadow\s*:\s*([^;]+);/g)) {
+    if (!/^(none( !important)?|var\(--shadow-(float|knob)\)|inset .*)$/s.test(m[1].trim())) problems.push(`${rel}: box-shadow: ${m[1].trim()}`);
+  }
+  if (/[^-]backdrop-filter\s*:\s*var\(--blur\)/.test(css) && !BLURS.has(rel)) {
+    problems.push(`${rel}: backdrop-filter by hand (use .glass or .float)`);
+  }
+  if (rel !== "theme.css") {
+    for (const m of css.matchAll(/(?:^|[;{\s])line-height\s*:\s*([^;]+);/g)) {
+      if (!/^(0|1|1\.2|inherit|var\(--lh(-read)?\))$/.test(m[1].trim())) problems.push(`${rel}: line-height: ${m[1].trim()}`);
+    }
+  }
+  if (rel !== "theme.css" && !OWN_COLOURS.has(rel)) {
+    for (const m of css.matchAll(/#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|oklch|color-mix)\(/g)) {
+      problems.push(`${rel}: ${m[0]} (use a colour from theme.css)`);
+    }
+  }
+  if (rel === "theme.css") {
+    const block = css.match(/:root\s*\{([\s\S]*?)\n\}/)?.[1] ?? "";
+    for (const m of block.matchAll(/^\s*--([\w-]+)\s*:\s*([^;]+);/gm)) {
+      const colour = /#[0-9a-f]{3,8}\b|rgb|hsl|color-mix|\b(white|black)\b/i.test(m[2]) || PALETTE.has(m[2].match(/^var\(--([\w-]+)\)$/)?.[1]);
+      if (colour && !PALETTE.has(m[1])) problems.push(`theme.css: --${m[1]} is a new colour (docs/design.md, The palette)`);
     }
   }
   if (rel === "theme.css") {

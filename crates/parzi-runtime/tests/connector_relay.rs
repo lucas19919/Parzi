@@ -75,9 +75,8 @@ async fn call(a: &Agent, name: &str, args: Value) -> Value {
         .clone()
 }
 
-/// Lists the connectors once, waiting as long as a cold machine needs, so a
-/// test about relaying tools does not race the two-second first-turn budget
-/// (the slow-connector test covers that budget).
+/// Lists the connectors once first, so a cold machine does not race the two-second first-turn
+/// budget.
 async fn warm(orch: &parzi_runtime::Orchestrator) {
     let _ = orch
         .mcp()
@@ -311,9 +310,8 @@ async fn a_slow_connector_waits_for_the_next_turn_not_this_one() {
     orch.mcp().shutdown().await;
 }
 
-/// `parzi connector` from a session's shell: the shell knows the session's
-/// tool server, and the client lists, describes and calls a connector there,
-/// by the connector's own tool names.
+/// `parzi connector` from a session's shell: the shell knows the session's tool server, and the
+/// client lists, describes and calls a connector there, by the connector's own tool names.
 #[tokio::test]
 async fn a_session_shell_reaches_its_connectors_by_cli() {
     if !have_node() {

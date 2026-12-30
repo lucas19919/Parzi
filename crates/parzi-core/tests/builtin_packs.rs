@@ -18,7 +18,7 @@ fn builtin_packs_parse_and_ship_no_wallpaper() {
         "builtin set changed; update this list: {:?}",
         packs.iter().map(|p| &p.name).collect::<Vec<_>>()
     );
-    for want in ["dark", "graphite", "light", "tokyo-night"] {
+    for want in ["journal", "tokyo", "midnight", "newspaper"] {
         let p = packs
             .iter()
             .find(|p| p.name == want)

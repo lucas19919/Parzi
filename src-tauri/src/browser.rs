@@ -18,6 +18,9 @@ const BROWSER: &str = "parzi://browser";
 const ASK: &str = "parzi://browser-ask";
 const PAGE_PREFIX: &str = "page-";
 const POPUP_PREFIX: &str = "popup-";
+/// How WebView2 starts: what Tauri passes by itself, and the network service inside the browser
+/// process instead of in one of its own.
+pub const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required --enable-features=NetworkServiceInProcess2";
 const OFFSCREEN: f64 = -30_000.0;
 
 const PAGE_CAP: usize = 20;
@@ -65,10 +68,8 @@ struct Fit {
     scale: f64,
 }
 
-/// Page calls the worker makes. One that can move the focus must not run on the
-/// window's own thread: Tauri holds a lock during the call there, and the
-/// page's focus callback waits for that same lock, so the window would never
-/// answer again.
+/// Page calls that can move the focus must not run on the window's thread: Tauri holds a lock
+/// during the call and the focus callback needs it, so the window would hang.
 enum Work {
     Show(AppHandle, Fit),
     Hide(AppHandle, u64),
@@ -488,25 +489,12 @@ fn mount_page(app: &AppHandle, job: &Fit) -> bool {
     true
 }
 
-#[cfg(windows)]
-fn agent_profile(app: &AppHandle) -> Option<std::path::PathBuf> {
-    Some(app.path().app_local_data_dir().ok()?.join("agent-pages"))
-}
-
 fn open_page(app: &AppHandle, window: &tauri::Window, job: &Fit) -> Option<Webview> {
     let slot = locked(&TABS).get(&job.label).cloned()?;
     let isolated = slot.agent && !crate::settings::agent_sign_ins();
     let builder = page_builder(app, &job.label, &slot.tab, slot.url, isolated);
     #[cfg(windows)]
-    let builder = if isolated {
-        let Some(dir) = agent_profile(app) else {
-            tracing::warn!("no folder for the agent page profile; the page was not opened");
-            return None;
-        };
-        builder.data_directory(dir)
-    } else {
-        share_page_environment(app, builder)
-    };
+    let builder = share_page_environment(app, builder);
     let wv = match window.add_child(
         builder,
         LogicalPosition::new(job.x, job.y),
@@ -544,6 +532,7 @@ fn new_window(
     tab: &str,
     url: &Url,
     features: NewWindowFeatures,
+    isolated: bool,
 ) -> NewWindowResponse<tauri::Wry> {
     #[cfg(windows)]
     if !crate::dwm::user_opened(url.as_str()) {
@@ -570,7 +559,7 @@ fn new_window(
                 );
                 NewWindowResponse::Deny
             } else if web || matches!(url.scheme(), "about" | "blob") {
-                match open_popup(app, tab, features) {
+                match open_popup(app, tab, features, isolated) {
                     Some(window) => NewWindowResponse::Create { window },
                     None => NewWindowResponse::Deny,
                 }
@@ -585,6 +574,7 @@ fn open_popup(
     app: &AppHandle,
     tab: &str,
     features: NewWindowFeatures,
+    isolated: bool,
 ) -> Option<tauri::WebviewWindow> {
     let label = format!("{POPUP_PREFIX}{}", SEQ.fetch_add(1, Ordering::Relaxed) + 1);
     let sized = features.size().is_some();
@@ -596,13 +586,18 @@ fn open_popup(
         WebviewUrl::External(Url::parse("about:blank").ok()?),
     )
     .window_features(features)
+    .additional_browser_args(BROWSER_ARGS)
     .title("Parzi")
     .background_color(backdrop())
     .on_navigation(move |url| allow_navigation(&nav_app, &nav_tab, url))
-    .on_new_window(move |url, features| new_window(&open_app, &open_tab, &url, features))
+    .on_new_window(move |url, features| new_window(&open_app, &open_tab, &url, features, isolated))
     .on_document_title_changed(|window, title| {
         let _ = window.set_title(&title);
     });
+    // In the profile of the page that opened it. On a Mac it has that already.
+    if cfg!(windows) {
+        builder = builder.incognito(isolated);
+    }
     if !sized {
         builder = builder.inner_size(900.0, 700.0);
     }
@@ -632,7 +627,13 @@ fn page_builder(
         .zoom_hotkeys_enabled(true)
         .background_color(backdrop())
         .on_navigation(move |url| allow_navigation(&nav_app, &nav_tab, url))
-        .on_new_window(move |url, features| new_window(&open_app, &open_tab, &url, features))
+        .on_new_window(move |url, features| {
+            new_window(&open_app, &open_tab, &url, features, isolated)
+        })
+        // A private page shares Parzi's browser but none of its sign-ins, so
+        // an agent's pages don't take a second browser.
+        .incognito(isolated)
+        .additional_browser_args(BROWSER_ARGS)
         .on_document_title_changed(move |wv, title| {
             tell(
                 wv.app_handle(),
@@ -640,11 +641,8 @@ fn page_builder(
                 json!({ "tab": title_tab, "title": title }),
             );
         });
-    #[cfg(windows)]
-    let _ = isolated;
     #[cfg(not(windows))]
     let builder = {
-        let builder = builder.incognito(isolated);
         let (load_app, load_tab, load_label) = (app.clone(), tab.to_string(), label.to_string());
         let dl_app = app.clone();
         builder
@@ -771,6 +769,7 @@ fn watch_page(app: &AppHandle, wv: &Webview, tab: String) {
 
 #[cfg(windows)]
 fn watch_popup(app: &AppHandle, window: &tauri::WebviewWindow, tab: String) {
+    crate::keys::guard_window(window);
     let label = window.label().to_string();
     let hook = hook_for(crate::dwm::Role::Popup);
     let app = app.clone();

@@ -2,10 +2,7 @@ import MarkdownIt from "markdown-it";
 
 const plain = new MarkdownIt("zero");
 
-/** Makes `md` read any text without throwing. A rule that fails on some
- *  message would throw while the page draws, and Svelte then never draws
- *  again: the whole window stops answering, on every start, for as long as
- *  that message is on screen. Such a text shows as it was written instead. */
+/** Makes `md` read any text without throwing. */
 export function readSafely(md: MarkdownIt, failed: (e: unknown) => void): void {
   const parse = md.parse.bind(md);
   const render = md.renderer.render.bind(md.renderer);

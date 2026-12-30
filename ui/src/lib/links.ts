@@ -80,12 +80,7 @@ async function openFileUri(href: string, folder: string, workspaceFolder: string
   dispatchOpenSafe(found ?? link.path, hash);
 }
 
-/**
- * `folder` is where relative links resolve (usually the open file's directory).
- * `noteDir` is set when the link sits in a vault note, so `other.md` or `../x.md`
- * there opens the note beside it. `workspaceFolder` is the session/project root,
- * used as a fallback for repo-relative and leading-slash links.
- */
+/** `folder` is where relative links resolve (usually the open file's directory). */
 export async function handleLinkClick(
   e: MouseEvent,
   folder = "",

@@ -1,6 +1,5 @@
-// The window's ears: what the backend, the native browser, the OS and the
-// rest of the UI (document events) tell it, handed to App.svelte's handlers.
-// Each function returns its own undo.
+// The window's ears: what the backend, the native browser, the OS and the rest of the UI
+// (document events) tell it, handed to App.svelte's handlers.
 
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { onBrowser, onBrowserAsk, onBrowserKey, onBrowserOpen, onDesk, onOpenFiles, onResync, onRunEvent, type PageEvent } from "./api";

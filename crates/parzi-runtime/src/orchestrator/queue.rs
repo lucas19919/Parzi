@@ -177,9 +177,7 @@ pub fn run_session(session_id: &str) -> Option<VendorSession> {
     load_sidecar(session_id).session
 }
 
-/// Another agent takes the thread over. The one leaving keeps its own session
-/// parked, at `events_now`, and the one arriving gets back the session it
-/// parked earlier, if any, so going from A to B and back to A resumes A.
+/// Another agent takes the thread over.
 pub(crate) fn switch_agent(session_id: &str, to: &str, events_now: usize) {
     edit_sidecar(session_id, |s| {
         if let Some(cur) = s.session.take() {
@@ -206,9 +204,8 @@ pub(crate) fn switch_agent(session_id: &str, to: &str, events_now: usize) {
     });
 }
 
-/// Every agent's own session on this thread is dropped: after a move to
-/// another folder none of them can be resumed, and the next agent starts
-/// fresh with the thread handed over.
+/// Every agent's own session on this thread is dropped: after a move to another folder none of
+/// them can be resumed, and the next agent starts fresh with the thread handed over.
 pub(crate) fn forget_agent_sessions(session_id: &str) {
     edit_sidecar(session_id, |s| {
         s.session = None;

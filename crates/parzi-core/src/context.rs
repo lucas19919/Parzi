@@ -135,10 +135,8 @@ pub fn is_svg_text(bytes: &[u8]) -> bool {
     text.starts_with('<') && text.contains("<svg")
 }
 
-/// A picture to show the person: a raster image, or an SVG drawing such as
-/// a diagram connector saves. Only for showing: a model takes raster
-/// pictures alone, so attachments keep to `encode_image`. An SVG shows
-/// through `<img>`, where its scripts never run.
+/// A picture to show the person: a raster image, or an SVG drawing such as a diagram connector
+/// saves.
 pub fn encode_picture_file(path: &std::path::Path) -> Option<ImageData> {
     if let Some(img) = encode_image_file(path) {
         return Some(img);

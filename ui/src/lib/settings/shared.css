@@ -1,7 +1,5 @@
-/* Settings: the styles more than one section uses. A section's own <style>
-   keeps only what is its own. Rows, cards, buttons and fields come from the
-   page layout in theme.css; sizes are the --h-field, --w-ctl and --w-field
-   tokens there. */
+/* Settings: the styles more than one section uses. A section's own <style> keeps only what is
+   its own. */
 
 /* ── Layout ─────────────────────────────────────────────────────────── */
 
@@ -10,8 +8,6 @@
   flex-direction: column;
   gap: calc(var(--space) * 2);
 }
-
-/* Rows are even on every side already (theme.css .page .rows .row). */
 
 /* Header actions share one width so state changes never bounce the row. */
 .page .rows .row-title > .row-ctl .btn {
@@ -29,8 +25,7 @@
 
 /* ── Controls ───────────────────────────────────────────────────────── */
 
-/* One height everywhere, and the segments fill it, so a picked segment
-   sits the same small inset from every edge. */
+/* A few to pick from, drawn as the page's tabs are: only the picked one has a box. */
 .segmented-control {
   display: inline-flex;
   flex: none;
@@ -38,18 +33,13 @@
   gap: var(--space);
   box-sizing: border-box;
   height: var(--h-field);
-  padding: var(--space);
-  background: var(--fill);
-  border: 1px solid transparent;
-  border-radius: var(--radius-ctl);
 }
 .seg-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 0 calc(var(--space) * 3);
+  padding: 0 var(--pad);
   background: transparent;
-  border: none;
   border-radius: var(--radius-ctl);
   color: var(--muted);
   font-family: inherit;
@@ -63,7 +53,7 @@
   color: var(--text);
 }
 .seg-btn.active {
-  background: var(--selected);
+  background: var(--top);
   color: var(--text);
 }
 
@@ -73,8 +63,7 @@
   width: 38px;
   height: 22px;
   padding: 0;
-  background: var(--fill-hover);
-  border: none;
+  background: var(--edge);
   border-radius: 999px;
   cursor: pointer;
   transition: background var(--dur) ease;
@@ -85,7 +74,7 @@
   left: 3px;
   width: 16px;
   height: 16px;
-  background: var(--text);
+  background: var(--muted);
   border-radius: 50%;
   box-shadow: var(--shadow-knob);
   transition: left var(--dur) ease;
@@ -98,7 +87,7 @@
 }
 .switch.on .knob {
   left: 19px;
-  background: var(--bg);
+  background: var(--on-accent);
 }
 
 /* ── Card grids (themes, wallpapers, registry agents) ───────────────── */
@@ -110,7 +99,7 @@
   gap: calc(var(--space) * 3);
   flex: 1;
   min-width: 0;
-  width: 100%;
+  margin-inline: var(--hang);
 }
 .pack-btn {
   display: flex;
@@ -120,7 +109,6 @@
   min-width: 0;
   padding: var(--space);
   background: transparent;
-  border: 1px solid transparent;
   border-radius: var(--radius-ctl);
   color: var(--muted);
   font: inherit;
@@ -129,7 +117,6 @@
 }
 .pack-btn:hover:not(:disabled) {
   background: var(--hover);
-  border-color: transparent;
   color: var(--text);
 }
 .pack-btn:disabled {
@@ -151,6 +138,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  padding-inline: var(--pad);
   color: var(--text);
   font-size: var(--fs-sm);
   font-weight: 500;
@@ -169,7 +157,7 @@
 
 .skel {
   min-height: 52px;
-  background: linear-gradient(100deg, var(--panel) 40%, var(--line) 50%, var(--panel) 60%);
+  background: linear-gradient(100deg, var(--card) 40%, var(--edge) 50%, var(--card) 60%);
   background-size: 200% 100%;
   border-radius: var(--radius);
   animation: skel 1.2s ease-in-out infinite;
@@ -197,6 +185,6 @@
   background: transparent;
   border: 1px solid var(--bad);
   border-radius: var(--radius);
-  color: var(--bad-text);
+  color: var(--bad);
   font-size: var(--fs-sm);
 }

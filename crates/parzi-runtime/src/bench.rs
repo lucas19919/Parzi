@@ -1,6 +1,4 @@
 //! The agents a session can hand work to and the real models they offer.
-//! `models.list` shows this and `session.spawn` checks against it, so a
-//! subsession only starts on something that can run.
 
 use parzi_core::config::ParziConfig;
 use parzi_providers::{

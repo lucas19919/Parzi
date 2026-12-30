@@ -139,9 +139,8 @@ impl ToolHost {
         Some((ok, content))
     }
 
-    /// A connector tool runs when its own choice says so, else as the
-    /// session's approval mode says; full access asks for nothing but still
-    /// honours a tool switched to blocked.
+    /// A connector tool runs when its own choice says so, else as the session's approval mode
+    /// says; full access asks for nothing but still honours a tool switched to blocked.
     async fn connector_approved(
         &self,
         id: &str,

@@ -182,9 +182,8 @@ impl ToolExecutor {
     }
 }
 
-/// An allowlist entry for a whole connector. It has its own prefix, so a
-/// connector called `shell` or `github` never lets Parzi's tools of that
-/// name through.
+/// An allowlist entry for a whole connector. It has its own prefix, so a connector called
+/// `shell` or `github` never lets Parzi's tools of that name through.
 pub const CONNECTOR_ENTRY: &str = "connector:";
 
 #[must_use]
@@ -370,9 +369,8 @@ pub(crate) fn is_connector_tool(name: &str) -> bool {
     matches!(name, "connector.tools" | "connector.call")
 }
 
-/// `connector.tools` and `connector.call`, offered when some connectors are
-/// listed by name only. The description names them, so the agent knows what
-/// it can ask for.
+/// `connector.tools` and `connector.call`, offered when some connectors are listed by name only.
+/// The description names them, so the agent knows what it can ask for.
 #[must_use]
 pub(crate) fn connector_defs(deferred: &[(String, usize)]) -> Vec<ToolDef> {
     let names: Vec<String> = deferred

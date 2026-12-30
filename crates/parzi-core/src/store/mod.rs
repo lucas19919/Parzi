@@ -468,10 +468,8 @@ impl SessionStore {
         Ok(())
     }
 
-    /// The plan's document is copied into the session's own folder as
-    /// `plan.md`, so it outlives the agent's scratch folder and the plan pin
-    /// keeps working. Network paths, protected secret locations, and files over
-    /// 1 MiB or non-UTF-8 are rejected.
+    /// The plan's document is copied into the session's own folder as `plan.md`, so it outlives
+    /// the agent's scratch folder and the plan pin keeps working.
     fn keep_plan_doc(&self, id: &str, mut plan: SessionPlan) -> SessionPlan {
         const MAX_PLAN_DOC: u64 = 1024 * 1024;
         let Some(doc) = plan.doc.as_deref().map(str::trim).filter(|d| !d.is_empty()) else {

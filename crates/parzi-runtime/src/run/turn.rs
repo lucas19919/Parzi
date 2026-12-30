@@ -17,8 +17,6 @@ use crate::orchestrator::{set_run_session, VendorSession};
 use crate::tools::{display_name, humanize_tool_call};
 
 /// A turn that produces no provider events for this long is treated as stuck.
-/// Deliberately longer than the approval auto-deny (900s) and the longest
-/// tool timeout (600s), so only a truly wedged agent trips it.
 const IDLE_LIMIT: Duration = Duration::from_mins(20);
 /// An agent repeating the very same tool call this many times in a row is
 /// looping. Long turns of different calls are fine: budget and Stop cover those.
@@ -423,9 +421,7 @@ impl TurnWatch {
         }
     }
 
-    /// Notes an event and returns how many times in a row its tool call has
-    /// been made. Some agents send no input with a call; those never count,
-    /// since nothing says the calls are the same.
+    /// Notes an event and returns how many times in a row its tool call has been made.
     fn saw(&mut self, ev: &ProviderEvent) -> u32 {
         self.last_at = tokio::time::Instant::now();
         self.last_kind = match ev {

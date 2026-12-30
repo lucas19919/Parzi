@@ -29,9 +29,8 @@
   @font-face { font-family: "Inter"; font-weight: 600; src: url(inter-600.woff2) format("woff2"); }
   * { box-sizing: border-box; margin: 0; }
   html, body { height: 100%; overflow: hidden; background: var(--window); }
-  /* Windows' dark acrylic is a light grey on its own (it measured #383838).
-     This tint brings the glass down to the app's panel colour, with only a
-     hint of the desktop left showing through. */
+  /* Windows' dark acrylic is a light grey on its own (it measured #383838). This tint brings the
+     glass down to the app's panel colour, with only a hint of the desktop left showing through. */
   html.glass, html.glass body { background: color-mix(in srgb, var(--bg) 84%, transparent); }
   body {
     display: flex;

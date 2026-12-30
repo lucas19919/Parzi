@@ -59,14 +59,13 @@
     align-items: center;
     justify-content: center;
     padding: 0;
-    background: var(--panel);
-    border: 1px solid transparent;
+    background: var(--card);
     border-radius: var(--radius-ctl);
     color: var(--text);
     cursor: pointer;
   }
   .x:hover {
-    background: var(--panel);
+    background: var(--card);
   }
   .cap {
     position: absolute;
@@ -80,7 +79,7 @@
     white-space: nowrap;
     border: 1px solid var(--edge);
     border-radius: var(--radius);
-    background: var(--panel);
+    background: var(--card);
     color: var(--text);
     font-size: var(--fs-sm);
     cursor: default;

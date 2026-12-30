@@ -36,7 +36,7 @@
 {#each items as item (item.id)}
   {@const t = item.kind === "browser" ? pageOf(item.id) : undefined}
   {@const term = item.terminal ? $terminalsById[item.terminal] : undefined}
-  <div class="tab" class:active={item.id === active} on:auxclick={(e) => e.button === 1 && dispatch("close", { id: item.id })}>
+  <div class="top-tab tab" class:active={item.id === active} on:auxclick={(e) => e.button === 1 && dispatch("close", { id: item.id })}>
     <button class="pick" role="tab" aria-selected={item.id === active} title={t?.url || item.path || titleOf(item)} on:click={() => dispatch("pick", { id: item.id })}>
       <!-- A New tab is only its words: it is not anything yet. -->
       {#if item.kind !== "new"}
@@ -68,27 +68,9 @@
     flex: 0 1 auto;
     min-width: 96px;
     max-width: 220px;
-    height: var(--h);
-    display: inline-flex;
-    align-items: center;
     padding-right: var(--space);
-    border: 1px solid transparent;
-    border-radius: var(--radius-ctl);
-    color: var(--muted);
-    font-size: var(--fs-sm);
-    font-weight: 500;
-    transition: background var(--dur) ease, color var(--dur) ease;
-  }
-  .tab:hover {
-    background: var(--surface-hover);
-    color: var(--text);
   }
   /* The open tab is glass like the cards, as in the session tabs. */
-  .tab.active {
-    background: var(--surface);
-    border-color: var(--edge);
-    color: var(--text);
-  }
   .pick {
     flex: 1;
     min-width: 0;
@@ -98,7 +80,6 @@
     gap: calc(var(--space) * 2);
     padding: 0 calc(var(--space) * 2) 0 calc(var(--space) * 3);
     background: none;
-    border: none;
     border-radius: var(--radius-ctl);
     color: inherit;
     font: inherit;
@@ -122,7 +103,7 @@
     height: 7px;
     margin: 0 var(--space);
     border-radius: 50%;
-    background: var(--warn);
+    background: var(--accent);
   }
   .title {
     min-width: 0;
@@ -138,7 +119,6 @@
     justify-content: center;
     padding: 0;
     background: none;
-    border: none;
     border-radius: var(--radius-ctl);
     color: var(--muted);
     cursor: pointer;
@@ -158,7 +138,7 @@
     opacity: 1;
   }
   .x:hover {
-    background: var(--selected);
+    background: var(--top);
     color: var(--text);
   }
   .add:hover {

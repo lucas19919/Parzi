@@ -46,9 +46,8 @@ pub async fn get_thread(
             .into_iter()
             .map(|(e, at)| stamped_of(&e, at))
             .collect();
-        // Read after the store: a step in between saves these words and
-        // clears them, so they are never lost; what the store already has of
-        // them is cut off the front.
+        // Read after the store: a step in between saves these words and clears them, so they are
+        // never lost; what the store already has of them is cut off the front.
         let unsaved = crate::unsaved_reply(&id).and_then(|t| unsaved_tail(&events, &t));
         if let Some((text, upto)) = unsaved {
             events.push(serde_json::json!({
@@ -61,10 +60,8 @@ pub async fn get_thread(
     .map_err(|e| e.to_string())?
 }
 
-/// The part of a running reply the store does not have yet, and the whole
-/// reply's length in UTF-16 units (what the window counts text events by).
-/// The store saves each finished message of a reply, so the messages saved
-/// since the last step are what it already has.
+/// The part of a running reply the store does not have yet, and the whole reply's length in
+/// UTF-16 units (what the window counts text events by).
 fn unsaved_tail(events: &[serde_json::Value], unsaved: &str) -> Option<(String, usize)> {
     let upto = unsaved.encode_utf16().count();
     let since = events
@@ -345,9 +342,8 @@ pub async fn resend_last(
         .map_err(|e| e.to_string())
 }
 
-/// Answers a plan the agent proposed: yes saves it as the session's plan;
-/// either way the proposal card goes. The window sends the answer on as the
-/// person's next message.
+/// Answers a plan the agent proposed: yes saves it as the session's plan; either way the
+/// proposal card goes. The window sends the answer on as the person's next message.
 #[tauri::command]
 pub async fn answer_plan_proposal(
     state: State<'_, AppState>,

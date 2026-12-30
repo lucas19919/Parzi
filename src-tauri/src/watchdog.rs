@@ -1,6 +1,4 @@
-//! Says in the log when the app stops answering. Two beats, so a freeze can be
-//! told apart afterwards: the async runtime (agent runs, timers, most commands)
-//! and the window's UI thread (buttons, dialogs, page tabs, the wallpaper).
+//! Says in the log when the app stops answering.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{channel, RecvTimeoutError};
@@ -36,7 +34,7 @@ pub fn note_event(label: &str, event: &tauri::WindowEvent) {
     note(&LAST_EVENT, format!("{kind} on {label}"));
 }
 
-/// `last command quick_close 3 s ago, last window event Resized on main 0 s ago`.
+/// `last command send_message 3 s ago, last window event Resized on main 0 s ago`.
 fn last_seen() -> String {
     let said = |slot: &Mutex<Option<(String, Instant)>>, what: &str| {
         slot.lock()
@@ -120,9 +118,7 @@ fn runtime_beat() {
     });
 }
 
-/// Hands the blocking pool a no-op every few seconds and times how long it takes
-/// to start. Tool calls, dialogs, wallpaper and project commands all run there,
-/// so when this waits, they wait too: the pool is full of jobs that do not finish.
+/// Hands the blocking pool a no-op every few seconds and times how long it takes to start.
 fn blocking_beat() {
     tauri::async_runtime::spawn(async {
         loop {

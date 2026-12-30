@@ -2,10 +2,8 @@
   import { createEventDispatcher } from "svelte";
   import { tooltip } from "./tooltip";
 
-  /** A quiet column of dots on a reading surface's left edge: one per place
-   *  to jump to (a document's headings, your messages in a thread). The one
-   *  in view is lit; a tone marks a place that needs you or went wrong. The
-   *  parent must be position: relative and container-type: inline-size. */
+  /** A quiet column of dots on a reading surface's left edge: one per place to jump to (a
+   *  document's headings, your messages in a thread). */
   export let items: { label: string; sub?: boolean; tone?: "" | "wait" | "bad" }[] = [];
   export let active = -1;
   export let label = "Jump to";
@@ -66,14 +64,13 @@
     align-items: center;
     justify-content: center;
     background: transparent;
-    border: none;
     cursor: pointer;
   }
   .dot {
     width: 5px;
     height: 5px;
     border-radius: 50%;
-    background: color-mix(in srgb, var(--text) 24%, transparent);
+    background: var(--faint);
     transition:
       background-color var(--dur) ease,
       transform var(--dur-move) var(--ease-out),
@@ -85,7 +82,7 @@
     height: 4px;
   }
   .dot-btn:hover .dot {
-    background: color-mix(in srgb, var(--text) 56%, transparent);
+    background: var(--muted);
     transform: scale(1.25);
   }
   .dot-btn.active .dot {
@@ -95,7 +92,7 @@
   /* Needs you, or went wrong: the colour stays whether or not it is in view. */
   .dot-btn.wait .dot,
   .dot-btn.wait:hover .dot {
-    background: var(--warn);
+    background: var(--accent);
   }
   .dot-btn.bad .dot,
   .dot-btn.bad:hover .dot {

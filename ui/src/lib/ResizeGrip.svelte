@@ -58,6 +58,6 @@
     transition: background var(--dur) ease;
   }
   .grip:hover::after {
-    background: var(--fill-hover);
+    background: var(--faint);
   }
 </style>

@@ -13,19 +13,17 @@ fn fonts_are_quoted_and_generics_stay_bare() {
 
 #[test]
 fn css_vars_carry_only_what_the_ui_reads() {
-    let css = Theme::default().to_css_vars();
+    let bare: Theme = toml::from_str("").unwrap();
+    let css = bare.to_css_vars();
     assert!(css.contains("--font:\"Inter\""));
-    assert!(css.contains("--accent:#E8E8E8"));
-    assert!(css.contains("--card:color-mix(in srgb, var(--text) 6%, var(--bg));"));
-    assert!(css.contains("--raised:color-mix(in srgb, var(--text) 11%, var(--bg));"));
-    assert!(css.contains("--outline:color-mix(in srgb, var(--text) 14%, var(--bg));"));
-    assert!(
-        !css.contains("--panel:"),
-        "the UI derives --panel from --card"
-    );
+    assert!(css.contains("--accent:#9FB4C7"));
+    assert!(css.contains("--card:var(--auto-card);"));
+    assert!(css.contains("--raised:var(--auto-raised);"));
+    assert!(css.contains("--outline:var(--auto-outline);"));
+    assert!(!css.contains("--panel:"), "{css}");
     assert!(css.contains("--bg-height:34%;"));
     assert!(css.contains("--bg-y:50%;"));
-    assert!(css.contains("--art-fill:band;--dither:"));
+    assert!(css.contains("--art-fill:band;--vignette:0.25;--dither:"));
     assert!(!css.contains("--muted:"));
     assert!(!css.contains("--bg-dim:"));
     assert!(!css.contains("--glass"));
@@ -68,8 +66,8 @@ fn contrast(a: (f64, f64, f64), b: (f64, f64, f64)) -> f64 {
 
 #[test]
 fn derived_muted_clears_body_text_on_the_default_theme() {
-    let text = channel("#ECECEC");
-    let bg = channel("#161616");
+    let text = channel("#E8E3D9");
+    let bg = channel("#1F1D1B");
     let muted = mix(text, bg, 0.78);
     let panel = mix(text, bg, 0.06);
     assert!(contrast(muted, bg) >= 4.5, "{}", contrast(muted, bg));

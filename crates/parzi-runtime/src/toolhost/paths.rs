@@ -9,9 +9,8 @@ use serde_json::Value;
 
 use crate::tools::edit_paths;
 
-/// What ui.show_file opens: an absolute path as it is, a path relative to
-/// the session's folder when that file exists, and otherwise a brain note by
-/// its vault path (the bool).
+/// What ui.show_file opens: an absolute path as it is, a path relative to the session's folder
+/// when that file exists, and otherwise a brain note by its vault path (the bool).
 pub(super) fn show_target(cwd: &str, raw: &str) -> (String, bool) {
     let here = std::path::Path::new(cwd).join(raw);
     if std::path::Path::new(raw).is_absolute() {

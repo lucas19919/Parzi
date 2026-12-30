@@ -10,9 +10,8 @@ export interface ToolItem extends ToolWords {
   output?: string;
 }
 
-/** What the thread shows, in the order it happened. Saved events and live
- *  ones go through the same `buildTurns`, so the end of a turn changes nothing
- *  on screen. A block's key is the index of the event that began it. */
+/** What the thread shows, in the order it happened. Saved events and live ones go through the
+ *  same `buildTurns`, so the end of a turn changes nothing on screen. */
 export type Block =
   | { key: string; kind: "user"; text: string; at?: number }
   | { key: string; kind: "text"; text: string; at?: number }
@@ -33,11 +32,8 @@ export type RunPart = Extract<Block, { kind: "group" | "thinking" | "echo" }>;
 
 const inRun = (b: Block): b is RunPart => b.kind === "group" || b.kind === "thinking" || b.kind === "echo";
 
-/** Gathers each stretch of work (thinking, steps, echoes) between two pieces
- *  of text into one run, keyed by its first part. The key holds from the
- *  stretch's first thought to its last step, so a running stretch is never
- *  drawn again from scratch as it grows; with two or more groups the run is
- *  one line ("Read 7 files, ran 9 commands") over them. */
+/** Gathers each stretch of work (thinking, steps, echoes) between two pieces of text into one
+ *  run, keyed by its first part. */
 export function foldRuns(blocks: Block[]): Block[] {
   const out: Block[] = [];
   for (let i = 0; i < blocks.length; ) {
@@ -84,9 +80,8 @@ function echoLine(text: string): string {
   return "";
 }
 
-/** Splits events into turns: each of the person's messages opens one.
- *  `base` is the index of `events[0]` in the whole thread, so keys stay the
- *  same when a thread is built in pieces. */
+/** Splits events into turns: each of the person's messages opens one. `base` is the index of
+ *  `events[0]` in the whole thread, so keys stay the same when a thread is built in pieces. */
 export function buildTurns(events: ChatEvent[], base = 0): Turn[] {
   const turns: Turn[] = [];
   let turn: Turn | null = null;
@@ -209,12 +204,8 @@ function spent(secs: number, fine = false): string {
   return `${Math.floor(m / 60)}h ${m % 60}m`;
 }
 
-/** A finished turn's work under one line ("Worked 14m · 63 steps") above
- *  its reply: every step, thought and in-between word before the reply.
- *  What the person needs to see (cards, pictures, errors) stays out, and a
- *  stop goes into the line ("Stopped after 44s"). The reply is the text
- *  after the last step; a turn that ended at work folds all of it. Null for
- *  a turn without steps. */
+/** A finished turn's work under one line ("Worked 14m · 63 steps") above its reply: every step,
+ *  thought and in-between word before the reply. */
 export function foldTurn(t: Turn): { work: Block[]; rest: Block[] } | null {
   if (!t.steps) return null;
   let end = t.blocks.length;
@@ -270,9 +261,8 @@ export interface SubagentRow {
   at: number;
 }
 
-/** A subagent's answer without what Claude wraps it in for the agent that
- *  asked: a line saying it is a report, each line of it indented, and after
- *  it the subagent's id and usage. */
+/** A subagent's answer without what Claude wraps it in for the agent that asked: a line saying
+ *  it is a report, each line of it indented, and after it the subagent's id and usage. */
 export function subagentAnswer(output: string): string {
   let text = output
     .replace(/\s*<usage>(?:(?!<usage>)[\s\S])*<\/usage>\s*$/, "")
@@ -302,10 +292,8 @@ export function gist(text: string, max = 200): string {
 /** Claude's reply to starting a subagent in the background: not an answer. */
 const LAUNCHED = /^Async agent launched/;
 
-/** Every subagent the agent started, oldest first. One of this turn still
- *  without an answer runs while the session streams; once the turn stopped,
- *  it was cut off. One in the background runs to the end of its turn, which
- *  waits for it; its answer goes to the agent, not into the thread. */
+/** Every subagent the agent started, oldest first. One of this turn still without an answer runs
+ *  while the session streams; once the turn stopped, it was cut off. */
 export function subagentsOf(events: ChatEvent[], streaming: boolean): SubagentRow[] {
   const results = new Map<string, Extract<ChatEvent, { kind: "tool_result" }>>();
   let turn = 0;

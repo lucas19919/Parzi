@@ -79,9 +79,8 @@
   import { tooltip } from "./tooltip";
   import { viewImage } from "./imageViewer";
 
-  /** The side bar's second column: a file or note opened from the Files
-   *  card, the thread or an agent, read at a width of its own beside the
-   *  cards. Closing it folds the side bar back to one column. */
+  /** The side bar's second column: a file or note opened from the Files card, the thread or an
+   *  agent, read at a width of its own beside the cards. */
   export let doc: ArtifactDoc;
   export let folder = "";
   export let width = 420;
@@ -434,7 +433,7 @@
 
 <aside class="reader" class:full aria-label="File" style={full ? "" : `width: ${width}px`} transition:grow>
   {#if !full}<ResizeGrip label="Resize file" min={FILE_MIN} max={FILE_MAX} on:resize />{/if}
-  <section class="card">
+  <section class="card" class:sheet={!full}>
     <div class="bar">
       <span class="title t-section" use:tooltip={doc.id}>{doc.title}</span>
       <span class="actions">
@@ -506,14 +505,9 @@
     flex: 1;
     margin: 0;
   }
-  .reader.full .card {
-    background: none;
-    border: none;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
   .reader.full .doc {
-    padding-bottom: calc(var(--dock) + var(--space) * 8);
+    margin-bottom: var(--tuck);
+    padding-bottom: calc(var(--dock) + var(--space) * 8 - var(--tuck));
   }
   .reader.full .doc-inner {
     width: min(var(--read), 100%);
@@ -532,11 +526,8 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
-    background: var(--surface);
-    border: 1px solid var(--edge);
     -webkit-backdrop-filter: var(--blur);
     backdrop-filter: var(--blur);
-    border-radius: var(--radius);
   }
   .bar {
     flex: none;

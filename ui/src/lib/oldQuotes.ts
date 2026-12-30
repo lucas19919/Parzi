@@ -1,6 +1,5 @@
-// Messages from before project plans became drafts can carry quoted plan
-// items as <plan-item> blocks. They are history now: this takes them out of
-// the text and keeps their titles, so an old message still reads cleanly.
+// Messages from before project plans became drafts can carry quoted plan items as <plan-item>
+// blocks.
 
 const BLOCK = /\n*<plan-item\b([^>]*)>[\s\S]*?<\/plan-item>\n*/g;
 

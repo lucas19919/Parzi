@@ -14,7 +14,7 @@
 </script>
 
 {#if slashItems.length || atItems.length}
-  <div class="suggest" data-ui-list transition:fade={{ duration: DUR }}>
+  <div class="suggest glass" data-ui-list transition:fade={{ duration: DUR }}>
     {#each slashItems as cmd, i (cmd.name)}
       <button class:on={i === slashIndex} on:click={() => dispatch("run", { name: cmd.name })} on:mousemove={() => (slashIndex = i)}>
         <span class="mono">/{cmd.name}</span><span class="hint">{cmd.hint}</span>
@@ -39,11 +39,6 @@
     max-height: 240px;
     padding: var(--space);
     overflow-y: auto;
-    background: var(--surface-raised);
-    border: 1px solid transparent;
-    -webkit-backdrop-filter: var(--blur);
-    backdrop-filter: var(--blur);
-    border-radius: var(--radius);
   }
   .suggest button {
     display: flex;
@@ -51,7 +46,6 @@
     gap: calc(var(--space) * 2);
     padding: calc(var(--space) * 2) calc(var(--space) * 2);
     background: transparent;
-    border: none;
     border-radius: var(--radius-ctl);
     color: var(--muted);
     font-size: var(--fs-md);

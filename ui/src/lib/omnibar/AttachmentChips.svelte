@@ -42,7 +42,7 @@
 {#if (attachments?.length ?? 0) || context}
   <div class="attachments" transition:slide={{ duration: SLIDE, easing: easeOut }}>
     {#if context}
-      <span class="chip context" transition:scale={{ duration: DUR, start: 0.9 }} use:tooltip={"Open beside the chat: it goes with your message"}>
+      <span class="chip glass context" transition:scale={{ duration: DUR, start: 0.9 }} use:tooltip={"Open beside the chat: it goes with your message"}>
         <Icon name="file" size={12} />
         <span class="chip-name" title={context}>{shortName(context)}</span>
         <button use:tooltip={"Leave it out"} aria-label="Leave {shortName(context)} out" on:click={() => dispatch("dropContext")}>
@@ -51,7 +51,7 @@
       </span>
     {/if}
     {#each attachments ?? [] as a (a)}
-      <span class="chip" transition:scale={{ duration: DUR, start: 0.9 }}>
+      <span class="chip glass" transition:scale={{ duration: DUR, start: 0.9 }}>
         {#if thumbs[a]}
           <button class="thumb" aria-label="View {shortName(a)}" use:tooltip={"View"} on:click={() => viewImage(thumbs[a] ?? "", shortName(a))}>
             <img src={thumbs[a]} alt="" draggable="false" />
@@ -79,10 +79,6 @@
     height: var(--h);
     max-width: 220px;
     padding: 0 var(--space) 0 calc(var(--space) * 3);
-    background: var(--surface);
-    border: 1px solid transparent;
-    -webkit-backdrop-filter: var(--blur);
-    backdrop-filter: var(--blur);
     border-radius: var(--radius-ctl);
     color: var(--muted);
     font-size: var(--fs-sm);
@@ -97,7 +93,6 @@
     display: inline-flex;
     padding: 0;
     background: none;
-    border: none;
     border-radius: var(--radius-sm);
     cursor: zoom-in;
   }
@@ -116,7 +111,6 @@
     justify-content: center;
     padding: 0;
     background: none;
-    border: none;
     border-radius: 50%;
     color: var(--muted);
     cursor: pointer;

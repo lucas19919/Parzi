@@ -19,11 +19,11 @@
   }
 </script>
 
-<div class="list" role="listbox" aria-label="Suggestions" data-ui-list>
+<div class="list glass" role="listbox" aria-label="Suggestions" data-ui-list>
   {#each rows as row, i (row.kind + row.url + row.text)}
     <button
-      class="row"
-      class:on={i === active}
+      class="opt"
+      class:at={i === active}
       role="option"
       aria-selected={i === active}
       tabindex="-1"
@@ -60,29 +60,6 @@
     display: flex;
     flex-direction: column;
     padding: var(--space);
-    background: var(--surface);
-    border: 1px solid var(--edge);
-    -webkit-backdrop-filter: var(--blur);
-    backdrop-filter: var(--blur);
-    border-radius: var(--radius);
-  }
-  .row {
-    display: flex;
-    align-items: center;
-    gap: calc(var(--space) * 3);
-    min-width: 0;
-    height: 34px;
-    padding: 0 calc(var(--space) * 3);
-    background: none;
-    border: none;
-    border-radius: var(--radius-ctl);
-    color: var(--text);
-    font-size: var(--fs-base);
-    text-align: left;
-    cursor: pointer;
-  }
-  .row.on {
-    background: var(--hover);
   }
   .icon {
     width: 18px;
@@ -119,6 +96,6 @@
     content: "· ";
   }
   .url {
-    color: color-mix(in srgb, var(--accent) 70%, var(--muted));
+    color: var(--accent);
   }
 </style>

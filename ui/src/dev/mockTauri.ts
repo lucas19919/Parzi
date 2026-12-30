@@ -3,7 +3,6 @@ import { mockConvertFileSrc, mockIPC, mockWindows } from "@tauri-apps/api/mocks"
 const params = new URLSearchParams(location.search);
 const mockKeys = new Set<string>();
 const view = params.get("view") ?? "session";
-let mockShortcut = "Super+Alt+Space";
 const mockFolders: Record<string, string[]> = { "memory-ai": ["D:\\Repos\\memory-ai", "D:\\Repos\\memory-ai-web"] };
 const turns = Math.max(1, Number(params.get("turns")) || 40);
 
@@ -376,30 +375,35 @@ const config = {
   favorite_models: ["claude/claude-opus-5-5"],
 };
 
+/** As the built-in packs are (parzi-core paths.rs). */
+const packOf = (stage: string, card: string, raised: string, outline: string, accent: string, text: string, text_dim: string) => ({ sidebar: stage, stage, card, raised, outline, accent, text, text_dim, bar: card, border: outline });
+const PACKS: Record<string, ReturnType<typeof packOf>> = {
+  journal: packOf("#1F1D1B", "#282624", "#322F2C", "#3F3C38", "#9FB4C7", "#E8E3D9", "#BCB8AF"),
+  tokyo: packOf("#1A1B26", "#1F2335", "#24283B", "#3B4261", "#7AA2F7", "#C0CAF5", "#9AA5CE"),
+  midnight: packOf("#000000", "#0E0E0E", "#161616", "#262626", "#E8E8E8", "#F2F2F2", "#A8A8A8"),
+  newspaper: packOf("#E0DEDA", "#EAE9E6", "#F5F4F2", "#CDCBC6", "#3F5873", "#2F2E2B", "#55534E"),
+};
+const startPack = params.get("pack") ?? "journal";
+
 const theme = {
   font: { family: "Inter", size: 14, mono: "JetBrains Mono", mono_size: 13 },
-  // ?light=1: a light theme, for checking the wallpaper and text on white.
-  // ?pack=dark|graphite|light|tokyo: a built-in pack's colours.
-  colors: params.get("pack")
-    ? ({
-        // As the built-in packs are (parzi-core paths.rs BUILTIN_PACKS).
-        dark: { sidebar: "#000000", stage: "#000000", card: "#0E0E0E", raised: "#161616", outline: "#262626", accent: "#E8E8E8", text: "#F2F2F2", text_dim: "#8A8A8A", bar: "#0A0A0A", border: "#1F1F1F" },
-        graphite: { sidebar: "#0F0F0F", stage: "#161616", card: "#1E1E1E", raised: "#252525", outline: "#333333", accent: "#E8E8E8", text: "#ECECEC", text_dim: "#9B9B9B", bar: "#1C1C1C", border: "#2A2A2A" },
-        light: { sidebar: "#F3EEE6", stage: "#F3EEE6", card: "#FBF8F3", raised: "#FFFFFF", outline: "#DDD3C5", accent: "#4A4238", text: "#3A342C", text_dim: "#70685E", bar: "#FBF8F3", border: "#DDD3C5" },
-        tokyo: { sidebar: "#16161E", stage: "#1A1B26", card: "#1F2335", raised: "#24283B", outline: "#3B4261", accent: "#7AA2F7", text: "#C0CAF5", text_dim: "#9AA5CE", bar: "#16161E", border: "#3B4261" },
-      } as Record<string, Record<string, string>>)[params.get("pack")!]
-    : params.get("light")
+  // ?pack=newspaper and so on: a built-in pack. ?light=1: another light look.
+  colors: params.get("light")
     ? { sidebar: "#f2f1ee", stage: "#f7f6f3", card: "", raised: "", outline: "", accent: "#1f1f1f", text: "#1c1c1c", text_dim: "#6b6b6b", bar: "#efeeea", border: "#dcdad5" }
-    : { sidebar: "#0f0f0f", stage: "#161616", card: "", raised: "", outline: "", accent: "#e8e8e8", text: "#ececec", text_dim: "#9b9b9b", bar: "#1c1c1c", border: "#2a2a2a" },
+    : PACKS[startPack],
   background: {
     image: params.get("bg") ? "backgrounds/mock.png" : "",
     height: 0.34,
     y: 0.5,
     fill: params.get("fill") === "full" ? "full" : "band",
+    vignette: Number(params.get("vignette") ?? 0.25),
     dither: Number(params.get("dither") ?? 0.25),
     dither_size: Number(params.get("dsize") ?? 1),
   },
 };
+
+const themeCss = () =>
+  `:root{--accent:${theme.colors.accent};--bg:${theme.colors.stage};--text:${theme.colors.text};${["card", "raised", "outline"].map((k) => (theme.colors[k as "card"] ? `--${k}:${theme.colors[k as "card"]};` : "")).join("")}--art-fill:${theme.background.fill};--vignette:${theme.background.vignette};--dither:${(theme.background.dither * 0.22).toFixed(3)};--dither-size:${theme.background.dither_size}px;}`;
 
 const project = { slug: "parzi", title: "Parzi", folder: "D:\\Repos\\Parzi", note: "projects/parzi.md", notes: ["notes/style.md", "notes/release.conflict-laptop-macos.md", "notes/release.md"] };
 const widgetNotes: Record<string, string> = {
@@ -467,12 +471,8 @@ function mockPicture(path: string): string {
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
 
-// ?answer=1: a sent message is answered at length: a line, steps, then many
-// paragraphs, saved word for word as they streamed. ?answer=lesson: a lesson
-// with pictures in its text instead, two of them made by its steps.
-// ?run=4000: a sent message starts a run that works that long and then
-// finishes, like the engine: text events while it works, "still working" for
-// a second send, kill_run stops it with a "cancelled" error.
+// ?answer=1 answers at length, ?answer=lesson with pictures in the text. ?run=4000 starts a run
+// of that many ms.
 const runMs = Number(params.get("run")) || 0;
 const said: Record<string, unknown[]> = {};
 const runs = new Map<string, { tick: ReturnType<typeof setInterval>; end: ReturnType<typeof setTimeout> }>();
@@ -570,9 +570,8 @@ function startRun(sid: string, prompt: string) {
   runs.set(sid, { tick, end: setTimeout(() => endRun(sid, "done"), runMs) });
 }
 
-// ?terminal=ask: the agent of the open session asks in a terminal after a
-// moment; ?terminal=late asks once window.mockAsk() is called. Shells opened
-// from the pane say back what is typed.
+// ?terminal=ask: the agent of the open session asks in a terminal after a moment; ?terminal=late
+// asks once window.mockAsk() is called. Shells opened from the pane say back what is typed.
 interface MockTerm {
   info: Record<string, unknown> & { id: string; kind: string; running: boolean; waiting: string | null; exit: number | null; stopped: boolean };
   out: string;
@@ -618,9 +617,8 @@ function mockAsk(session = "s1") {
 (window as unknown as { mockAsk: typeof mockAsk }).mockAsk = mockAsk;
 if (params.get("terminal") === "ask") setTimeout(() => mockAsk(), 1500);
 
-// Notifications are only noted down: window.mockNotices has what was sent,
-// taken back and counted, `where` says whether Parzi is in front, and
-// mockNotices.click() answers one.
+// Notifications are only noted down: window.mockNotices has what was sent, taken back and
+// counted, `where` says whether Parzi is in front, and mockNotices.click() answers one.
 const mockNotices = {
   where: "front" as "front" | "sent" | "off",
   sent: [] as Record<string, unknown>[],
@@ -809,7 +807,12 @@ const handlers: Record<string, (a: Record<string, unknown>) => unknown> = {
     ],
   }),
   get_theme: () => theme,
-  get_theme_css: () => `:root{--accent:${theme.colors.accent};--bg:${theme.colors.stage};--text:${theme.colors.text};${["card", "raised", "outline"].map((k) => (theme.colors[k as "card"] ? `--${k}:${theme.colors[k as "card"]};` : "")).join("")}--art-fill:${theme.background.fill};--dither:${(theme.background.dither * 0.22).toFixed(3)};--dither-size:${theme.background.dither_size}px;}`,
+  get_theme_css: () => themeCss(),
+  apply_pack: (a) => {
+    const name = String(a.name);
+    theme.colors = PACKS[name];
+    return themeCss();
+  },
   // Keeps the window's answers to desk calls, for checks to read.
   desk_answer: (a) => {
     const w = window as unknown as { __deskAnswers?: Record<string, unknown> };
@@ -830,7 +833,8 @@ const handlers: Record<string, (a: Record<string, unknown>) => unknown> = {
   },
   background_url: () => (params.get("bg") ? "C:/mock/wallpaper.png" : ""),
   list_background_urls: () => [],
-  list_pack_infos: () => [{ name: "Default", builtin: true, colors: theme.colors, has_art: false }],
+  list_pack_infos: () =>
+    Object.entries(PACKS).map(([name, colors]) => ({ name, builtin: true, colors, has_art: false })),
   remote_info: () =>
     params.get("remote")
       ? { label: "box", user: "lucas", host: "box.example.net", version: "0.1.27", linked_at: now, alive: true, synced_at: now - 180_000, device: "pc" }
@@ -846,7 +850,6 @@ const handlers: Record<string, (a: Record<string, unknown>) => unknown> = {
       : [],
   remote_projects: () => [],
   brain_context: () => ({ project, text: "", attached: [], listed: [], overflow: [], chars: 0, tokens: 1840 }),
-  // Ask Parzi's shortcut (src-tauri/src/quick.rs); "Control+Alt+Space" stands for keys another program holds.
   brain_project_folders: (a) => {
     const { slug, folders } = a as { slug: string; folders: string[] };
     mockFolders[slug] = folders;
@@ -857,14 +860,6 @@ const handlers: Record<string, (a: Record<string, unknown>) => unknown> = {
     return { slug, title: slug, folder: "", folders: [], color: color ?? undefined, icon: icon ?? undefined, note: `projects/${slug}.md`, notes: [] };
   },
   brain_project_delete: (a) => `projects/${(a as { slug: string }).slug}.md`,
-  quick_shortcut: () => ({ shortcut: mockShortcut, active: !!mockShortcut, problem: null }),
-  quick_shortcut_set: (a) => {
-    const next = String((a as { shortcut?: string }).shortcut ?? "");
-    if (next === "Control+Alt+Space") throw new Error("Another program already uses these keys. Pick other ones.");
-    mockShortcut = next;
-    return { shortcut: mockShortcut, active: !!mockShortcut, problem: null };
-  },
-  quick_shortcut_pause: () => undefined,
   brain_projects: () => [
     project,
     { slug: "memory-ai", title: "memory-ai", folder: "D:\\Repos\\memory-ai", note: "projects/memory-ai.md", notes: [] },

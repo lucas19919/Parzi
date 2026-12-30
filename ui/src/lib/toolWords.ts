@@ -1,9 +1,7 @@
 import { commandIntent, mainCommand } from "./intentLabel.ts";
 
 /** What sort of work a step is: steps of one sort in a row are shown as one line. */
-/** "session" is a Parzi session the agent started or talks to: it can be
- *  opened. "subagent" runs inside the agent itself (Claude's Agent tool,
- *  Antigravity's invoke_subagent): only its answer comes back. */
+/** "session" is a Parzi session the agent started or talks to: it can be opened. */
 export type ToolKind = "read" | "edit" | "search" | "list" | "run" | "web" | "browser" | "session" | "subagent" | "plan" | "other";
 
 /** One step, worded the same while it runs and once it is saved. */
@@ -30,9 +28,7 @@ export interface ToolWords {
 
 type Args = Record<string, unknown>;
 
-/** The agent's tool name and arguments, unwrapped: MCP prefixes go, a
- *  `use_tool` wrapper opens, nested `arguments` are read, and an agent's
- *  title ("Running view_file", "Run edit_file?") gives up its tool. */
+/** The agent's tool name and arguments, without MCP prefixes, wrappers or nesting. */
 function unwrap(rawName: string, rawArgs: unknown): { name: string; args: Args } {
   let name = (rawName || "").trim();
   let args: Args = rawArgs && typeof rawArgs === "object" && !Array.isArray(rawArgs) ? { ...(rawArgs as Args) } : {};

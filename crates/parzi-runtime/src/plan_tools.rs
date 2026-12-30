@@ -1,6 +1,4 @@
 //! A session's plan (its checklist, kept on the session) and its name.
-//! `plan.write` (also called by its old name `todo.write`) sets the plan; `plan.read` reads this
-//! session's plan or another's in the same project.
 
 use parzi_core::store::{SessionPlan, SessionStore, StepState};
 use parzi_core::text::{fold, short_id, NAME_CHARS, NAME_WORDS};

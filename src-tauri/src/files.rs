@@ -54,10 +54,7 @@ fn normalize_lexical(p: &Path) -> PathBuf {
     out
 }
 
-/// A local path from the window, tidied. Any local path opens; a network or
-/// device path (`\\host\share`, `\\?\`) never does: on Windows merely
-/// touching one sends the signed-in user's credentials to that host, and a
-/// path in an agent's reply can be one.
+/// A local path from the window, tidied.
 fn resolve_path(raw: &str) -> Result<PathBuf, String> {
     let raw = raw.trim();
     if raw.is_empty() {
@@ -470,9 +467,8 @@ pub async fn tool_image(
     .await
 }
 
-/// A picture the agent wrote into its reply. `at` is when that reply was
-/// saved: the copy kept with it is shown, not what the file became since.
-/// Without it (a reply still being written) the file itself is.
+/// A picture the agent wrote into its reply. `at` is when that reply was saved: the copy kept
+/// with it is shown, not what the file became since.
 #[tauri::command]
 pub async fn reply_image(
     state: State<'_, AppState>,

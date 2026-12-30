@@ -46,18 +46,17 @@ export function tokenStyle(raw: unknown): string {
   if ((set.bg || set.text) && !set.outline) derived.push("--outline:color-mix(in srgb, var(--text) 14%, var(--bg))");
   if (colours) {
     derived.push(
-      "--panel:var(--card)",
       "--muted:color-mix(in srgb, var(--text) 78%, var(--bg))",
-      "--line:var(--outline)",
       "--edge:var(--outline)",
-      "--faint:color-mix(in srgb, var(--muted) 62%, var(--bg))",
-      "--hover:color-mix(in srgb, var(--text) 6%, transparent)",
-      "--selected:color-mix(in srgb, var(--text) 10%, transparent)",
-      "--fill:color-mix(in srgb, var(--text) 8%, transparent)",
-      "--fill-hover:color-mix(in srgb, var(--text) 14%, transparent)",
+      "--rim:var(--edge)",
+      "--well:var(--raised)",
+      "--on-accent:var(--bg)",
+      "--hover:color-mix(in srgb, var(--text) 5%, transparent)",
+      "--top:color-mix(in srgb, var(--text) 8%, transparent)",
+      "--faint:color-mix(in srgb, var(--text) 30%, transparent)",
+      "--press:color-mix(in srgb, var(--text) 14%, transparent)",
       "--surface:var(--card)",
       "--surface-raised:var(--raised)",
-      "--surface-float:var(--raised)",
     );
   }
   if (set.space) derived.push("--gap:calc(var(--space) * 2)", "--radius-sm:calc(var(--space))");

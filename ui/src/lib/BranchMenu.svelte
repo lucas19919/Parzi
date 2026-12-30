@@ -95,7 +95,7 @@
 </script>
 
 <div
-  class="menu"
+  class="menu float"
   role="menu"
   aria-label="Branch and worktree"
   {style}
@@ -109,7 +109,7 @@
       <div class="sec">Worktrees</div>
       {#each worktrees as wt (wt.path)}
         <button
-          class="item"
+          class="opt"
           class:on={wt.current}
           role="menuitemradio"
           aria-checked={wt.current}
@@ -142,7 +142,7 @@
           {@const wt = worktreeFor(b)}
           {@const isCurrent = b === current}
           <button
-            class="item"
+            class="opt"
             class:on={isCurrent}
             role="menuitemradio"
             aria-checked={isCurrent}
@@ -175,14 +175,14 @@
         <button class="btn primary" type="submit" disabled={busy}>{busy ? "…" : "Create"}</button>
       </form>
     {:else if allBranches.length > 0}
-      <button class="item" role="menuitem" on:click={startWorktree}>
+      <button class="opt" role="menuitem" on:click={startWorktree}>
         <Icon name="plus" size={12} />
         <span class="name">New worktree from {current || "HEAD"}…</span>
       </button>
     {/if}
 
     <button
-      class="item"
+      class="opt"
       role="menuitem"
       on:click={() => {
         close();
@@ -205,12 +205,6 @@
     gap: var(--space);
     padding: calc(var(--space) * 2);
     overflow-y: auto;
-    background: var(--surface-raised);
-    border: 1px solid transparent;
-    border-radius: var(--radius);
-    box-shadow: var(--shadow-float);
-    -webkit-backdrop-filter: var(--blur);
-    backdrop-filter: var(--blur);
     color: var(--text);
     font-size: var(--fs-sm);
   }
@@ -229,29 +223,7 @@
     flex-direction: column;
     gap: var(--space);
   }
-  .item {
-    display: flex;
-    align-items: center;
-    gap: calc(var(--space) * 2);
-    width: 100%;
-    padding: calc(var(--space) * 2) calc(var(--space) * 2);
-    background: transparent;
-    border: none;
-    border-radius: var(--radius-sm);
-    color: var(--text);
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-    transition: background var(--dur) ease;
-  }
-  .item:hover {
-    background: var(--fill);
-  }
-  .item.on {
-    background: var(--selected);
-  }
-  .item :global(svg) {
-    flex: none;
+  .menu .opt :global(svg) {
     color: var(--muted);
   }
   .label {
@@ -281,7 +253,7 @@
   .tag {
     flex: none;
     padding: 0 calc(var(--space) * 2);
-    background: var(--fill);
+    background: var(--top);
     border-radius: var(--radius-sm);
     color: var(--muted);
     font-size: var(--fs-xs);
@@ -304,18 +276,12 @@
     width: 100%;
     box-sizing: border-box;
     padding: calc(var(--space) * 2) calc(var(--space) * 2);
-    background: var(--fill);
-    border: 1px solid transparent;
+    background: var(--top);
     border-radius: var(--radius-sm);
     color: var(--text);
     font: inherit;
     font-size: var(--fs-xs);
     outline: none;
-  }
-  .search input:focus,
-  .wt-form input:focus {
-    border-color: transparent;
-    background: var(--selected);
   }
   .wt-form {
     display: flex;

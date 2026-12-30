@@ -1,7 +1,5 @@
-//! Windows notifications. A thread of its own talks to Windows, so neither
-//! the window's thread nor a command ever waits for it. Clicks come back
-//! through a COM object registered under Parzi's name: that is the one way
-//! that also works from the notification centre and carries typed text.
+//! Windows notifications. A thread of its own talks to Windows, so neither the window's thread
+//! nor a command ever waits for it.
 #![allow(unsafe_code, reason = "COM, the registry and the foreground window")]
 
 use std::sync::{mpsc, Arc, OnceLock};

@@ -26,11 +26,8 @@
     flex-direction: column;
     gap: calc(var(--space) * 2);
     margin: var(--space) 0;
-    padding: calc(var(--space) * 3) calc(var(--space) * 4);
-    background: var(--fill);
-    border: 1px solid transparent;
-    -webkit-backdrop-filter: var(--blur);
-    backdrop-filter: var(--blur);
+    padding: var(--inset);
+    background: var(--well);
     border-radius: var(--radius);
   }
   .kind {
@@ -40,18 +37,18 @@
     margin: 0;
     color: var(--muted);
     font-size: var(--fs-md);
-    line-height: 1.5;
+    line-height: var(--lh);
     white-space: pre-wrap;
   }
   .actions {
     display: flex;
     align-items: center;
     gap: calc(var(--space) * 2);
-    margin-top: var(--space);
+    margin: var(--space) var(--hang) var(--hang);
   }
   button {
     height: var(--h);
-    padding: 0 calc(var(--space) * 3);
+    padding: 0 var(--pad);
     font-size: var(--fs-sm);
   }
 </style>

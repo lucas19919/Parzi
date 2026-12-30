@@ -1,7 +1,4 @@
-// Pictures a tool made, raster or a drawing (an svg a diagram connector
-// wrote). Only what a tool says it made counts: a path in a JSON `path` or
-// `svg` field, or one right after "saved", "wrote", "created" and the like.
-// A path that merely appears in a listing, a search or a log is not shown.
+// Pictures a tool made, raster or a drawing (an svg a diagram connector wrote).
 const IMAGE = /\.(png|jpe?g|webp|gif|svg)$/i;
 const FULL = /(?<![\w.\\/:~-])(?:[A-Za-z]:[\\/]|\/(?![\\/]))[^\s"'`<>|*?]+?\.(?:png|jpe?g|webp|gif|svg)\b/gi;
 const REMOTE = /^[\\/]{2}/;

@@ -2,12 +2,8 @@ import { setOverlay } from "./overlay";
 
 let seq = 0;
 
-/** Where a menu opens from its button: just above it, 6px clear, whenever
- *  a usable list (180px) fits under the title bar, else just below. Buttons
- *  on one row share their room, so their menus open on one line. Inside a
- *  [data-pop-frame] (the composer) a menu lines up with its button by the
- *  left edge, or the right edge for a button in the right half, and stays
- *  within the frame's width. */
+/** Where a menu opens from its button: just above it, 6px clear, whenever a usable list (180px)
+ *  fits under the title bar, else just below. */
 export function placeAbove(anchor: HTMLElement | null, width: number, alignRight?: boolean): string {
   if (!anchor || !anchor.isConnected) {
     return `left:${Math.max(8, Math.round((window.innerWidth - width) / 2))}px;top:64px;max-height:${Math.round(window.innerHeight - 128)}px;`;

@@ -21,11 +21,7 @@
   export let fallbackTitle = "";
   export let fallbackKind = "text";
   export let reader = false;
-  /**
-   * Inline thread rendering: textual artifacts dissolve into the thread as
-   * plain markdown/code, while visual ones (images, showcases, demos) render
-   * as just an outline with no header chrome. Actions sit under it on hover.
-   */
+  /** In a thread, text artifacts read as plain text; visual ones show with no header. */
   export let inline = false;
 
   const LOCAL_ONLY = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:">`;
@@ -204,7 +200,7 @@
     </div>
   {/if}
 {:else}
-<div class="art" class:bad class:reader class:outline={inline}>
+<div class="art" class:reader class:outline={inline}>
   {#if !inline}
   <div class="head">
     <button class="heading" disabled={reader || bad} on:click={nameClick}>
@@ -279,7 +275,7 @@
 </div>
 {/if}
 {#if inline && !bad}
-  <div class="acts">
+  <div class="acts glass">
     {#if canRender}
       <button class="tool" aria-label={showCode ? "Show the preview" : "Show the source"} use:tooltip={showCode ? "Preview" : "Source"} on:click={() => (showCode = !showCode)}><Icon name={showCode ? "image" : "file"} size={12} /></button>
     {/if}
@@ -308,9 +304,6 @@
     display: flex;
     gap: var(--space);
     padding: calc(var(--space) / 2);
-    background: var(--surface-raised);
-    -webkit-backdrop-filter: var(--blur);
-    backdrop-filter: var(--blur);
     border-radius: var(--radius-ctl);
     opacity: 0;
     pointer-events: none;
@@ -321,9 +314,12 @@
     opacity: 1;
     pointer-events: auto;
   }
-  /* The code's own label and Copy give way to the artifact's actions. */
-  .holder:hover > .code :global(.code-tools) {
-    opacity: 0;
+  .art .code :global(.code-head) {
+    display: none;
+  }
+  /* The artifact's own actions take Copy's place. */
+  .holder:hover > .code :global(.code-copy) {
+    visibility: hidden;
   }
   .acts .tool {
     min-width: var(--h-sm);
@@ -334,10 +330,7 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    background: var(--fill);
-    border: 1px solid transparent;
-    -webkit-backdrop-filter: var(--blur);
-    backdrop-filter: var(--blur);
+    background: var(--well);
     border-radius: var(--radius);
   }
 
@@ -346,7 +339,6 @@
     min-height: 0;
     overflow-y: auto;
     background: none;
-    border: none;
     border-radius: 0;
   }
   /* Inline showcases: just an outline, no header chrome. */
@@ -372,19 +364,13 @@
   }
   .reader .doc {
     padding: var(--space) calc(var(--space) * 6) calc(var(--space) * 8);
-    font-size: var(--fs-md);
-    line-height: 1.65;
   }
   .reader .code {
     padding: calc(var(--space) * 2) calc(var(--space) * 3) calc(var(--space) * 8);
   }
   .reader .code :global(.codeblock) {
-    border: 1px solid transparent;
     border-radius: var(--radius);
-    background: var(--fill);
-  }
-  .art.bad {
-    border-color: color-mix(in srgb, var(--bad) 50%, var(--line));
+    background: var(--top);
   }
   .head {
     display: flex;
@@ -404,7 +390,6 @@
     gap: calc(var(--space) * 2);
     padding: 0;
     background: none;
-    border: none;
     color: var(--text);
     font: inherit;
     text-align: left;
@@ -435,7 +420,6 @@
     justify-content: center;
     padding: 0 calc(var(--space) * 2);
     background: none;
-    border: none;
     border-radius: var(--radius-ctl);
     color: var(--muted);
     font: inherit;
@@ -455,7 +439,6 @@
   }
   .doc {
     padding: calc(var(--space) * 4) calc(var(--space) * 4) calc(var(--space) * 4);
-    font-size: var(--fs-base);
   }
   .doc :global(:first-child) {
     margin-top: 0;
@@ -463,7 +446,7 @@
   /* A document shown inline is part of the message: its text lines up with
      the message's, with no card padding. */
   .holder > .doc {
-    padding: 0;
+    padding-block: 0;
   }
   .holder > .doc :global(:last-child) {
     margin-bottom: 0;
@@ -471,7 +454,6 @@
   /* Code inside a framed artifact: the frame is the artifact's. */
   .art .code :global(.codeblock) {
     margin: 0;
-    border: none;
     border-radius: 0;
     background: transparent;
   }
@@ -490,7 +472,6 @@
     width: 100%;
     padding: 0;
     background: none;
-    border: none;
     cursor: zoom-in;
   }
   .zoom {
@@ -498,7 +479,6 @@
     width: 100%;
     padding: calc(var(--space) * 3);
     background: none;
-    border: none;
     cursor: zoom-in;
   }
   .zoom img {
@@ -512,27 +492,25 @@
     width: 100%;
     height: 320px;
     min-height: 160px;
-    border: none;
     background: transparent;
     overflow: auto;
   }
   .err {
     padding: calc(var(--space) * 3) calc(var(--space) * 4) 0;
     font-size: var(--fs-sm);
-    color: var(--bad-text);
+    color: var(--bad);
   }
   .source {
     margin: calc(var(--space) * 2) calc(var(--space) * 4) calc(var(--space) * 4);
     padding: calc(var(--space) * 2);
     overflow: auto;
-    background: var(--fill);
+    background: var(--top);
     border-radius: var(--radius);
     font-size: var(--fs-xs);
   }
   .more {
     padding: calc(var(--space) * 2);
     background: none;
-    border: none;
     border-top: 1px solid var(--edge);
     color: var(--muted);
     font: inherit;

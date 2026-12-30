@@ -1,7 +1,6 @@
 <script lang="ts">
-  // Charts, tables and lists from the old `parzi-widget` blocks, which saved
-  // sessions still hold. They draw with the same viz components as a `viz`
-  // block, so there is one chart style in the app. A markdown widget is text.
+  // Charts, tables and lists from the old `parzi-widget` blocks, which saved sessions still
+  // hold.
   import { mdHtml, richReady } from "../md";
   import { handleLinkClick } from "../links";
   import Viz from "../viz/Viz.svelte";

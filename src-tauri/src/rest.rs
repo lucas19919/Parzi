@@ -1,7 +1,5 @@
-//! While the window is minimized its page stops drawing and gives memory back.
-//! Nothing told the webview it was out of sight, so it went on drawing. The
-//! page's scripts keep running: a reply still arrives and a question still
-//! chimes.
+//! While the window is minimized its page stops drawing and gives memory back. Nothing told the
+//! webview it was out of sight, so it went on drawing.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
@@ -16,10 +14,8 @@ static TURN: AtomicU64 = AtomicU64::new(0);
 static MINIMIZED: AtomicBool = AtomicBool::new(false);
 static RESTING: AtomicBool = AtomicBool::new(false);
 
-/// Called on the UI thread. Resting and waking also happen there, but are asked
-/// for from another thread: made in here, the call would hold a lock of Tauri's
-/// that the page's focus callback waits for, and focus is just what arrives
-/// when the window comes back.
+/// Called on the UI thread. Ask for resting and waking from another thread, or Tauri's lock
+/// deadlocks.
 pub fn note_event(app: &AppHandle, label: &str, event: &WindowEvent) {
     if label != "main" || !matches!(event, WindowEvent::Resized(_) | WindowEvent::Focused(_)) {
         return;

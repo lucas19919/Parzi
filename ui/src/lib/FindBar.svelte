@@ -85,7 +85,7 @@
 </script>
 
 {#if open}
-  <div class="find-bar" role="search" aria-label="Find in page" transition:fade={{ duration: DUR }}>
+  <div class="find-bar float" role="search" aria-label="Find in page" transition:fade={{ duration: DUR }}>
     <span class="ico"><Icon name="search" size={12} /></span>
     <input
       bind:this={inputEl}
@@ -123,12 +123,6 @@
     align-items: center;
     gap: var(--space);
     padding: var(--space) var(--space) var(--space) calc(var(--space) * 3);
-    background: var(--surface-raised);
-    border: 1px solid transparent;
-    border-radius: var(--radius);
-    -webkit-backdrop-filter: var(--blur);
-    backdrop-filter: var(--blur);
-    box-shadow: var(--shadow-float);
   }
   .ico {
     display: inline-flex;
@@ -138,14 +132,13 @@
   input {
     width: 180px;
     background: transparent;
-    border: none;
     outline: none;
     color: var(--text);
     font: inherit;
     font-size: var(--fs-sm);
   }
   input::placeholder {
-    color: var(--faint);
+    color: var(--muted);
   }
   .count {
     font-size: var(--fs-xs);
@@ -155,7 +148,7 @@
     white-space: nowrap;
   }
   .count.miss {
-    color: var(--bad-text);
+    color: var(--bad);
   }
   .btn {
     width: var(--h-sm);
@@ -165,7 +158,6 @@
     align-items: center;
     justify-content: center;
     background: transparent;
-    border: none;
     border-radius: var(--radius-ctl);
     color: var(--muted);
     cursor: pointer;

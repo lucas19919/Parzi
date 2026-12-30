@@ -1,6 +1,5 @@
-//! Project plans (`projects/<slug>/plan.md`) are gone: a session owns its
-//! plan, and work not started yet is a draft session. This reads an old
-//! plan once, turns its unfinished items into drafts, and archives the note.
+//! Project plans (`projects/<slug>/plan.md`) are gone: a session owns its plan, and work not
+//! started yet is a draft session.
 
 use serde_json::Value;
 
@@ -83,10 +82,8 @@ pub fn parse(note: &str) -> Result<Vec<OldItem>, String> {
         .collect())
 }
 
-/// Moves every project's old `plan.md` to drafts: one draft per unfinished
-/// item (its detail as the brief), then renames the note
-/// `plan.archived.md` so nothing is lost and it is never read again.
-/// Returns how many drafts were made.
+/// Turns every project's old `plan.md` into drafts, one per unfinished item, and renames the
+/// note `plan.archived.md`. Returns how many it made.
 pub fn to_drafts(vault: &Vault, store: &SessionStore) -> usize {
     let mut made = 0;
     for p in vault.projects() {

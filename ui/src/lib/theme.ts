@@ -36,13 +36,14 @@ function themeVars(t: Theme): Record<string, string> {
     "--bg": t.colors.stage,
     "--accent": t.colors.accent,
     "--text": t.colors.text,
-    // Left empty, card, raised and outline are mixed from text and background (as theme.rs writes them).
-    "--card": t.colors.card?.trim() ? t.colors.card : "color-mix(in srgb, var(--text) 6%, var(--bg))",
-    "--raised": t.colors.raised?.trim() ? t.colors.raised : "color-mix(in srgb, var(--text) 11%, var(--bg))",
-    "--outline": t.colors.outline?.trim() ? t.colors.outline : "color-mix(in srgb, var(--text) 14%, var(--bg))",
+    // Left empty, card, raised and outline are worked out in theme.css (as theme.rs writes them).
+    "--card": t.colors.card?.trim() ? t.colors.card : "var(--auto-card)",
+    "--raised": t.colors.raised?.trim() ? t.colors.raised : "var(--auto-raised)",
+    "--outline": t.colors.outline?.trim() ? t.colors.outline : "var(--auto-outline)",
     "--bg-height": `${Math.round(t.background.height * 100)}%`,
     "--bg-y": `${Math.round(t.background.y * 100)}%`,
     "--art-fill": t.background.fill ?? "band",
+    "--vignette": Math.min(1, Math.max(0, t.background.vignette ?? 0.25)).toFixed(2),
     // As the engine writes them: strength times the most it ever shows.
     "--dither": (Math.min(1, Math.max(0, t.background.dither ?? 0.25)) * DITHER_MAX_OPACITY).toFixed(3),
     "--dither-size": `${Math.min(6, Math.max(1, Math.round(t.background.dither_size ?? 1)))}px`,
@@ -58,7 +59,7 @@ function syncArt() {
   root.dataset.artFill = fill === "full" ? "full" : "band";
   // The tone of the theme: light themes keep their own colours over a
   // picture too (glass is the same colours, see-through; theme.css).
-  root.dataset.tone = luminance(css.getPropertyValue("--bg")) > 0.4 ? "light" : "dark";
+  root.dataset.tone = isLight(css.getPropertyValue("--bg")) ? "light" : "dark";
   delete root.dataset.scene;
 }
 
@@ -87,13 +88,16 @@ function luminance(colour: string): number {
   return c ? luminanceOf(c[0], c[1], c[2]) : 0;
 }
 
+/** Whether a theme with this window colour is a light one. */
+export const isLight = (bg: string) => luminance(bg) > 0.4;
+
 export function previewTheme(t: Theme) {
   const s = document.documentElement.style;
   for (const [k, v] of Object.entries(themeVars(t))) s.setProperty(k, v);
   syncArt();
 }
 
-const THEME_VARS = ["--font", "--font-size", "--mono", "--mono-size", "--bg", "--accent", "--text", "--muted", "--panel", "--card", "--raised", "--outline", "--bg-height", "--bg-y", "--art-fill", "--dither", "--dither-size"];
+const THEME_VARS = ["--font", "--font-size", "--mono", "--mono-size", "--bg", "--accent", "--text", "--muted", "--card", "--raised", "--outline", "--bg-height", "--bg-y", "--art-fill", "--vignette", "--dither", "--dither-size"];
 
 function clearPreview() {
   const s = document.documentElement.style;

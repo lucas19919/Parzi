@@ -11,9 +11,8 @@
   import ProjectIcon from "./ProjectIcon.svelte";
   import { tooltip } from "./tooltip";
 
-  /** The project picker: the composer's "Let's build in" menu, and the
-   *  Environment card's. Picking a project or a folder says where to work;
-   *  the caller decides what that moves. */
+  /** The project picker: the composer's "Let's build in" menu, and the Environment card's.
+   *  Picking a project or a folder says where to work; the caller decides what that moves. */
   export let anchor: HTMLElement | null = null;
   export let folder = "";
   export let project: { slug: string; title: string } | null = null;
@@ -176,7 +175,7 @@
     color: var(--muted);
   }
   .pop-empty.err {
-    color: var(--bad-text);
+    color: var(--bad);
   }
   .sep {
     height: 1px;
@@ -197,7 +196,7 @@
     background: var(--hover);
   }
   .opt-row.on {
-    background: var(--selected);
+    background: var(--top);
   }
   .opt-row .opt.grow {
     flex: 1;
@@ -218,7 +217,6 @@
     align-items: center;
     justify-content: center;
     background: transparent;
-    border: none;
     border-radius: var(--radius-ctl);
     color: var(--muted);
     font-size: var(--fs-xs);
@@ -233,7 +231,7 @@
     color: var(--text);
   }
   .opt-row .del.armed {
-    color: var(--bad-text);
+    color: var(--bad);
     font-weight: 600;
   }
 </style>

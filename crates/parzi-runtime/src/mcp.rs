@@ -29,7 +29,7 @@ const HANDSHAKE_FLOOR: Duration = Duration::from_secs(10);
 /// listed. The rest finish in the background for the next turn.
 pub const COLD_LIST_BUDGET: Duration = Duration::from_secs(2);
 /// A remembered list older than this is used, and listed again behind it.
-const STALE_AFTER: Duration = Duration::from_secs(30 * 60);
+const STALE_AFTER: Duration = Duration::from_secs(12 * 60 * 60);
 /// A connector that failed to list is not tried again for a session this soon.
 const FAIL_BACKOFF: Duration = Duration::from_secs(60);
 
@@ -115,6 +115,8 @@ struct LiveServer {
     tools: std::sync::Mutex<Option<Vec<McpTool>>>,
     last_used: std::sync::Mutex<Instant>,
     busy: AtomicUsize,
+    /// A tool was called on it, so it may hold something worth keeping.
+    called: AtomicBool,
     epoch: u64,
 }
 
@@ -204,10 +206,7 @@ const CHILD_ENV_PASSTHROUGH: &[&str] = &[
     "GOPATH",
     "GOROOT",
     "JAVA_HOME",
-    // How this machine reaches the internet. A uvx or npx connector installs
-    // itself on first start; behind a company proxy or a TLS-inspecting
-    // firewall it fails without these, and the agent only sees a tool that
-    // never answers. Unix tools read both spellings of the proxy names.
+    // How this machine reaches the internet.
     "HTTPS_PROXY",
     "HTTP_PROXY",
     "ALL_PROXY",
@@ -311,10 +310,8 @@ fn file_uri(path: &str) -> String {
 }
 
 impl McpManager {
-    /// A few lines for an agent's instructions on which connectors work
-    /// right now, from what is already known: a weaker model that cannot
-    /// see a connector's tools would otherwise rebuild them by hand or
-    /// guess. None when no connector is on. Never starts a connector.
+    /// Which connectors work right now, for an agent's instructions. None when none is on; never
+    /// starts one.
     #[must_use]
     pub fn status_note(&self) -> Option<String> {
         let configs: Vec<(String, McpServerCfg)> = {
@@ -470,10 +467,7 @@ impl McpManager {
             .collect())
     }
 
-    /// Every enabled connector's tools for a session, from what was listed
-    /// before. A connector never listed gets a short try, at most `budget`
-    /// for all of them together, and lists on in the background otherwise;
-    /// an old list is used while a new one is fetched behind it.
+    /// Every enabled connector's tools for a session, from what was listed before.
     pub async fn session_tools(&self, budget: Duration) -> Vec<McpTool> {
         let mut configs: Vec<(String, McpServerCfg)> = self
             .inner

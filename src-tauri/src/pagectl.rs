@@ -90,9 +90,8 @@ const DOM: &str = r#"
     const next = list[(i + (back ? -1 : 1) + list.length) % list.length];
     if (next && next.focus) next.focus();
   };
-  // One keystroke as the page sees it, then what the browser itself would
-  // do next, which synthetic events never trigger: Enter in a form field
-  // submits the form once, and only when no handler took the key.
+  // One keystroke as the page sees it, then what the browser would do next, which synthetic
+  // events never trigger.
   const press = (el, spec) => {
     const parts = String(spec).split("+").map((p) => p.trim()).filter(Boolean);
     const raw = parts.length > 1 ? parts.pop() : String(spec).trim();
@@ -217,9 +216,8 @@ const TYPE: &str = r#"
     const sel = d.getSelection();
     sel.removeAllRanges();
     sel.addRange(range);
-    // Rich editors (ProseMirror, Draft, Lexical) keep their own model:
-    // insertText edits the way typing does and fires a trusted input
-    // event they read back; textContent would be lost on their next render.
+    // Rich editors keep their own model and only read back insertText; textContent would be
+    // lost.
     if (!d.execCommand("insertText", false, text)) {
       if (!a.append) el.textContent = "";
       el.append(text);

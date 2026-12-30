@@ -43,11 +43,8 @@
     flex-direction: column;
     gap: calc(var(--space) * 2);
     margin: calc(var(--space) * 2) 0;
-    padding: calc(var(--space) * 3) calc(var(--space) * 4);
-    background: var(--fill);
-    border: 1px solid transparent;
-    -webkit-backdrop-filter: var(--blur);
-    backdrop-filter: var(--blur);
+    padding: var(--inset);
+    background: var(--well);
     border-radius: var(--radius);
   }
   .head {
@@ -59,10 +56,10 @@
   .mark {
     display: inline-flex;
     flex: none;
-    color: var(--ok-text);
+    color: var(--muted);
   }
   .bad .mark {
-    color: var(--bad-text);
+    color: var(--bad);
   }
   .meta {
     margin-left: auto;
@@ -89,7 +86,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: var(--bad-text);
+    color: var(--bad);
     font-family: var(--mono);
     font-size: var(--fs-sm);
   }
@@ -97,24 +94,23 @@
     align-self: flex-start;
     padding: 0;
     background: none;
-    border: none;
     cursor: pointer;
   }
   .more:hover {
     color: var(--text);
   }
   .err {
-    margin: 0;
-    padding: calc(var(--space) * 2) calc(var(--space) * 3);
+    margin: 0 var(--hang);
+    padding: var(--pad);
     max-height: 160px;
     overflow: auto;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
-    background: var(--fill);
-    border-radius: var(--radius);
+    background: var(--top);
+    border-radius: var(--radius-ctl);
     color: var(--muted);
     font-family: var(--mono);
     font-size: var(--fs-sm);
-    line-height: 1.5;
+    line-height: var(--lh);
   }
 </style>

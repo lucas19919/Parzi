@@ -312,9 +312,7 @@ pub(crate) async fn sessions(app: &AppHandle, state: &RemoteState) -> Vec<Sessio
             .unwrap_or_else(|p| p.into_inner())
             .clone();
     };
-    // The list is read after every reply: a slow remote must not hold the
-    // sidebar. Past a short wait the rows it had last time go back now, and
-    // the window is told to read again once the fresh ones are in.
+    // The list is read after every reply: a slow remote must not hold the sidebar.
     let task = {
         let app = app.clone();
         tauri::async_runtime::spawn(async move {

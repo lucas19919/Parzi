@@ -43,10 +43,7 @@
     gap: var(--space);
     flex: none;
   }
-  /* Square, like every icon button. A glyph's 1px lines sit on pixel
-     centres, so its middle is half a pixel past the middle of an even box:
-     the hover square is drawn 1px in from the top and left, an odd 27px,
-     centred on the glyph itself. */
+  /* Square, like every icon button. Drawn 1px off so the glyph's lines land on pixel centres. */
   .win-btn {
     position: relative;
     isolation: isolate;
@@ -56,7 +53,6 @@
     align-items: center;
     justify-content: center;
     background: transparent;
-    border: none;
     color: var(--muted);
     cursor: pointer;
   }

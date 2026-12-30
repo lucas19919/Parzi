@@ -7,7 +7,7 @@ mod look;
 
 pub use look::{change, describe, ThemeChange};
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Theme {
     #[serde(default)]
     pub font: FontTheme,
@@ -45,9 +45,8 @@ pub struct ColorTheme {
     pub bar: String,
     #[serde(default = "c_border")]
     pub border: String,
-    /// The main surface: the session card, the side pane, settings cards,
-    /// the composer. Empty: worked out from text and background. Older
-    /// themes call it `panel`.
+    /// The main surface: the session card, the side pane, settings cards, the composer. Empty:
+    /// worked out from text and background. Older themes call it `panel`.
     #[serde(default, alias = "panel")]
     pub card: String,
     /// What sits on a card: buttons, fields, menus, tooltips, pills.
@@ -70,6 +69,10 @@ pub struct BackgroundTheme {
     /// or "full", the whole window.
     #[serde(default = "d_bg_fill")]
     pub fill: String,
+    /// How much the wallpaper fades into the background colour, evenly and
+    /// toward its edges, 0 (off) to 1.
+    #[serde(default = "d_bg_vignette")]
+    pub vignette: f64,
     /// How strong the dither over the wallpaper is, 0 (off) to 1.
     #[serde(default = "d_bg_dither")]
     pub dither: f64,
@@ -91,25 +94,25 @@ fn d_mono_size() -> u32 {
     13
 }
 fn c_sidebar() -> String {
-    "#0F0F0F".into()
+    "#1F1D1B".into()
 }
 fn c_stage() -> String {
-    "#161616".into()
+    "#1F1D1B".into()
 }
 fn c_accent() -> String {
-    "#E8E8E8".into()
+    "#9FB4C7".into()
 }
 fn c_text() -> String {
-    "#ECECEC".into()
+    "#E8E3D9".into()
 }
 fn c_text_dim() -> String {
-    "#9B9B9B".into()
+    "#BCB8AF".into()
 }
 fn c_bar() -> String {
-    "#1C1C1C".into()
+    "#282624".into()
 }
 fn c_border() -> String {
-    "#2A2A2A".into()
+    "#3F3C38".into()
 }
 
 const OLD_DEFAULTS: [[&str; 7]; 2] = [
@@ -121,7 +124,43 @@ const OLD_DEFAULTS: [[&str; 7]; 2] = [
     ],
 ];
 
+/// Themes that are gone and what someone still on one gets: background, card, raised, outline,
+/// text, accent.
+const MOVED: [([&str; 6], &str); 3] = [
+    (
+        [
+            "#F3EEE6", "#FBF8F3", "#FFFFFF", "#DDD3C5", "#3A342C", "#4A4238",
+        ],
+        "newspaper",
+    ),
+    (
+        [
+            "#161616", "#1E1E1E", "#252525", "#333333", "#ECECEC", "#E8E8E8",
+        ],
+        "midnight",
+    ),
+    (["#161616", "", "", "", "#ECECEC", "#E8E8E8"], "midnight"),
+];
+
 impl ColorTheme {
+    fn moved_to(&self) -> Option<&'static str> {
+        if self.is_old_default() {
+            return Some(paths::DEFAULT_PACK);
+        }
+        let mine = [
+            &self.stage,
+            &self.card,
+            &self.raised,
+            &self.outline,
+            &self.text,
+            &self.accent,
+        ];
+        MOVED
+            .iter()
+            .find(|(old, _)| mine.iter().zip(old).all(|(a, b)| a.eq_ignore_ascii_case(b)))
+            .map(|(_, new)| *new)
+    }
+
     fn is_old_default(&self) -> bool {
         let mine = [
             &self.sidebar,
@@ -148,6 +187,9 @@ fn d_bg_y() -> f64 {
 }
 fn d_bg_fill() -> String {
     "band".into()
+}
+fn d_bg_vignette() -> f64 {
+    0.25
 }
 fn d_bg_dither() -> f64 {
     0.25
@@ -191,16 +233,22 @@ impl Default for BackgroundTheme {
             height: d_bg_height(),
             y: d_bg_y(),
             fill: d_bg_fill(),
+            vignette: d_bg_vignette(),
             dither: d_bg_dither(),
             dither_size: d_bg_dither_size(),
         }
     }
 }
 
-/// How much of the text colour goes into a colour a theme leaves empty.
-const CARD_MIX: u32 = 6;
-const RAISED_MIX: u32 = 11;
-const OUTLINE_MIX: u32 = 14;
+impl Default for Theme {
+    fn default() -> Self {
+        builtin(paths::DEFAULT_PACK).unwrap_or_else(|_| Self {
+            font: FontTheme::default(),
+            colors: ColorTheme::default(),
+            background: BackgroundTheme::default(),
+        })
+    }
+}
 
 impl Theme {
     pub fn load() -> Result<Self> {
@@ -209,8 +257,8 @@ impl Theme {
             return Ok(Self::default());
         }
         let mut theme: Theme = toml::from_str(&std::fs::read_to_string(&path)?)?;
-        if theme.colors.is_old_default() {
-            theme.colors = ColorTheme::default();
+        if let Some(new) = theme.colors.moved_to() {
+            theme.colors = builtin(new)?.colors;
         }
         Ok(theme)
     }
@@ -234,11 +282,15 @@ impl Theme {
         if !matches!(t.background.fill.as_str(), "band" | "full") {
             t.background.fill = d_bg_fill();
         }
-        t.background.dither = if t.background.dither.is_finite() {
-            t.background.dither.clamp(0.0, 1.0)
-        } else {
-            d_bg_dither()
+        let share = |v: f64, default: f64| {
+            if v.is_finite() {
+                v.clamp(0.0, 1.0)
+            } else {
+                default
+            }
         };
+        t.background.vignette = share(t.background.vignette, d_bg_vignette());
+        t.background.dither = share(t.background.dither, d_bg_dither());
         t.background.dither_size = t.background.dither_size.clamp(1, 6);
         t.font.size = t.font.size.clamp(10, 20);
         t.font.mono_size = t.font.mono_size.clamp(9, 18);
@@ -248,10 +300,11 @@ impl Theme {
     pub fn to_css_vars(&self) -> String {
         let t = self.normalized();
         let c = &t.colors;
-        // A colour left empty is worked out from text and background.
-        let or_mix = |v: &str, text_share: u32| {
+        // A colour left empty is worked out by the window (theme.css), which
+        // knows whether the theme is light or dark.
+        let or_auto = |v: &str, name: &str| {
             if v.trim().is_empty() {
-                format!("color-mix(in srgb, var(--text) {text_share}%, var(--bg))")
+                format!("var(--auto-{name})")
             } else {
                 css_value(v)
             }
@@ -260,7 +313,7 @@ impl Theme {
             ":root{{--font:{};--font-size:{}px;--mono:{};--mono-size:{}px;\
             --bg:{};--text:{};--accent:{};--card:{};--raised:{};--outline:{};\
             --bg-height:{}%;--bg-y:{}%;\
-            --art-fill:{};--dither:{:.3};--dither-size:{}px;}}\n",
+            --art-fill:{};--vignette:{:.2};--dither:{:.3};--dither-size:{}px;}}\n",
             css_font_list(&t.font.family),
             t.font.size,
             css_font_list(&t.font.mono),
@@ -268,12 +321,13 @@ impl Theme {
             css_value(&c.stage),
             css_value(&c.text),
             css_value(&c.accent),
-            or_mix(&c.card, CARD_MIX),
-            or_mix(&c.raised, RAISED_MIX),
-            or_mix(&c.outline, OUTLINE_MIX),
+            or_auto(&c.card, "card"),
+            or_auto(&c.raised, "raised"),
+            or_auto(&c.outline, "outline"),
             (t.background.height * 100.0).round(),
             (t.background.y * 100.0).round(),
             t.background.fill,
+            t.background.vignette,
             t.background.dither * DITHER_MAX_OPACITY,
             t.background.dither_size,
         )
@@ -331,6 +385,14 @@ pub fn read_user_css() -> Result<String> {
 
 fn builtin_rank(name: &str) -> Option<usize> {
     paths::BUILTIN_PACKS.iter().position(|(n, _)| *n == name)
+}
+
+fn builtin(name: &str) -> Result<Theme> {
+    let raw = paths::BUILTIN_PACKS
+        .iter()
+        .find(|(n, _)| *n == name)
+        .map_or("", |(_, toml)| *toml);
+    Ok(toml::from_str(raw)?)
 }
 
 pub fn themes_dir() -> Result<std::path::PathBuf> {
@@ -531,6 +593,9 @@ pub fn apply_pack(name: &str) -> Result<Theme> {
     }
     if !sets("fill") {
         theme.background.fill = current.background.fill.clone();
+    }
+    if !sets("vignette") {
+        theme.background.vignette = current.background.vignette;
     }
     if !sets("dither") {
         theme.background.dither = current.background.dither;

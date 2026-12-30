@@ -5,12 +5,8 @@ import { dropTabPrompts } from "./browserState";
 import { popReopenable, pushClosed } from "./pageRules";
 import { displayTitle, ensureComposer, sessionTab, type Tab } from "./tabs";
 
-/** The window's tabs: the top strip's sessions, pages and files, and the
- *  pages that live in a tab's side pane. Which one is in front, the order,
- *  closing and reopening, and keeping them across restarts. What opening a
- *  tab shows (a session's thread, a draft) is the window's, told through
- *  bindTabHooks; what a side pane does with its own pages is paneStore's,
- *  told through bindPaneHooks. */
+/** The window's tabs: the top strip's sessions, pages and files, and the pages that live in a
+ *  tab's side pane. */
 
 const isDraft = (t: Tab) => t.kind === "session" && !t.sessionId;
 const emptyDraft = (t: Tab) => isDraft(t) && !t.composer?.input?.trim() && !t.composer?.attachments?.length;
@@ -75,7 +71,7 @@ let hooks: TabHooks = {
   sessionExists: () => true,
   openSession: () => {},
   openPage: () => {},
-  hasInfo: (t) => t.kind === "page" || (t.kind === "session" && !!t.sessionId),
+  hasInfo: (t) => t.kind === "session" && !!t.sessionId,
 };
 export function bindTabHooks(h: Partial<TabHooks>) {
   hooks = { ...hooks, ...h };

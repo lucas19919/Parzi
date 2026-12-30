@@ -13,7 +13,7 @@ import { pictureAt, withoutHalfPicture, type Picture } from "./pictureText";
 export const richReady = writable(false);
 
 type Katex = { renderToString: (tex: string, opts: Record<string, unknown>) => string };
-type Hljs = { getLanguage: (name: string) => unknown; highlight: (code: string, opts: { language: string }) => { value: string } };
+type Hljs = { getLanguage: (name: string) => { name?: string } | undefined; highlight: (code: string, opts: { language: string }) => { value: string } };
 
 let katex: Katex | null = null;
 let hljs: Hljs | null = null;
@@ -110,9 +110,8 @@ readSafely(md, (e) => {
   told.add(String(e));
   reportError(e);
 });
-// linkify takes any two-letter country code as a domain, so README.md, main.rs
-// and app.py became web links to http://README.md. A bare name (no scheme, no
-// www.) stays a link only when it ends like a web address.
+// linkify takes any two-letter country code as a domain, so README.md, main.rs and app.py became
+// web links to http://README.md.
 const WEB_ENDINGS = new Set(
   "com net org edu gov int mil io dev app ai co me info biz xyz tech site online page cloud blog news shop store wiki de uk us eu fr nl be ch at es it pt pl se no dk fi ie ca au nz jp kr cn in br mx ru ua tv fm gg ly".split(" "),
 );
@@ -361,17 +360,29 @@ md.renderer.rules.fence = (tokens, idx) => {
       code = lines.map(linkWholeLine).join("\n");
     }
   }
-  const label = PLAIN_FENCES.has(lang.toLowerCase()) ? "" : `<span class="code-lang">${safeLang}</span>`;
   const cols = isDiagram(lang, body) ? Math.max(...lines.map((l) => [...l].length)) : 0;
-  // A long block is clamped while it is written too, showing its newest
-  // lines, so it stops growing at the clamp instead of jumping back up to it
-  // when its fence closes.
+  // A long block is clamped while it is written too, showing its newest lines, so it stops
+  // growing at the clamp instead of jumping back up to it when its fence closes.
   const long = !cols && lines.length > CLAMP_LINES;
   const expand = long ? `<button class="code-expand" data-expand data-label="Show all ${lines.length} lines">Show all ${lines.length} lines</button>` : "";
+  // A command still being written counts as one line, so its box keeps its shape when it is done.
+  const named = !PLAIN_FENCES.has(lang.toLowerCase());
+  const one = lines.length === 1 && !cols && (!streamingFence || SHELL.has(lang.toLowerCase()));
+  const copy = `<button class="code-copy" data-copy>Copy</button>`;
+  const head = named && !one ? `<div class="code-head"><span>${langName(lang, safeLang)}</span>${copy}</div>` : "";
+  const shape = one ? " one" : named ? "" : " bare";
   const cls = cols ? " diagram" : long ? (streamingFence ? " clamped writing" : " clamped") : "";
   const style = cols ? ` style="--cols:${cols}"` : "";
-  return `<div class="codeblock${cls}"${style}><div class="code-tools">${label}<button data-copy>Copy</button></div><pre><code>${code}</code></pre>${expand}</div>`;
+  return `<div class="codeblock${shape}${cls}"${style}>${head}<pre><code>${code}</code></pre>${head ? "" : copy}${expand}</div>`;
 };
+
+const SHELL = new Set(["bash", "sh", "shell", "zsh", "console", "powershell", "pwsh", "ps1", "bat", "cmd"]);
+
+/** "TypeScript" for ts, once the highlighter is there to ask. */
+function langName(lang: string, safe: string): string {
+  const known = hljs?.getLanguage(lang)?.name?.split(",")[0];
+  return known ? escapeHtml(known) : safe;
+}
 
 const BOX = /[─-╿▀-▟]/g;
 
@@ -617,11 +628,8 @@ export function mdHtml(src: string, _rev: unknown, cache = true): string {
   return renderMarkdown(src, cache);
 }
 
-/** A reply in a thread as HTML, put together from its top-level blocks, each
- *  rendered on its own and cached. Streaming drew it the same way, so the
- *  saved reply reuses those blocks: the end of a turn renders nothing again
- *  and shows exactly what streamed. (A reply with link references keeps one
- *  render: a reference can point across blocks.) */
+/** A reply in a thread as HTML, put together from its top-level blocks, each rendered on its own
+ *  and cached. */
 export function replyHtml(src: string, _rev: unknown): string {
   if (src.length < 600 || /^ {0,3}\[[^\]]+\]:/m.test(src)) return renderMarkdown(src);
   const key = "\u0002" + src;
@@ -655,9 +663,7 @@ function fenceOpen(text: string): boolean {
 /** The streaming reply's top-level blocks, as this renderer parses it. */
 export function liveBlocks(text: string): string[] {
   const lines = text.split("\n");
-  // The reply only grows, and a block two back from the end is finished:
-  // parse again from there, not from the top, so each frame costs the size
-  // of the newest blocks rather than of the whole reply.
+  // Parses from two blocks back, not from the top: anything before that is finished.
   const from = text.startsWith(livePrev.text) && livePrev.starts.length > 2 ? livePrev.starts[livePrev.starts.length - 2] : 0;
   const tokens = md.parse(from ? lines.slice(from).join("\n") : text, {});
   const starts = [...livePrev.starts.slice(0, from ? livePrev.starts.length - 2 : 0), ...blockStarts(tokens, from)];
@@ -678,9 +684,7 @@ function blockStarts(tokens: { level: number; nesting: number; map: [number, num
   return out;
 }
 
-/** The live reply as HTML, one string per block. Every block but the last
- *  is finished and comes from the cache, so only the block being written is
- *  rendered again; the page patches just the blocks that changed. */
+/** The live reply as HTML, one string per block. */
 export function liveHtml(text: string, _rev: unknown): string[] {
   const blocks = liveBlocks(text);
   return blocks.map((b, i) => {
@@ -694,10 +698,8 @@ export function liveHtml(text: string, _rev: unknown): string[] {
   });
 }
 
-/** Keeps a container's children in step with a list of HTML blocks,
- *  replacing only the blocks whose HTML changed. Finished blocks keep their
- *  nodes, so selection, images and Copy state survive while the reply
- *  streams, and the children stay direct children (`p:last-child` holds). */
+/** Keeps a container's children in step with a list of HTML blocks, replacing only the blocks
+ *  whose HTML changed. */
 export function htmlBlocks(node: HTMLElement, blocks: string[]) {
   let shown: { html: string; nodes: Node[] }[] = [];
   const parse = (html: string): Node[] => {

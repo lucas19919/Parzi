@@ -34,9 +34,8 @@
   $: real = parsed.ok ? parsed.spec : null;
   $: title = real?.title ?? "";
 
-  // Entry: bars, histograms, progress and stat numbers grow from nothing,
-  // lines and sparks draw on, rows rise in turn, once the chart is in view.
-  // Updates: when only its numbers change, the chart eases to the new ones.
+  // Entry: bars, histograms, progress and stat numbers grow from nothing, lines and sparks draw
+  // on, rows rise in turn, once the chart is in view.
   const key = typeof spec === "string" ? spec : JSON.stringify(spec);
   const still = reduced() || seen.has(key);
   const grow = tweened(still ? 1 : 0, { duration: 900, easing: cubicOut });
@@ -135,15 +134,13 @@
     min-width: 0;
     margin: 1em 0;
     padding: 0;
-    border: none;
     background: transparent;
-    line-height: 1.4;
+    line-height: var(--lh);
   }
   .viz.bad {
-    padding: calc(var(--space) * 3) calc(var(--space) * 4);
-    border: 1px solid transparent;
+    padding: var(--inset);
     border-radius: var(--radius);
-    background: var(--fill);
+    background: var(--well);
   }
   /* Rows of lists, tables and timelines rise in turn the first time the
      chart is in view. Reduced motion skips it (theme.css). */
@@ -192,7 +189,7 @@
   }
   .why :global(svg) {
     margin-top: var(--space);
-    color: var(--warn-text);
+    color: var(--bad);
   }
   summary {
     display: inline-flex;
@@ -210,8 +207,8 @@
     margin: var(--space) 0 0;
     padding: calc(var(--space) * 2) calc(var(--space) * 3);
     overflow: auto;
-    background: var(--fill);
-    border-radius: var(--radius);
+    background: var(--top);
+    border-radius: var(--radius-ctl);
     font-family: var(--mono);
     font-size: var(--fs-xs);
     color: var(--muted);

@@ -124,9 +124,8 @@
   let saved = "";
   const imageCache = new Map<string, Promise<string | null>>();
 
-  // The thread before the last turn is built once per read of the store;
-  // the last turn, with what is arriving live, is built again as it grows.
-  // Keys are event indexes, so a live block keeps its key once saved.
+  // The thread before the last turn is built once per read of the store; the last turn, with
+  // what is arriving live, is built again as it grows.
   let headFor: ChatEvent[] | null = null;
   let headTurns: Turn[] = [];
   let headCut = -1;
@@ -153,9 +152,8 @@
   }
   $: firstShown = Math.max(0, turns.length - visibleTurns);
 
-  /** One mark per message you sent, for the dot column beside the thread:
-   *  its first line, amber while the agent waits on you after it, red when
-   *  that turn failed. Read with bind:marks. */
+  /** One mark per message you sent, for the dot column beside the thread: its first line, amber
+   *  while the agent waits on you after it, red when that turn failed. Read with bind:marks. */
   export let marks: { key: string; label: string; tone: "" | "wait" | "bad" }[] = [];
   const mine = (x: { session?: string } | null) => !!x && (!x.session || x.session === session);
   $: waitsOnYou = !!proposal || mine(question) || mine(approval) || mine(request) || !!terminal;
@@ -186,10 +184,8 @@
   const blocksOf = (turn: Element) => turn.querySelectorAll<HTMLElement>(".msg > *");
   const opening = (el: Element) => (el.textContent ?? "").slice(0, 60);
 
-  /** Where the reader is: the first turn still in view at the top of
-   *  `scroller`, and how far down into it the view starts. Inside a turn,
-   *  the paragraph there too: those above it only have a guessed height
-   *  until they are drawn, so a rebuilt turn is not as tall as it was. */
+  /** Where the reader is: the first turn still in view at the top of `scroller`, and how far
+   *  down into it the view starts. */
   export function placeOf(scroller: HTMLElement): Place | null {
     const top = scroller.getBoundingClientRect().top;
     for (const el of col?.querySelectorAll<HTMLElement>("[data-turn]") ?? []) {
@@ -208,9 +204,7 @@
     return null;
   }
 
-  /** Back to a place from placeOf, first showing earlier turns if it is
-   *  among them. Held there until what is around it has its real height,
-   *  or the reader scrolls; `yields`, also until anything else scrolls. */
+  /** Back to a place from placeOf, first showing earlier turns if it is among them. */
   export async function restore(scroller: HTMLElement, place: Place, yields = false) {
     const at = turns.findIndex((t) => t.key === place.key);
     if (at < 0) return;
@@ -286,17 +280,12 @@
     if (b.kind === "run") return atWork(b.blocks[b.blocks.length - 1]);
     return b.kind === "text" || b.kind === "thinking" || (b.kind === "group" && b.items.some((i) => i.running));
   }
-  /** The turn last sent or run in view. It has room under it, so the reply
-   *  fills empty space instead of pushing the view along, and its work stays
-   *  as it was drawn until the next message: folding it when the turn ends
-   *  would move the answer someone is reading. */
+  /** The turn last sent or run in view. */
   let freshKey = "";
   $: last = turns[turns.length - 1];
   $: if (last && (last === liveTurn || (last.user && !last.blocks.length))) freshKey = last.key;
 
-  // Live words are drawn again as saved ones when the agent goes on to
-  // something else or ends. What is out of view then has a guessed height
-  // until it is drawn, so the place is taken before and put back after.
+  // Live words are drawn again as saved ones when the agent goes on to something else or ends.
   let liveText = "";
   $: {
     const b = liveTurn?.blocks[liveTurn.blocks.length - 1];
@@ -710,18 +699,14 @@
     gap: calc(var(--space) * 3);
     min-width: 0;
     scroll-margin-top: calc(var(--space) * 6);
-    /* Turns out of view are not laid out or painted, so a long thread
-       costs a streaming reply nothing. The clip margin leaves room for a
-       wide table that reaches past the column. */
+    /* Turns out of view are not laid out or painted, so a long thread costs a streaming reply
+       nothing. The clip margin leaves room for a wide table that reaches past the column. */
     content-visibility: auto;
     contain-intrinsic-size: auto 400px;
     overflow-clip-margin: 240px;
   }
-  /* The latest message sits at the top of the view with room for the reply
-     under it. Both are laid over the page, not in it, so cards that follow
-     the turn stay right below it. A message taller than the view still gets
-     half a view under its last line. 100cqh leaves out the scroll box's own
-     foot, which is put back here. */
+  /* The latest message sits at the top of the view with room for the reply under it. Both are
+     laid over the page, not in it, so cards that follow the turn stay right below it. */
   .turn.room {
     position: relative;
     content-visibility: visible;
@@ -747,6 +732,12 @@
   }
   .turn + .turn {
     margin-top: calc(var(--space) * 4);
+  }
+  /* Lines of text sit in from the composer's edges, as a reply's do (theme.css). */
+  .work,
+  .actions,
+  .turn-error {
+    padding-inline: var(--inset);
   }
   .turn > .work + .work {
     margin-top: calc(var(--space) * -2);
@@ -774,15 +765,12 @@
   .bubble {
     min-width: 0;
     max-width: 100%;
-    padding: calc(var(--space) * 4);
-    background: var(--fill);
-    border: 1px solid transparent;
-    -webkit-backdrop-filter: var(--blur);
-    backdrop-filter: var(--blur);
+    padding: var(--inset);
+    background: var(--well);
     border-radius: var(--radius);
     color: var(--text);
     font-size: var(--fs-base);
-    line-height: 1.5;
+    line-height: var(--lh);
     overflow-wrap: break-word;
   }
   .bubble:has(p + p, pre, ul, ol, blockquote) {
@@ -830,7 +818,6 @@
     max-width: 280px;
     height: 26px;
     padding: 0 calc(var(--space) * 3);
-    border: 1px solid transparent;
     border-radius: var(--radius);
     background: var(--hover);
     color: var(--muted);
@@ -858,7 +845,6 @@
     min-width: 88px;
     max-width: 200px;
     object-fit: cover;
-    border: 1px solid transparent;
     border-radius: var(--radius);
   }
   .body {
@@ -869,7 +855,6 @@
   }
   .actions {
     height: var(--h-sm);
-    margin-left: calc(var(--space) * -1);
     display: flex;
     align-items: center;
     gap: calc(var(--space) * 2);
@@ -883,7 +868,6 @@
     justify-content: center;
     padding: 0;
     background: none;
-    border: none;
     border-radius: var(--radius-ctl);
     color: var(--muted);
     cursor: pointer;
@@ -897,7 +881,7 @@
   .when {
     flex: none;
     font-size: var(--fs-xs);
-    color: var(--faint);
+    color: var(--muted);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
     opacity: 0;
@@ -950,11 +934,8 @@
     display: flex;
     flex-direction: column;
     gap: calc(var(--space) * 3);
-    padding: calc(var(--space) * 3) calc(var(--space) * 4);
-    background: var(--fill);
-    border: 1px solid transparent;
-    -webkit-backdrop-filter: var(--blur);
-    backdrop-filter: var(--blur);
+    padding: var(--inset);
+    background: var(--well);
     border-radius: var(--radius);
     font-size: var(--fs-md);
     color: var(--text);
@@ -968,14 +949,15 @@
   }
   .ask-detail {
     max-height: 7.5em;
-    padding: calc(var(--space) * 2) calc(var(--space) * 3);
+    margin-inline: var(--hang);
+    padding: var(--pad);
     overflow: auto;
-    background: var(--fill);
-    border-radius: var(--radius);
+    background: var(--top);
+    border-radius: var(--radius-ctl);
     color: var(--text);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
-    line-height: 1.5;
+    line-height: var(--lh);
   }
   .ask-detail.mono {
     font-family: var(--mono);
@@ -983,15 +965,15 @@
   }
   .ask-note {
     font-size: var(--fs-sm);
-    color: var(--warn-text);
+    color: var(--accent);
   }
   .ask-raw {
     max-height: 160px;
-    margin: 0;
-    padding: calc(var(--space) * 2) calc(var(--space) * 3);
+    margin: 0 var(--hang);
+    padding: var(--pad);
     overflow: auto;
-    background: var(--fill);
-    border-radius: var(--radius);
+    background: var(--top);
+    border-radius: var(--radius-ctl);
     font-family: var(--mono);
     font-size: var(--fs-xs);
     color: var(--muted);
@@ -1000,12 +982,12 @@
     display: flex;
     align-items: center;
     gap: calc(var(--space) * 2);
+    margin: 0 var(--hang) var(--hang);
   }
   .raw-toggle {
     margin-left: auto;
     padding: var(--space) calc(var(--space) * 2);
     background: none;
-    border: none;
     border-radius: var(--radius-ctl);
     color: var(--muted);
     font: inherit;
@@ -1025,41 +1007,35 @@
   .ask-free {
     display: flex;
     gap: calc(var(--space) * 2);
+    margin: 0 var(--hang) var(--hang);
   }
   .ask-free input {
     flex: 1;
     min-width: 0;
-    padding: calc(var(--space) * 2) calc(var(--space) * 3);
-    background: var(--fill);
-    border: 1px solid transparent;
+    padding: var(--pad);
+    background: var(--top);
     border-radius: var(--radius-ctl);
     color: var(--text);
     font: inherit;
     font-size: var(--fs-md);
     outline: none;
   }
-  .ask-free input:focus {
-    background: var(--selected);
-  }
   .ask-free .btn {
     flex: none;
   }
   .btn.quiet {
     background: none;
-    border-color: transparent;
     color: var(--muted);
   }
   .btn.quiet:hover:not(:disabled) {
     background: var(--hover);
-    border-color: transparent;
     color: var(--text);
   }
   .earlier {
     align-self: center;
     margin: calc(var(--space) * 2) 0;
     padding: var(--space) calc(var(--space) * 3);
-    background: var(--fill);
-    border: 1px solid transparent;
+    background: var(--top);
     border-radius: var(--radius-ctl);
     color: var(--muted);
     font: inherit;
@@ -1068,6 +1044,6 @@
   }
   .earlier:hover {
     color: var(--text);
-    background: var(--fill-hover);
+    background: var(--press);
   }
 </style>

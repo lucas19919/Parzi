@@ -109,16 +109,16 @@
   }
   .base,
   .zero {
-    stroke: var(--line);
+    stroke: var(--edge);
     stroke-width: 1;
   }
   .mean {
-    stroke: var(--warn);
+    stroke: var(--text);
     stroke-width: 1;
     stroke-dasharray: 3 3;
   }
   .mean-tag {
-    fill: var(--warn);
+    fill: var(--text);
     font-size: var(--fs-xs);
   }
   .tick {

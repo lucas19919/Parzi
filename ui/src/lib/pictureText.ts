@@ -1,6 +1,4 @@
-// Pictures an agent writes into its reply as ![caption](path), on this
-// computer. They stand in the text where it put them. reply_pictures.rs reads
-// the same words to keep a copy of each with the session.
+// Pictures an agent writes into its reply as ![caption](path), on this computer.
 const CAPTION = String.raw`((?:[^\[\]\n]|\[[^\[\]\n]*\])*)`;
 // Folders with spaces and brackets are common on Windows, so the path goes on
 // to a closing bracket that follows a picture's ending.

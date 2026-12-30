@@ -7,9 +7,8 @@ export function limitsFor(windows: UsageWindow[], model: string): UsageWindow[] 
   return windows.filter((w) => !w.models?.length || (!!id && w.models.some((word) => id.includes(word))));
 }
 
-/** The plan limits an agent's own models are under: a window scoped to
- *  models it doesn't offer (Antigravity's Claude/GPT quota while it lists
- *  Gemini only) is left out. With no model list yet, all of them. */
+/** The plan limits an agent's own models are under: a window scoped to models it doesn't offer
+ *  (Antigravity's Claude/GPT quota while it lists Gemini only) is left out. */
 export function offeredLimits(windows: UsageWindow[], models: { id: string }[]): UsageWindow[] {
   if (!models.length) return windows;
   return windows.filter((w) => !w.models?.length || models.some((m) => w.models!.some((word) => m.id.toLowerCase().includes(word))));

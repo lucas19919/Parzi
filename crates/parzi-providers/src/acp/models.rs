@@ -33,14 +33,11 @@ pub fn cached_models(agent: &str) -> Vec<ModelInfo> {
         .unwrap_or_default()
 }
 
-/// How long a cached model list is trusted before it is quietly re-learned
-/// in the background. Launches are in the news the day they land; a day-old
-/// list is worth re-checking, and the check itself is throttled to this.
+/// How long a cached model list is trusted before it is quietly re-learned in the background.
 const MODEL_RELEARN_EVERY: Duration = Duration::from_secs(24 * 3600);
 
-/// True at most once per MODEL_RELEARN_EVERY per agent, when its cached
-/// model list is older than that. Missing or unreadable caches read as
-/// fresh here: an empty list already learns through the warm path.
+/// True at most once per MODEL_RELEARN_EVERY per agent, when its cached model list is older than
+/// that.
 pub(super) fn cache_stale(agent: &'static str) -> bool {
     static RELEARN_AT: OnceLock<Mutex<HashMap<&'static str, std::time::Instant>>> = OnceLock::new();
     let old = models_cache(agent)
@@ -130,9 +127,8 @@ pub(super) fn collapse_variants(models: Vec<ModelInfo>) -> Vec<ModelInfo> {
     out
 }
 
-/// The model id a turn runs: a family's variant at the chosen effort (or
-/// medium, or its lowest, when that effort isn't one it has); any other id
-/// as it is.
+/// The model id a turn runs: a family's variant at the chosen effort (or medium, or its lowest,
+/// when that effort isn't one it has); any other id as it is.
 pub(super) fn variant_for(models: &[ModelInfo], id: &str, effort: Option<&str>) -> Option<String> {
     let family = models.iter().find(|m| m.variants && m.id == id)?;
     let has = |e: &str| family.efforts.iter().any(|x| x == e);

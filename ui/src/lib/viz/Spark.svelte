@@ -91,7 +91,7 @@
   }
   .dot {
     fill: var(--text);
-    stroke: var(--panel);
+    stroke: var(--card);
     stroke-width: 2;
   }
 </style>

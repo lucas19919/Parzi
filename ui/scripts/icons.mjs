@@ -43,15 +43,8 @@ const MAP = {
   star: "star",
 };
 
-// Drawn here, not taken from Lucide: every icon in the top bar, and the
-// window's own buttons, on one grid so they read as one set.
-//
-// At 16px a grid unit is 2/3 of a pixel, and pixel k's centre is at
-// 0.75 + 1.5k. Every straight line runs along a pixel centre, so it draws as
-// one crisp 1px row. Every icon is an odd number of pixels wide and tall
-// around the same centre pixel (8, at 12.75), so none sits higher or lower
-// than its neighbours. Sizes: 11px for most, 9px for the window buttons,
-// fullscreen and +. tests/icons-grid.test.ts checks both rules.
+// Drawn here, not taken from Lucide: every icon in the top bar, and the window's own buttons, on
+// one grid so they read as one set.
 const CUSTOM = {
   menu: '<path d="M5.25 6.75h15" /><path d="M5.25 12.75h15" /><path d="M5.25 18.75h9" />',
   sessions: '<rect width="15" height="10.5" x="5.25" y="9.75" rx="3" /><path d="M8.25 5.25h9" />',
@@ -76,15 +69,6 @@ const CUSTOM = {
 };
 
 // ---- Fitting Lucide's 24px drawings onto the same grid ----------------
-//
-// A Lucide icon spans 2..22 on its grid. Scaled by 3/4 about the middle it
-// spans 5.25..20.25: the same 11px as ours. Every point a line starts, ends
-// or turns at is then moved to the nearest pixel centre (a tie goes toward
-// the middle, so nothing grows), and curve handles move with their point, so
-// straight lines come out crisp and curves keep their shape.
-//
-// The 12px set is made the same way on its own grid: two units a pixel,
-// centres on odd numbers, 9px across around pixel 6 (13).
 const R = { step: 1.5, base: 0.75, mid: 12.75 };
 const S = { step: 2, base: 1, mid: 13 };
 const LUCIDE_TO_R = (v) => 0.75 * v + 3.75;

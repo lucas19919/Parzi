@@ -1,11 +1,14 @@
 <script lang="ts">
   import { createEventDispatcher } from "svelte";
   import { isHex, normalizeHex } from "../theme";
+  import { tooltip } from "../tooltip";
 
   export let label = "";
   export let value = "#000000";
+  /** The colour can go back to being worked out from the others. */
+  export let auto = false;
 
-  const dispatch = createEventDispatcher<{ input: string }>();
+  const dispatch = createEventDispatcher<{ input: string; auto: void }>();
 
   let draft = value;
   $: draft = value;
@@ -25,14 +28,17 @@
   <span class="sw" style="background:{value}">
     <input type="color" value={isHex(value) ? normalizeHex(value) : "#000000"} on:input={fromPicker} aria-label="{label} colour" />
   </span>
-  <input
-    class="hex"
-    bind:value={draft}
-    on:change={fromText}
-    on:keydown={(e) => e.key === "Enter" && fromText()}
-    spellcheck="false"
-    aria-label="{label} hex"
-  />
+  <span class="field">
+    <input
+      class="tin hex"
+      bind:value={draft}
+      on:change={fromText}
+      on:keydown={(e) => e.key === "Enter" && fromText()}
+      spellcheck="false"
+      aria-label="{label} hex"
+    />
+    {#if auto}<button type="button" class="auto" use:tooltip={"Work it out from text and background"} on:click|preventDefault={() => dispatch("auto")}>Auto</button>{/if}
+  </span>
 </label>
 
 <style>
@@ -49,7 +55,7 @@
     height: 28px;
     overflow: hidden;
     border-radius: 50%;
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--scrim) 40%, transparent), 0 0 0 1px var(--line);
+    box-shadow: inset 0 0 0 1px var(--faint);
     cursor: pointer;
   }
   .sw input {
@@ -58,7 +64,6 @@
     width: 44px;
     height: 44px;
     padding: 0;
-    border: none;
     opacity: 0;
     cursor: pointer;
   }
@@ -72,25 +77,29 @@
     font-size: var(--fs-md);
     font-weight: 500;
   }
-  /* The same box as the font fields: the control column, one field tall. */
-  .hex {
+  .field {
+    position: relative;
     flex: none;
-    box-sizing: border-box;
     width: var(--w-ctl);
+  }
+  .hex {
+    box-sizing: border-box;
+    width: 100%;
     height: var(--h-field);
-    padding: 0 calc(var(--space) * 2);
-    background: var(--fill);
-    border: 1px solid transparent;
-    border-radius: var(--radius-ctl);
-    outline: none;
-    color: var(--muted);
-    font-family: var(--mono), ui-monospace, monospace;
-    font-size: var(--fs-sm);
+    font-variant-numeric: tabular-nums;
     text-transform: uppercase;
   }
-  .hex:focus {
-    background: var(--selected);
-    box-shadow: none;
+  /* In the field, so every swatch and field lines up with the next row's. */
+  .auto {
+    position: absolute;
+    inset: 0 0 0 auto;
+    padding: 0 var(--pad);
+    background: none;
+    color: var(--muted);
+    font-size: var(--fs-sm);
+    cursor: pointer;
+  }
+  .auto:hover {
     color: var(--text);
   }
 </style>

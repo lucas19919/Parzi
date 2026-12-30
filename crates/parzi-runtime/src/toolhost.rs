@@ -282,9 +282,8 @@ impl ToolHost {
                     Ok(p) => p,
                     Err(e) => return (false, format!("plan.write: {e}")),
                 };
-                // With a person to answer, a proposal waits on the session
-                // and this turn ends, instead of holding the call open. With
-                // nobody to ask, it saves.
+                // With a person to answer, a proposal waits on the session and this turn ends,
+                // instead of holding the call open. With nobody to ask, it saves.
                 if bool_arg(args, "propose") == Some(true) && self.p.asker.is_some() {
                     return self.propose_plan(&payload);
                 }

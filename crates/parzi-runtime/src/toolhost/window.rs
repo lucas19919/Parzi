@@ -203,10 +203,7 @@ impl ToolHost {
         (true, page_text(&v))
     }
 
-    /// Parzi's own window, used like a person uses it. The window answers
-    /// with text for the agent, or asks for the person's yes first when a
-    /// click or action would delete, remove, reset or sign out; that yes is
-    /// asked in every mode.
+    /// Parzi's own window, used like a person uses it.
     pub(super) async fn execute_app(&self, id: &str, name: &str, args: &Value) -> (bool, String) {
         let mut body = match args {
             Value::Object(o) => Value::Object(o.clone()),
@@ -263,6 +260,7 @@ impl ToolHost {
                     "outline",
                     "wallpaper",
                     "cards",
+                    "vignette",
                     "dither",
                     "dither_size",
                 ] {

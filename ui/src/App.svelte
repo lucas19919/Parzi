@@ -4,7 +4,7 @@
   import { fade } from "svelte/transition";
   import { api, brain, deskSync, type ChatEvent } from "./lib/api";
   import { defineActions } from "./lib/actions";
-  import { familyActive as familyActiveOf, heldRowsOf, keepThread, problemReportUrl, recentFolderOf, restedThreads, settingsSectionFor, whereNow as whereNowOf } from "./lib/appRules";
+  import { familyActive as familyActiveOf, heldRowsOf, keepThread, problemReportUrl, recentFolderOf, restedThreads, settingsSectionFor, whereNow as whereNowOf, type CoverKind } from "./lib/appRules";
   import { runDeskCmd, type DeskHost } from "./lib/deskCommands";
   import { createOpeners } from "./lib/openers";
   import { navigatePage, pageEventHandler, recoverPage } from "./lib/pageEvents";
@@ -26,7 +26,7 @@
     bindComposerFocus, infoDefault, infoWidth, narrow, notePaneView, paneAdd, paneClose,
     paneSubagent, paneContext, paneDocs, paneForgetTerminals, paneMeetsInfo, paneNewTab, paneOpenFile, panes,
     paneShell, paneTerminal, showTerminal,
-    paneWidth, pickPane, resizePane, setPaneMode, toggleInfo, togglePane, DRAWER_ROOM, INFO_MAX, INFO_MIN, PANE_MAX, PANE_MIN,
+    paneWidth, pickPane, resizePane, setPaneMode, togglePane, DRAWER_ROOM, INFO_MAX, INFO_MIN, PANE_MAX, PANE_MIN,
   } from "./lib/paneStore";
   import { nextOf, terminalNotice } from "./lib/noticeRules";
   import { forget, showWaiting, watchNotices } from "./lib/notices";
@@ -41,7 +41,6 @@
   import PageView from "./lib/PageView.svelte";
   import BackCorner from "./lib/BackCorner.svelte";
   import ArtifactCard from "./lib/widgets/ArtifactCard.svelte";
-  import Onboarding from "./lib/Onboarding.svelte";
   import { onboarded } from "./lib/browserData";
   import { activeId, bindTabHooks, closeTab, moveStripTab, patchTab, selectTab, tabs, tabsKey } from "./lib/tabStore";
   import StageCover from "./lib/StageCover.svelte";
@@ -77,7 +76,8 @@
   let bg = readStore("parzi.bg.last") ?? "";
   $: writeStore("parzi.bg.last", bg);
   // Surfaces are glass over a picture and matte without one (theme.css).
-  $: document.documentElement.toggleAttribute("data-wallpaper", !!bg);
+  // A web page's tab shows no picture, so there they are matte too.
+  $: document.documentElement.toggleAttribute("data-wallpaper", !!bg && tab.kind !== "page");
 
   $: sessionMarks.set(
     Object.fromEntries<SessionMark>([
@@ -128,9 +128,6 @@
   let omnibar: Omnibar;
   let page: PageView;
   let immersive = false;
-  let setupOpen = false;
-  let setupStep = 0;
-  let setupServer = false;
   // The session lifecycle lives in lib/sessionController; the window shows
   // its state and lends it the composer, scrolling and what is in view.
   $: ({ shown, meta, stored, live, approvals, questions, requests, unseen, context, compacting, closing, sends } = $session);
@@ -220,8 +217,8 @@
     project = ctx?.project ? { slug: ctx.project.slug, title: ctx.project.title, tokens: ctx.tokens } : null;
   }
 
-  // Settings and Sessions cover the session tab; pages and files are tabs.
-  let cover: "settings" | "sessions" | null = null;
+  // Settings, Sessions and the setup cover the session tab; pages and files are tabs.
+  let cover: CoverKind | null = null;
   let coverFor = "";
   $: coverOn = cover !== null && tab.kind === "session" && $activeId === coverFor;
   // Home with its side pane open is a card like a session: the picture dims behind it.
@@ -229,10 +226,7 @@
   $: overArt = showWallpaper && !!bg;
   $: onHome = showWallpaper;
 
-  /* For a moment after the window comes to or leaves Home (or Home goes
-     onto or off the wallpaper), the glass, the outlines and the colours
-     ease to their new look (.art-shift) instead of switching at once,
-     alongside the picture's fade (DefaultArt). */
+  /* Eases glass and colours alongside the picture's fade when Home comes or goes (.art-shift). */
   let artShift = false;
   let wasHome = "false:false";
   let artShiftTimer: ReturnType<typeof setTimeout> | undefined;
@@ -268,27 +262,19 @@
     return draft.id;
   }
 
-  function showCover(kind: "settings" | "sessions") {
+  function showCover(kind: CoverKind) {
     const id = sessionHost();
     cover = kind;
     coverFor = id;
     if ($activeId !== id) selectTab(id);
   }
 
-  $: sessionProject = (hasSession ? meta?.project : "") || sideMeta?.project || project?.slug || "";
+  $: sessionProject = (hasSession ? meta?.project : "") || project?.slug || "";
   $: projectTitle = project && project.slug.toLowerCase() === sessionProject.toLowerCase() ? project.title : "";
-  // Browser tabs get the standalone info column on their own: there is not always a
-  // session behind a page, so the column shows the current context instead
-  // of waiting for one.
-  $: pageOwner = tab.kind === "page" ? (tab.owner ?? tab.group ?? null) : null;
-  $: pageOwnerMeta = pageOwner ? (threads.find((t) => t.id === pageOwner) ?? null) : null;
-  $: sideId = pageOwner ?? shown ?? "";
-  $: sideMeta = pageOwnerMeta ?? meta;
+  $: sideId = shown ?? "";
 
-  // One right-hand pane per tab, kept by lib/paneStore: browser pages,
-  // project files, opened files and the plan, and how the pane shows
-  // (closed, docked or maximized). Sessions, Home and an open file each
-  // have one; a session's, and a page tab's, has the pinned Session info.
+  // One right-hand pane per tab, kept by lib/paneStore: browser pages, project files, opened
+  // files and the plan, and how the pane shows (closed, docked or maximized).
   bindComposerFocus(() => omnibar?.focus());
   bindTabHooks({
     selected(next) {
@@ -304,7 +290,7 @@
     sessionExists: (id) => /^[a-z]:/.test(id) || threads.some((t) => t.id === id),
     openSession: (id) => openSession(id),
     openPage: (url) => openPage(url),
-    hasInfo: (t) => (t.id === $activeId ? paneHasInfo : t.kind === "page" || (t.kind === "session" && !!t.sessionId)),
+    hasInfo: (t) => (t.id === $activeId ? paneHasInfo : t.kind === "session" && !!t.sessionId),
   });
   // Read here, not back from the store: a store set in a $: block reaches
   // the blocks before it in the same update too late.
@@ -314,21 +300,20 @@
   // An open file reads like a session with the composer away: the same card, the same pane.
   $: fileTab = tab.kind === "artifact" && !!tab.file && !!tab.doc;
   $: fileFolder = fileTab ? (threads.find((t) => t.id === tab.group)?.cwd ?? tab.cwd ?? (tab.filePath ?? "").replace(/[\/][^\/]*$/, "")) : "";
-  // Sessions, Home and files have a pane of tabs; a page tab's pane holds
-  // only Session info for the session behind it.
+  // Sessions, Home and files have a pane of tabs; a page's tab has none.
   $: paneHere = tab.kind === "session" || fileTab;
   $: pageStage = tab.kind === "page";
   $: sessionHasInfo = tab.kind === "session" && (hasSession || coverOn);
   // Home has the info too (where a new session would run), but its pane
   // stays folded until opened, and opens on that info.
   $: homeInfo = tab.kind === "session" && !sessionHasInfo && !tab.filePath;
-  $: paneHasInfo = sessionHasInfo || pageStage || homeInfo;
-  $: paneKey = paneHere || pageStage ? tab.id : "";
+  $: paneHasInfo = sessionHasInfo || homeInfo;
+  $: paneKey = paneHere ? tab.id : "";
   $: paneContext.set({ key: paneKey, here: paneHere, hasInfo: paneHasInfo, quiet: homeInfo });
-  // A session or page shown takes the info default as its own choice; Home
+  // A session shown takes the info default as its own choice; Home
   // turning into a session drops a fold made on Home.
   let infoMet = "";
-  $: meetInfo(tab.id, tab.kind === "page" || (tab.kind === "session" && hasSession));
+  $: meetInfo(tab.id, tab.kind === "session" && hasSession);
   function meetInfo(key: string, has: boolean) {
     const tag = has ? key : `bare:${key}`;
     if (tag === infoMet) return;
@@ -343,9 +328,8 @@
   $: paneShowingInfo = paneHasInfo && pane.active === INFO_TAB;
   $: paneShown = mode !== "closed";
   // Too narrow to sit beside the stage, a docked pane floats over it as a
-  // drawer. Over a page tab the native page gives way to its snapshot.
+  // drawer.
   $: paneDrawer = isNarrow && mode === "docked";
-  $: setOverlay("pane-drawer", paneDrawer && pageStage);
   $: paneMax = mode === "maximized";
   $: infoShown = paneShown && paneShowingInfo;
   // Home with the pane folded: no card, only the composer on the picture.
@@ -354,10 +338,8 @@
   // The pane's left edge, from the window's right: its width, the card's border and margin.
   $: paneSpan = (paneDrawer ? Math.min(activePaneWidth, innerWidth - DRAWER_ROOM) : activePaneWidth) + 1 + 8;
   $: shift = Math.round((paneShown && !paneDrawer ? activePaneWidth : 0) / 2);
-  // The pane opening or closing moves the thread's column by half its width
-  // in one layout; slide it there from where it was, on the composer's pace,
-  // so the text and the composer travel together. Only the pane toggling on
-  // the same session: a tab switch or a resize drag moves at once.
+  // Slides the thread along with the composer when the pane toggles. A tab switch or a resize
+  // moves at once.
   let workareaEl: HTMLElement | null = null;
   let glideFrom = { open: paneShown, shift, key: paneKey, id: shown };
   $: glideThread(paneShown, shift, paneKey, shown);
@@ -400,15 +382,14 @@
   // The pane's page leaves the screen with its PageView; the native view must go too.
   $: notePaneView(paneShown && paneActive?.kind === "browser", pageVisible);
 
-  // Terminals that agents and setups open go to the pane of the session (or,
-  // for a setup, the tab in front) by themselves; those that are gone leave
-  // it. After the update that brought them: it reads and sets the panes.
-  $: $terminalList, $terminalsKnown, $panes, $tabs, paneKey, setupOpen, queueMicrotask(tendTerminals);
+  // Terminals that agents and setups open go to the pane of the session (or, for a setup, the
+  // tab in front) by themselves; those that are gone leave it.
+  $: $terminalList, $terminalsKnown, $panes, $tabs, paneKey, queueMicrotask(tendTerminals);
   function tendTerminals() {
     if (!$terminalsKnown) return;
     const hasInfo = (key: string) => {
       const t = $tabs.find((x) => x.id === key);
-      return key === paneKey ? paneHasInfo : t?.kind === "page" || (t?.kind === "session" && !!t.sessionId);
+      return key === paneKey ? paneHasInfo : t?.kind === "session" && !!t.sessionId;
     };
     paneForgetTerminals(new Set($terminalList.map(paneIdOf)), hasInfo);
     const placed = new Set(Object.values($panes).flatMap((p) => p.items.map((i) => i.id)));
@@ -417,7 +398,7 @@
       const home = t.session
         ? ($tabs.find((x) => x.kind === "session" && !x.pane && x.sessionId === t.session)?.id ??
           Object.keys($panes).find((k) => $panes[k].items.some((i) => i.session === t.session)))
-        : paneHere && !setupOpen ? paneKey : "";
+        : paneHere ? paneKey : "";
       if (home) paneTerminal(t, home);
     }
     // A shell the person left with `exit` takes its tab along; one that
@@ -477,19 +458,19 @@
     session: sideId,
     project: sessionProject,
     projectTitle,
-    folder: pageStage ? (sideMeta?.cwd ?? "") : folder,
-    branch: pageStage ? (sideMeta?.branch ?? "") : branch,
-    remoteHost: !pageStage && remoteOn ? ($remoteInfo?.host ?? "") : "",
-    remoteAvailable: pageStage ? "" : ($remoteInfo?.host ?? ""),
-    contextUsed: pageStage ? 0 : context.used,
-    contextLimit: pageStage ? 0 : context.limit,
+    folder,
+    branch,
+    remoteHost: remoteOn ? ($remoteInfo?.host ?? "") : "",
+    remoteAvailable: $remoteInfo?.host ?? "",
+    contextUsed: context.used,
+    contextLimit: context.limit,
     compacting: !!compacting && compacting === sideId,
-    streaming: pageStage ? !!sideId && working.has(sideId) : streaming,
+    streaming,
     threads,
     running: working,
     approvals,
     questions: asks,
-    subagents: pageStage ? [] : subagents,
+    subagents,
   };
   function branchChanged(name: string) {
     branch = name;
@@ -529,18 +510,6 @@
     }
   }
 
-  function openRemoteSetup() {
-    setupStep = 2;
-    setupServer = true;
-    setupOpen = true;
-  }
-
-  function openSetup() {
-    setupStep = 0;
-    setupServer = false;
-    setupOpen = true;
-  }
-
   async function loadBranch(dir: string) {
     const name = dir ? await api.gitBranch(dir).catch(() => "") : "";
     if (dir === folder) branch = name;
@@ -550,8 +519,6 @@
   const follow = follower((below) => (moreBelow = below));
 
   // The dot column beside the thread: one dot per message you sent.
-  // Sessions whose threads stay built, the one in front first; each keeps
-  // the props it last showed with, so a hidden one doesn't change.
   const KEEP = 3;
   type Mark = { key: string; label: string; tone: "" | "wait" | "bad" };
   let keptIds: string[] = [];
@@ -838,7 +805,7 @@
     selectTab($activeId);
     void hydrateRestoredFiles();
     void drainPendingFiles();
-    if (!$onboarded) setupOpen = true;
+    if (!$onboarded) openSettings("setup");
     void warmPages();
     const unClear = provideClearSessions(clearFinishedSessions);
     const unUsage = pollUsage();
@@ -901,10 +868,6 @@
       on:newTab={newSession}
       on:manager={toggleManager}
       on:settings={toggleSettings}
-      panelable={tab.kind === "page"}
-      panelOpen={pageStage && paneShown}
-      panelCount={familyActive}
-      on:panel={() => toggleInfo()}
       paneSpan={paneShown ? paneSpan : 0}
       {paneKey}
     >
@@ -913,7 +876,6 @@
         {pane}
         pages={panePages}
         hasInfo={paneHasInfo}
-        infoOnly={pageStage}
         infoCount={familyActive}
         maximized={paneMax}
         on:pick={(e) => pickTab(e.detail.id)}
@@ -928,9 +890,9 @@
     <main>
     <FindBar bind:this={findBar} open={findOpen} target={findTarget} rev={findRev} on:close={() => (findOpen = false)} />
     {#if tab.kind === "artifact" && tab.file && !tab.doc}
-      <div class="fill col"></div>
+      <div class="fill col sheet"></div>
     {:else if tab.kind === "artifact" && tab.doc && !tab.file}
-      <div class="fill col ghost" in:fade={{ duration: DUR }}>
+      <div class="fill col" in:fade={{ duration: DUR }}>
         <PanelHeader title={tab.title} on:close={() => closeTab($activeId)} />
         {#key `${tab.id}:${tab.doc.version}`}
           <ArtifactCard data={tab.doc} reader />
@@ -939,15 +901,16 @@
     {:else}
       <!-- One stage for Home, sessions, files and pages: the card and its side
            pane stay mounted as tabs change and the pane opens or closes. -->
-      {#if paneKey}
+      {#if paneKey || pageStage}
         <div class="stagerow" out:fade|local={{ duration: motion.duration }}>
-          <div class="stage-card" class:bare={bareStage}>
+          <div class="stage-card" class:sheet={!bareStage} class:bare={bareStage}>
             {#if pageStage}
             <div class="page-host">
               {#key tab.id}
                 <PageView
                   bind:this={page}
                   {tab}
+                  flush
                   {immersive}
                   on:navigate={(e) => navigatePage(tab.id, e.detail.url)}
                   on:error={(e) => toast(e.detail.text, true)}
@@ -974,8 +937,7 @@
                 {threads}
                 {motion}
                 bind:section={settingsSection}
-                on:setupRemote={openRemoteSetup}
-                onSetup={openSetup}
+                on:close={clearCover}
                 onReport={reportProblem}
                 on:openSession={(e) => {
                   clearCover();
@@ -1002,9 +964,8 @@
               {/key}
             {/if}
             {#if keptIds.length}
-            <!-- The last few sessions read, each in its own scroll box: the
-                 one in front shows, the rest wait hidden with their layout
-                 kept, so going back to one is a reveal, not a rebuild. -->
+            <!-- The last few sessions stay laid out but hidden, so going back to one is a
+                 reveal, not a rebuild. -->
             <div class="workarea" class:away={!threadUp} style:--dock="{dockHeight}px" bind:this={workareaEl}>
               {#if threadUp && threadMarks.length >= 2}
                 <DotNav
@@ -1074,7 +1035,7 @@
               open={paneShown}
               maximized={paneMax}
               joined={!bareStage}
-              handle={!pageStage}
+              handle={paneHere}
               drawer={isNarrow && !paneMax}
               key={paneKey}
               on:reveal={() => togglePane(true)}
@@ -1181,10 +1142,6 @@
 
   <ImageViewer />
 
-  {#if setupOpen}
-    <Onboarding startStep={setupStep} server={setupServer} on:close={() => (setupOpen = false)} />
-  {/if}
-
   <Toasts
     chrome={toastsUp}
     on:open={(e) => {
@@ -1208,19 +1165,15 @@
   :global(html.parzi-maximized) .shell {
     border-radius: 0;
   }
-  /* The card look is one set of values for all of
-     Parzi (theme.css, --surface and --blur); on Home it
-     eases as it changes. */
-  .on-home :global(:is(.info .card, .pane .card, .reader .card, .ob .box)) {
+  /* The card look is one set of values for all of Parzi (theme.css, --surface and --blur); on
+     Home it eases as it changes. */
+  .on-home :global(:is(.sheet, .ob .box)) {
     transition:
-      background var(--dur) ease,
-      border-color var(--dur) ease;
+      background var(--dur) ease;
   }
-  /* Onto or off the wallpaper: colours ease over about the picture's fade,
-     so glass turns solid and outlines come in rather than snap. The blur
-     behind the glass switches at once: easing it re-blurs the window under
-     every card on every frame, which is what made switching stutter. */
-  .art-shift :global(:is(.info .card, .pane .card, .reader .card, .ob .box, .tabs .tab, .panel-btn, .info .card .btn)) {
+  /* Onto or off the wallpaper: colours ease over about the picture's fade, so glass turns solid
+     and outlines come in rather than snap. */
+  .art-shift :global(:is(.sheet, .ob .box, .top-tab)) {
     transition:
       background var(--dur-slow) var(--ease-even),
       border-color var(--dur-slow) var(--ease-even),
@@ -1229,33 +1182,12 @@
   }
   /* On Home the open tab is the composer's glass, blur included;
      elsewhere it is the session card's, which has none. Both have the edge. */
-  .on-home :global(.topbar :is(.tabs .tab.active, .tabs .tab:hover)) {
+  .on-home :global(.tabs .top-tab:is(.active, :hover)) {
     -webkit-backdrop-filter: var(--blur);
     backdrop-filter: var(--blur);
   }
-  .on-home :global(.topbar .tabs .tab.active) {
-    background: var(--surface-float);
-  }
-  /* Light theme over the picture: the title bar is a strip of the same
-     glass as the cards, so dark tab titles read on any picture without a
-     white fade over it. */
-  :global(html[data-tone="light"]) .over-art :global(.topbar) {
-    background: color-mix(in srgb, var(--card) 60%, transparent);
-    -webkit-backdrop-filter: var(--blur);
-    backdrop-filter: var(--blur);
-  }
-  /* Light theme, text straight on the picture: the full text colour instead
-     of grey, with a hairline edge in the page colour, not a glow. */
-  :global(html[data-tone="light"]) .over-art :global(.topbar),
-  :global(html[data-tone="light"]) .over-art :global(.ob .where) {
-    --muted: var(--text);
-  }
-  :global(html[data-tone="light"]) .over-art :global(.tabs .tab),
-  :global(html[data-tone="light"]) .over-art :global(.ob .where) {
-    text-shadow: 0 0 1px color-mix(in srgb, var(--bg) 70%, transparent);
-  }
-  :global(html[data-tone="light"]) .over-art :global(.topbar svg) {
-    filter: drop-shadow(0 0 1px color-mix(in srgb, var(--bg) 70%, transparent));
+  .on-home :global(.tabs .top-tab.active) {
+    background: var(--surface-raised);
   }
 
   main {
@@ -1278,16 +1210,9 @@
     display: flex;
     margin: 0 var(--gap);
     overflow: hidden;
-    background: var(--surface);
-    border: 1px solid var(--edge);
-    border-bottom: none;
-    border-radius: var(--radius) var(--radius) 0 0;
   }
   .fill.col {
     flex-direction: column;
-  }
-  .fill.ghost {
-    background: none;
   }
   .stagerow {
     flex: 1;
@@ -1303,10 +1228,6 @@
     display: flex;
     margin: 0 var(--gap);
     overflow: hidden;
-    background: var(--surface);
-    border: 1px solid var(--edge);
-    border-bottom: none;
-    border-radius: var(--radius) var(--radius) 0 0;
     animation: enter var(--dur-slow) var(--ease-out);
     /* Colours ease; the margins snap, as easing them lays the whole thread
        out again on every frame. */
@@ -1314,8 +1235,6 @@
   }
   /* Home: no card behind the composer, only the pane's own glass on the right. */
   .stage-card.bare {
-    background: none;
-    border-color: transparent;
     margin-left: 0;
     margin-right: 0;
   }
@@ -1353,14 +1272,10 @@
     container-type: inline-size;
   }
 
-  /* In a session the composers and the pane's handle sit on the session's
-     card, over a picture that is blurred already: solid there, not frosted.
-     Frosting them made the GPU redraw and re-blur everything behind them on
-     each change of layout (a pane opening, a tab switch): a few hundred ms
-     a time. Home keeps its frost over the sharp picture. */
-  .composer.docked :global(.ob .box),
-  .stagerow :global(aside.pane .ob .box),
-  .stagerow :global(aside.pane .edge) {
+  /* In a session the composers sit on the session's card, over a picture that is blurred
+     already: solid there, not frosted. */
+  .composer.docked :global(:is(.ob .box, .queue)),
+  .stagerow :global(aside.pane :is(.ob .box, .queue)) {
     background: var(--raised);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
@@ -1377,16 +1292,16 @@
     content-visibility: hidden;
   }
   .scroll {
+    --foot: calc(var(--dock) + var(--space) * 8 - var(--tuck));
     flex: 1;
+    margin-bottom: var(--tuck);
     overflow-x: hidden;
     overflow-y: auto;
     container-name: thread-scroll;
     container-type: size;
     padding-bottom: var(--foot);
     user-select: text;
-    /* The picture behind a session is blurred already, so cards in the
-       thread stay plain glass: frosting them again re-blurs every one on
-       every scrolled frame, which halved the frame rate while following. */
+    /* The picture is blurred already. Frosting cards in the thread again halved the frame rate. */
     --blur: none;
   }
 

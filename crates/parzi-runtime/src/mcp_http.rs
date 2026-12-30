@@ -102,9 +102,8 @@ impl HttpConn {
         self.protocol = Some(v.to_string());
     }
 
-    /// Sends one message; the answer to it when it is a request. When the
-    /// server has ended the session, a new one is started and the message
-    /// sent once more.
+    /// Sends one message; the answer to it when it is a request. When the server has ended the
+    /// session, a new one is started and the message sent once more.
     pub fn send(&mut self, msg: &Value, timeout: Duration) -> Result<Option<Value>, HttpError> {
         if msg.get("method").and_then(Value::as_str) == Some("initialize") {
             self.init = Some(msg.clone());

@@ -1371,9 +1371,8 @@ async fn post_usage_stall_flushes_reply_and_marks_connection_stalled() {
 
 #[tokio::test]
 async fn a_read_left_open_does_not_hold_a_written_reply() {
-    // Antigravity reports its view_file calls finished only when the
-    // prompt ends. When it then wedges after the reply, the open read
-    // must not keep the turn alive until the idle cap.
+    // Antigravity reports its view_file calls finished only when the prompt ends. When it then
+    // wedges after the reply, the open read must not keep the turn alive until the idle cap.
     let (ours, theirs) = tokio::io::duplex(1 << 16);
     let server = tokio::spawn(async move {
         let (r, mut w) = tokio::io::split(theirs);
@@ -1486,10 +1485,8 @@ async fn post_usage_settle_waits_while_tool_is_still_running() {
     server.await.unwrap();
 }
 
-/// Antigravity's own traffic, as probed: the subagent call reports done at
-/// once, the agent says it is waiting and reports usage, then goes quiet
-/// while its subagents think; or it sends a command to the background and
-/// narrates while it runs. Neither silence is a wedge.
+/// Antigravity goes quiet while its subagents or background commands run. That silence is not a
+/// wedge.
 async fn quiet_while_working(lead: Vec<Value>) -> (Result<TurnEnd, ProviderError>, Opened) {
     let (ours, theirs) = tokio::io::duplex(1 << 16);
     let server = tokio::spawn(async move {
@@ -1855,9 +1852,8 @@ async fn antigravity_live_keeps_the_agent_after_a_stop() {
     drop_parked();
 }
 
-/// Runs one turn on a small agent in Node that quits on `dies_on` the first
-/// `deaths` times it is started. Says how the turn ended, how often the agent
-/// was started, and what the thread was told.
+/// Runs one turn on a small agent in Node that quits on `dies_on` the first `deaths` times it is
+/// started.
 async fn turn_on_dying_agent(
     name: &str,
     dies_on: &str,

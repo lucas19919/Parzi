@@ -305,11 +305,11 @@ fn purge_spares_live_runs_and_the_ancestors_they_report_to() {
 }
 
 #[test]
-fn theme_emits_css_vars_with_a_neutral_default() {
+fn theme_emits_css_vars_with_the_journal_as_default() {
     let t = Theme::default();
     assert_eq!(t.background.image, "");
     let css = t.to_css_vars();
-    assert!(css.contains("--accent:#E8E8E8"), "the graphite default");
+    assert!(css.contains("--accent:#9FB4C7"), "the journal");
     assert!(!css.contains("--bg-blur:"), "no wallpaper grade vars");
 }
 

@@ -26,12 +26,11 @@
 </div>
 
 <style>
-  /* The other corner of the page bar: a pill's height, 12px from the top
-     and the side like the first tab, so both corners read the same. */
+  /* The other corner of the page bar, as far in as the first tab. */
   .stage-corner {
     position: absolute;
-    top: calc(var(--space) * 3);
-    right: calc(var(--space) * 3);
+    top: calc(var(--space) * 2);
+    right: calc(var(--space) * 2);
     z-index: 6;
     display: flex;
     align-items: center;
@@ -40,6 +39,6 @@
   .corner-btn {
     width: var(--h);
     height: var(--h);
-    border-radius: 50%;
+    border-radius: var(--radius-ctl);
   }
 </style>

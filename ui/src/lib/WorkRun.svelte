@@ -8,10 +8,8 @@
   import { runFolds, type RunPart } from "./timeline";
   import { runLine } from "./toolWords";
 
-  /** A stretch of work between two pieces of text. With one group it is
-   *  that group; from the second group on, one line folds them all. The
-   *  parts stay the same components throughout, so the stretch never
-   *  redraws itself as it grows. */
+  /** A stretch of work between two pieces of text. With one group it is that group; from the
+   *  second group on, one line folds them all. */
   export let blocks: RunPart[] = [];
   /** The newest thing in a running turn: open while it works, shut after. */
   export let live = false;
@@ -70,7 +68,7 @@
   .bad {
     flex: none;
     font-size: var(--fs-sm);
-    color: var(--bad-text);
+    color: var(--bad);
   }
   /* Under a line the groups sit on one rail, as a group's steps do. The
      rail eases in, so the parts move over rather than jump. */

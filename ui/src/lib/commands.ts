@@ -1,3 +1,4 @@
+import type { CoverKind } from "./appRules";
 import { get } from "svelte/store";
 import type { AppAction } from "./actions";
 import { api } from "./api";
@@ -12,9 +13,7 @@ import { cycledTab, keyName, tabNamed } from "./keys";
 export { cycledTab, keyName, tabNamed };
 import { applyThemeCss, refreshBackground } from "./theme";
 
-/** Parzi's keyboard shortcuts and the actions agents (and the command line)
- *  run by name. What they act on that is the window's own (find, covers,
- *  full screen, the composer) comes through a CommandHost. */
+/** Parzi's keyboard shortcuts and the actions agents (and the command line) run by name. */
 
 export interface CommandHost {
   tab(): Tab;
@@ -46,7 +45,7 @@ export interface CommandHost {
   openSession(id: string): void;
   openFile(path: string): Promise<void>;
   openSettings(section: string): void;
-  showCover(kind: "settings" | "sessions"): void;
+  showCover(kind: CoverKind): void;
   composer(): TabComposerState;
   composerChanged(): void;
 }
@@ -166,7 +165,7 @@ export function appActions(h: CommandHost): AppAction[] {
     {
       id: "settings.open",
       title: "Open Settings at a page",
-      args: [{ name: "section", type: "string", choices: ["general", "projects", "providers", "connections", "appearance"] }],
+      args: [{ name: "section", type: "string", choices: ["general", "projects", "providers", "connections", "appearance", "setup"] }],
       run: (a) => {
         h.openSettings(String(a.section ?? "general"));
         return `Opened Settings, ${a.section ?? "general"}. Use app_screen to see its controls.`;

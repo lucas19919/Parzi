@@ -83,9 +83,9 @@
     flex-wrap: wrap;
     gap: var(--space);
     min-width: 0;
-    margin: 0 0 calc(var(--space) * 2) calc(var(--space) * 3);
+    margin: 0 0 calc(var(--space) * 2) var(--inset);
     font-size: var(--fs-sm);
-    line-height: 1.4;
+    line-height: var(--lh);
     color: var(--muted);
   }
   .where-name,
@@ -95,10 +95,9 @@
     padding: 0;
     overflow: hidden;
     background: none;
-    border: none;
     color: var(--text);
     font: inherit;
-    font-weight: 600;
+    font-weight: 500;
     line-height: inherit;
     text-overflow: ellipsis;
     white-space: nowrap;

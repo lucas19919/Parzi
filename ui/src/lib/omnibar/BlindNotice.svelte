@@ -51,7 +51,6 @@
     justify-content: center;
     padding: 0;
     background: none;
-    border: none;
     border-radius: var(--radius-ctl);
     color: var(--muted);
     cursor: pointer;
@@ -64,7 +63,7 @@
   }
   .held.blind > :global(svg) {
     flex: none;
-    color: var(--warn-text);
+    color: var(--accent);
   }
   .held button:hover {
     color: var(--text);

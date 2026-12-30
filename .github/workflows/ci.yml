@@ -89,6 +89,7 @@ jobs:
         with: { rust: "false", node: "true" }
       - run: npm --prefix ui run check
       - run: npm --prefix ui run lint:tokens
+      - run: node scripts/lint-comments.mjs
       - run: npm --prefix ui run test
       - run: npm --prefix ui run build
       - run: npm --prefix ui audit --omit=dev --audit-level=high

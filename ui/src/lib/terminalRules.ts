@@ -53,9 +53,8 @@ export const waitingFor = (all: TerminalInfo[]) => all.filter((t) => t.running &
  *  the app, so the start time is in it. */
 export const paneIdOf = (t: Pick<TerminalInfo, "id" | "started">) => `term-${t.id}-${t.started}`;
 
-/** Terminals that should be in a pane and are in none: those that agents and
- *  setups opened and that still run. The person's own only go where they
- *  were opened. */
+/** Terminals that should be in a pane and are in none: those that agents and setups opened and
+ *  that still run. The person's own only go where they were opened. */
 export function homeless(all: TerminalInfo[], placed: Set<string>): TerminalInfo[] {
   return all.filter((t) => t.running && t.kind !== "shell" && !placed.has(paneIdOf(t)));
 }

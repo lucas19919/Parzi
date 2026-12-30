@@ -100,9 +100,8 @@ impl Drop for Waiting<'_> {
     }
 }
 
-/// One side of a newline-delimited JSON-RPC pipe: requests may overlap, each
-/// waits for its own answer, and what the other side sends of its own comes
-/// out of the channel `start` returns.
+/// One side of a newline-delimited JSON-RPC pipe: requests may overlap, each waits for its own
+/// answer, and what the other side sends of its own comes out of the channel `start` returns.
 pub struct Peer {
     who: Arc<str>,
     writer: Mutex<Box<dyn AsyncWrite + Send + Unpin>>,

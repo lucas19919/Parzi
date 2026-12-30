@@ -2,10 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ICONS, ICONS_SMALL } from "../src/lib/icons.ts";
 
-// The top bar's icons are drawn at 16px with a 1px line: 1.5 grid units a
-// pixel. A straight line only draws crisp when it runs along a pixel's centre
-// (0.75 + 1.5k); anywhere else it smears into two soft grey rows, and that
-// icon looks lighter and blurrier than its neighbours.
+// The top bar's icons are drawn at 16px with a 1px line: 1.5 grid units a pixel.
 const TOP_BAR = ["menu", "sessions", "panel", "maximize", "minimize", "winMin", "winMax", "winRestore", "winClose", "home", "plus", "globe", "arrowUp", "file", "folder", "plan", "bot", "server"];
 const gridOf = (base: number, step: number) => (v: number) => {
   const f = ((((v - base) / step) % 1) + 1) % 1;

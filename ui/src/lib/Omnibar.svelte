@@ -122,9 +122,8 @@
    *  pointer leaves or presses. */
   let hushed = false;
 
-  /** Focus that keeps the composer open: a control reached by keyboard.
-   *  The message field doesn't count, as it has focus nearly all the time,
-   *  and nor does a button just clicked. */
+  /** Focus that keeps the composer open: a control reached by keyboard. The message field
+   *  doesn't count, as it has focus nearly all the time, and nor does a button just clicked. */
   function steering(t: EventTarget | null): t is HTMLElement {
     return t instanceof HTMLElement && t.tagName !== "TEXTAREA" && t.matches(":focus-visible");
   }
@@ -446,7 +445,7 @@
     on:branchMenu={toggleBranch}
   />
 
-  <div class="box" class:folded class:taking={!!mine && $taking === mine} role="group" aria-label="Composer" bind:this={boxEl}>
+  <div class="box glass" class:folded class:taking={!!mine && $taking === mine} role="group" aria-label="Composer" bind:this={boxEl}>
     <SuggestPop {slashItems} bind:slashIndex {atItems} {atIndex} on:run={(e) => runSlash(e.detail.name)} on:mention={(e) => pickMention(e.detail.item)} />
 
     <BlindNotice show={blind} name={blind ? shownOf(model, board).name : ""} on:change={() => picker?.show()} />
@@ -610,21 +609,13 @@
     display: flex;
     flex-direction: column;
     gap: calc(var(--space) * 3);
-    padding: calc(var(--space) * 3);
-    background: var(--surface-float);
-    border: none;
-    -webkit-backdrop-filter: var(--blur);
-    backdrop-filter: var(--blur);
-    border-radius: var(--radius);
-    box-shadow: none;
+    padding: calc(var(--space) * 3) var(--inset);
   }
   /* What is dragged over the window lands here. */
   .box.taking {
     box-shadow: inset 0 0 0 1.5px var(--accent);
   }
-  /* Folding: the tool row shrinks away and fades while the box keeps its
-     foot, so the message line glides down onto the send button, which never
-     moves: it sits in the box's corner, folded or not. */
+  /* Folding shrinks the tool row away; the send button stays in the box's corner. */
   .tools {
     height: calc(var(--space) * 6);
     overflow: clip;
@@ -643,7 +634,7 @@
     opacity: 0;
   }
   .acts {
-    padding-right: calc(var(--space) * 8);
+    padding-right: calc(var(--space) * 6);
   }
   .go {
     position: absolute;
@@ -687,16 +678,14 @@
     max-height: 40vh;
     padding: 0;
     background: transparent;
-    border: none;
     outline: none;
     resize: none;
     color: var(--text);
     font-size: var(--fs-base);
-    line-height: 1.45;
+    line-height: var(--lh);
     user-select: text;
   }
   textarea:focus {
-    border-color: transparent !important;
     box-shadow: none !important;
   }
   textarea::placeholder {
@@ -709,10 +698,8 @@
     text-overflow: ellipsis;
   }
 
-  /* One pixel over 24, so the arrow's line (pixel 8 of its 16) and the
-     stop square sit in the exact middle: an even button can't centre a
-     one-pixel line. The icon sits at the inset, not flex-centred, so it
-     stays on whole pixels. */
+  /* One pixel over 24, so the arrow's line (pixel 8 of its 16) and the stop square sit in the
+     exact middle: an even button can't centre a one-pixel line. */
   .go {
     width: calc(var(--space) * 6 + 1px);
     height: calc(var(--space) * 6 + 1px);
@@ -722,7 +709,6 @@
     justify-content: flex-start;
     padding: var(--space);
     background: none;
-    border: none;
     color: var(--muted);
     cursor: pointer;
   }
@@ -730,13 +716,13 @@
      composer's buttons, not a bright disc behind it. */
   .go.ready:not(:disabled),
   .go.stop {
-    background: var(--selected);
+    background: var(--top);
     border-radius: var(--radius-ctl);
     color: var(--text);
   }
   .go.ready:not(:disabled):hover,
   .go.stop:hover {
-    background: var(--fill-hover);
+    background: var(--press);
   }
   .go:active:not(:disabled) {
     transform: scale(0.94);
@@ -747,7 +733,7 @@
   }
   /* Running: the same tile, a stop square in its exact middle. */
   .go.stop:hover {
-    color: var(--bad-text);
+    color: var(--bad);
   }
   /* A square that reads as one: a small corner, not the marks' --radius-sm,
      which would round 9px into a dot. */
@@ -775,12 +761,11 @@
     min-width: 0;
     padding: 0;
     background: none;
-    border: none;
     color: var(--muted);
     font: inherit;
     font-size: var(--fs-sm);
     font-weight: 500;
-    line-height: 1.45;
+    line-height: var(--lh);
     cursor: pointer;
   }
   .tools .text:hover:not(:disabled),
@@ -811,7 +796,6 @@
     justify-content: center;
     padding: 0;
     background: none;
-    border: none;
     color: var(--muted);
     cursor: pointer;
   }
@@ -828,7 +812,7 @@
     font-variant-numeric: tabular-nums;
   }
   .usage.hot {
-    color: var(--warn-text);
+    color: var(--bad);
   }
   .ring {
     width: calc(var(--space) * 4);
@@ -838,16 +822,14 @@
     fill: none;
     stroke-width: 2.4;
   }
-  /* Tints of the text, not the accent or --line: both can sit too close to
-     the composer's own fill on some themes. */
   .ring .track {
-    stroke: color-mix(in srgb, var(--text) 18%, transparent);
+    stroke: var(--edge);
   }
   .ring .fill {
-    stroke: var(--text);
+    stroke: var(--muted);
   }
   .usage.hot .ring .fill {
-    stroke: var(--warn-text);
+    stroke: var(--bad);
   }
   /* A narrow side pane: the plan limit's figure goes, then its ring, then
      the model's name down to its mark. Every control stays. */
@@ -878,8 +860,8 @@
     overflow-y: auto;
   }
   .error {
-    padding: var(--space) calc(var(--space) * 3) 0;
+    padding: var(--space) var(--inset) 0;
     font-size: var(--fs-xs);
-    color: var(--bad-text);
+    color: var(--bad);
   }
 </style>

@@ -6,9 +6,8 @@ export interface MathSpan {
   next: number;
 }
 
-// Inline math draws fractions, sums and integrals in KaTeX's compact text
-// style, about two thirds size: De/Dt in a sentence is too small to read. They
-// get display size instead; an author's \tfrac (asked small) stays small.
+// Inline math draws fractions, sums and integrals in KaTeX's compact text style, about two
+// thirds size: De/Dt in a sentence is too small to read.
 const TALL = /\\(?:frac|dfrac|sum|prod|int|iint|iiint|oint|lim|binom)(?![a-zA-Z])/;
 
 export function readableTex(tex: string, display: boolean): string {
@@ -64,11 +63,8 @@ export function mathAt(src: string, pos: number): MathSpan | null {
   return null;
 }
 
-// Math is drawn by the webview as MathML: a formula is a handful of elements
-// instead of KaTeX's ~50 nested spans, which is what made long, math-heavy
-// threads slow to scroll and resize. Chromium's MathML has no boxes or
-// strike-outs (menclose) and ignores column alignment, so formulas that use
-// them keep KaTeX's drawing.
+// Math is drawn by the webview as MathML: a formula is a handful of elements instead of KaTeX's
+// ~50 nested spans, which is what made long, math-heavy threads slow to scroll and resize.
 const NEEDS_SPANS =
   /\\(?:boxed|cancel|bcancel|xcancel|sout|fbox|colorbox|fcolorbox|phase|angl|enclose|tag)(?![a-zA-Z])|\\begin\{(?:aligned|alignedat|align\*?|alignat\*?|cases|dcases|rcases|drcases|array|darray|split|eqnarray\*?|CD)\}/;
 
@@ -116,9 +112,8 @@ function styled(ch: string, variant: string): string {
   return ch;
 }
 
-/** KaTeX's MathML made ready for the webview: styled letters spelled out,
- *  and the TeX source it carries dropped (the sanitiser would otherwise leave
- *  it in the formula as text). */
+/** KaTeX's MathML made ready for the webview: styled letters spelled out, and the TeX source it
+ *  carries dropped (the sanitiser would otherwise leave it in the formula as text). */
 export function webMathml(html: string): string {
   return html
     .replace(/<\/?semantics>/g, "")
@@ -138,9 +133,7 @@ export function webMathml(html: string): string {
     });
 }
 
-/** The markdown rule for a formula in a line. Asked only whether one is here
- *  (`silent`, as inside a link's brackets), it moves past it all the same:
- *  markdown-it throws at a rule that says yes and stays where it was. */
+/** The markdown rule for a formula in a line. */
 export function mathRule(state: StateInline, silent: boolean): boolean {
   const span = mathAt(state.src, state.pos);
   if (!span) return false;

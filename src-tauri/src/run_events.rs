@@ -281,9 +281,8 @@ pub(super) fn ui_from_run(session: String, ev: RunEvent) -> Option<UiEvent> {
     })
 }
 
-/// Each running session's reply text that the store does not have yet: the
-/// words since its last step. `get_thread` hands it to a window that opens
-/// the session mid-reply.
+/// Each running session's reply text that the store does not have yet: the words since its last
+/// step. `get_thread` hands it to a window that opens the session mid-reply.
 static UNSAVED: std::sync::LazyLock<std::sync::Mutex<HashMap<String, String>>> =
     std::sync::LazyLock::new(Default::default);
 

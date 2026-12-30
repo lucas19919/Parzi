@@ -177,6 +177,8 @@ export interface Theme {
     y: number;
     /** Where the wallpaper shows on Home. */
     fill?: "band" | "full";
+    /** How far the wallpaper fades into the background colour, 0 (off) to 1. */
+    vignette?: number;
     /** Dither over the wallpaper, 0 (off) to 1. */
     dither?: number;
     /** Dither dot size in pixels, 1 to 6. */
@@ -539,13 +541,6 @@ export interface BrowserPrefs {
   windows: boolean;
 }
 
-/** Ask Parzi's global shortcut (src-tauri/src/quick.rs), written as the hotkey library reads it: "Super+Alt+Space". */
-export interface QuickShortcut {
-  shortcut: string;
-  active: boolean;
-  problem: string | null;
-}
-
 export interface NoticeClick {
   id: string;
   session: string;
@@ -574,14 +569,6 @@ export const notices = {
   systemSettings: () => invoke<void>("notice_settings"),
   waiting: (count: number, badge: string) => invoke<void>("notice_waiting", { count, badge }),
   onClick: (cb: (c: NoticeClick) => void) => listen<NoticeClick>("parzi://notice", (e) => cb(e.payload)),
-};
-
-export const quickShortcut = {
-  get: () => invoke<QuickShortcut>("quick_shortcut"),
-  /** "" turns it off. Refused when another program holds the keys. */
-  set: (shortcut: string) => invoke<QuickShortcut>("quick_shortcut_set", { shortcut }),
-  /** Lets the keys go while new ones are recorded; false takes them back. */
-  pause: (on: boolean) => invoke<void>("quick_shortcut_pause", { on }),
 };
 
 export const browserPrefs = {

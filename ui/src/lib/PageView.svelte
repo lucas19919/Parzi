@@ -56,10 +56,8 @@
 
   $: url = tab.url ?? "";
   $: if (!editing) address = url;
-  // Fresh navigations veil behind a blurred snapshot of the page being left
-  // until the new one loads (or a failsafe timeout) so a blank webview never
-  // flashes in. Keep this above `veiled`: the order of these statements is
-  // the order Svelte runs them in.
+  // Fresh navigations veil behind a blurred snapshot of the page being left until the new one
+  // loads (or a failsafe timeout) so a blank webview never flashes in.
   $: trackLoad(url, !!tab.loading);
   // Lifted as soon as the new page's document is parsed: what it has drawn
   // shows while its pictures and scripts finish (the bar keeps running).
@@ -366,7 +364,6 @@
     margin-right: var(--space);
     padding: 0 calc(var(--space) * 2);
     background: var(--hover);
-    border: none;
     border-radius: var(--radius-ctl);
     color: var(--muted);
     font: inherit;
@@ -403,7 +400,6 @@
     justify-content: center;
     padding: 0;
     background: none;
-    border: none;
     border-radius: var(--radius-ctl);
     color: var(--muted);
     cursor: pointer;
@@ -425,21 +421,20 @@
     align-items: center;
     gap: calc(var(--space) * 2);
     padding: 0 calc(var(--space) * 3);
-    background: var(--fill);
-    border: 1px solid transparent;
+    background: var(--top);
     border-radius: var(--radius-ctl);
     overflow: hidden;
   }
   .address:hover {
-    background: var(--fill-hover);
+    background: var(--press);
   }
   .address.editing {
-    background: var(--selected);
+    background: var(--top);
   }
   .scheme {
     display: inline-flex;
     flex: none;
-    color: var(--warn-text);
+    color: var(--bad);
   }
   .scheme.secure {
     color: var(--muted);
@@ -450,7 +445,6 @@
     height: 100%;
     padding: 0;
     background: transparent;
-    border: none;
     outline: none;
     box-shadow: none !important;
     color: var(--text);
@@ -475,7 +469,6 @@
     gap: calc(var(--space) * 2);
     min-height: 44px;
     padding: calc(var(--space) * 2) calc(var(--space) * 2) calc(var(--space) * 2) calc(var(--space) * 4);
-    border-bottom: 1px solid var(--edge);
     color: var(--muted);
     font-size: var(--fs-md);
   }
@@ -494,15 +487,6 @@
   .flush .toolbar {
     margin: 0;
     padding: var(--space) calc(var(--space) * 2);
-  }
-  .flush .address {
-    background: var(--fill);
-  }
-  .flush .address:hover {
-    background: var(--fill-hover);
-  }
-  .flush .address.editing {
-    background: var(--selected);
   }
   .flush .suggest {
     top: calc(var(--space) * 2 + 26px);
@@ -559,7 +543,7 @@
     content: "";
     position: absolute;
     inset: 0;
-    background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--text) 5%, transparent) 50%, transparent 70%);
+    background: linear-gradient(100deg, transparent 30%, var(--hover) 50%, transparent 70%);
     animation: load-sweep 1.4s ease-in-out infinite;
     pointer-events: none;
     will-change: transform;

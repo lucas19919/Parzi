@@ -14,10 +14,8 @@ import {
   withItem, withNewTab, withoutItem, withoutTerminals, type PaneItem, type PaneMode, type PaneState,
 } from "./sidePane";
 
-/** The one owner of every tab's side pane: what each holds, how it shows
- *  (closed, docked or maximized, per tab), and the native browser views
- *  behind its pages. Ctrl+B, Ctrl+J, Ctrl+L and the pane's edge handle all
- *  come through here. */
+/** The one owner of every tab's side pane: what each holds, how it shows (closed, docked or
+ *  maximized, per tab), and the native browser views behind its pages. */
 
 export const panes = writable<Record<string, PaneState>>(loadPanes());
 /** Docs of the files open in panes, by item id. */
@@ -48,10 +46,8 @@ export const PANE_MAX = 960;
 export const INFO_MIN = 220;
 export const INFO_MAX = 520;
 
-/** The tab in front, as the pane sees it: its key, whether it can hold a
- *  pane of items, and whether the pane has the pinned Session info. Home
- *  is `quiet`: it has the info (Environment), but its pane never opens by
- *  itself and opening it there is not the sessions' default. */
+/** The tab in front, as the pane sees it: its key, whether it can hold a pane of items, and
+ *  whether the pane has the pinned Session info. */
 export interface PaneContext {
   key: string;
   here: boolean;
@@ -90,9 +86,8 @@ function visible(key: string, hasInfo: boolean, quiet = key === ctx().key && !!c
   return modeOf(key, hasInfo, quiet) !== "closed";
 }
 
-/** Runs a change to the pane in front and keeps focus where it can be used:
- *  into the pane when a shortcut opened it, back to the composer when the
- *  pane it was in folded away. A session's choice is also its default. */
+/** Runs a change to the pane in front and keeps focus where it can be used: into the pane when a
+ *  shortcut opened it, back to the composer when the pane it was in folded away. */
 function change(next: (p: PaneState, shown: boolean) => PaneState, opts: { focus?: boolean } = {}) {
   const { key, hasInfo, quiet } = ctx();
   if (!key) return;
@@ -152,10 +147,8 @@ export function openPane(key: string) {
   update(key, opened);
 }
 
-/** A tab in front with Session info takes the info default as its own,
- *  so changing the default later only reaches sessions not yet shown.
- *  `became`: it was Home a moment ago (its first message went, or a cover
- *  came over it), and a pane folded there does not count as a choice. */
+/** A tab in front with Session info takes the info default as its own, so changing the default
+ *  later only reaches sessions not yet shown. */
 export function paneMeetsInfo(key: string, became: boolean) {
   if (!key) return;
   const p = became ? gainedInfo(at(key)) : at(key);
@@ -182,9 +175,8 @@ function newPanePage(key: string, url: string, id?: string, owner: string | null
   return t;
 }
 
-/** Opens a page, the files list, the plan or the subagents in the pane;
- *  picked from a New tab (from), it takes that tab's place. There is one
- *  files list, one plan and one subagents list. */
+/** Opens a page, the files list, the plan or the subagents in the pane; picked from a New tab
+ *  (from), it takes that tab's place. There is one files list, one plan and one subagents list. */
 export function paneAdd(kind: "browser" | "files" | "plan" | "chat" | "agents", url = "", from = "", key = ctx().key) {
   if (!key) return;
   if (kind === "files" || kind === "plan" || kind === "agents") {
@@ -232,9 +224,8 @@ export async function paneShell(cwd: string, from = "", key = ctx().key) {
   focusOn.set(t.id);
 }
 
-/** A terminal an agent or Parzi opened, in tab `key`'s pane, which opens.
- *  In front, unless the person is typing in what is there now. Those that
- *  have finished make room for it. */
+/** A terminal an agent or Parzi opened, in tab `key`'s pane, which opens. In front, unless the
+ *  person is typing in what is there now. Those that have finished make room for it. */
 export function paneTerminal(t: TerminalInfo, key: string) {
   if (!key) return;
   const el = document.activeElement as HTMLElement | null;

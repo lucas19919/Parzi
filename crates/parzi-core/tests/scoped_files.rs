@@ -72,7 +72,7 @@ fn packs_rename_and_backgrounds_delete() {
         assert!(theme::set_background(escape).is_err(), "{escape:?}");
     }
     assert!(
-        theme::save_pack("light").is_err(),
+        theme::save_pack("journal").is_err(),
         "built-ins are not overwritten"
     );
     std::fs::write(bgs.join("dusk.png"), [137u8, 80, 78, 71]).unwrap();

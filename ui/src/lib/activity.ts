@@ -36,9 +36,8 @@ export const runLogs = writable<Map<string, RunLog>>(new Map());
 
 function trackLog(e: UiEvent) {
   if (!("session" in e) || !e.session) return;
-  // Most events (each piece of streamed text) change no step: those leave
-  // the store alone, since `update` would wake every reader of a Map even
-  // when it hands the same one back.
+  // Most events (each piece of streamed text) change no step: those leave the store alone, since
+  // `update` would wake every reader of a Map even when it hands the same one back.
   const all = get(runLogs);
   const before = all.get(e.session);
   const after = stepLog(before, e);

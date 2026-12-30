@@ -1,18 +1,5 @@
-//! The gateway: a WebSocket door into `parzi serve` for phones and other
-//! devices, off unless turned on. It speaks what the SSH relay speaks, so one
-//! client works over either:
-//!
-//! - The client's first message is `{"op":"hello","token":"pzd_…"}`, a paired
-//!   device's token (see `devices.rs`). A wrong token closes the socket.
-//! - The engine answers `{"rpc":"parzi","version":…,"you":{id,name,scope}}`.
-//! - Then each message is a request, `{"op":…,"rid":N,…}`, answered by one
-//!   message with the same `rid`; requests run side by side.
-//! - `{"op":"subscribe"}` starts the events, each sent as `{"event":{…}}`.
-//!
-//! Each op needs a level: reading needs `read`, acting needs `operate`, and
-//! the rest (approving every tool at once, deleting, settings, stopping the
-//! engine) needs `admin`. The settings live in `~/.parzi/gateway.json`, on
-//! this machine only.
+//! The gateway: a WebSocket door into `parzi serve` for other devices, off unless turned on. It
+//! speaks what the SSH relay speaks.
 
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -41,9 +28,8 @@ const REFUSE_DELAY: Duration = Duration::from_secs(1);
 pub struct GatewayConfig {
     #[serde(default)]
     pub enabled: bool,
-    /// Where to listen. The default, on this machine only, suits Tailscale
-    /// Serve or an SSH tunnel in front; `0.0.0.0:7337` opens it to the local
-    /// network, unencrypted.
+    /// Where to listen. The default, on this machine only, suits Tailscale Serve or an SSH
+    /// tunnel in front; `0.0.0.0:7337` opens it to the local network, unencrypted.
     #[serde(default = "default_listen")]
     pub listen: String,
 }

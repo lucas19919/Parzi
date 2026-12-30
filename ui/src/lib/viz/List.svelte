@@ -42,17 +42,15 @@
     height: 6px;
     flex: none;
     border-radius: 50%;
-    background: var(--faint);
+    background: var(--muted);
   }
   .dot.ok {
     background: var(--ok);
   }
-  .dot.warn {
-    background: var(--warn);
-  }
   .dot.bad {
     background: var(--bad);
   }
+  .dot.warn,
   .dot.accent {
     background: var(--accent);
   }

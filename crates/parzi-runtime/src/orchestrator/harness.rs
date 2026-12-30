@@ -30,9 +30,7 @@ impl Pump {
         )))
     }
 
-    /// Waits for a session's run to settle. It wakes on that session's run
-    /// events rather than polling; the store is the truth, so each wake (and
-    /// a slow recheck, for a status written after the last event) reads it.
+    /// Waits for a session's run to settle.
     async fn await_settled(&self, session_id: &str) -> Option<SessionMeta> {
         let mut events = self.bus.subscribe();
         let deadline =

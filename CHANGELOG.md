@@ -6,74 +6,33 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
-- Every agent can now see pictures and the pages of a PDF: scans, handwriting, formulas and figures, too. Antigravity could not open either by itself; Parzi now draws the pages and puts them in front of it.
-- Screenshots an agent takes reach it as pictures, whichever agent it is.
-- A side chat works like the main chat. It keeps what you typed, attached and quoted when you look at another tab, queues what you send while it works, shows every request and plan, runs on the same computer as its session, and knows /compact, /new, /stop and /settings.
-- Fixed: a side chat dropped the pictures and files you attached, so its agent never saw them. They now go along, show in your message at once, and go again when you retry.
-- Drag files and pictures onto the window: they land in the chat you drop them on.
-- A picture or file can be sent without any words.
-- A file that cannot go with a message (too big, on a network drive, gone) is named, with the reason, instead of being left out silently.
-- Editing or rewinding a message brings its pictures and files back too.
-- Attached folders and files that are not text are named to the agent instead of dropped, and it is told when it got only the start of a long file.
-- Pasted pictures are kept much longer, so older messages do not lose theirs.
-- No popup about a side chat you are already looking at.
-- Queued messages can be dragged into another order again.
-- Fixed: pictures you attached were sent again with each follow-up from another session in the same run.
-- Fork is gone.
-- A terminal in the side pane. When a command needs you (a sign-in, a password, a yes or no), the agent opens it there and you answer it in Parzi, no window pops up. Parzi notices when a terminal is waiting for you and says so in the thread, on the tab and on the pane; the agent waits meanwhile and carries on by itself once it is done.
-- Open a terminal of your own from a New tab in the side pane.
-- Notifications while you are in another app (Windows): when an agent needs you, finishes or fails. Click one to go to its session, or answer right there: allow or deny a command, pick an option, type a reply. A command too long to show in full can only be denied or opened. Nothing comes while Parzi is in front, nor when a subagent finishes, and one goes away once you answered it in Parzi. Settings has a switch for each, and a test.
-- Parzi's taskbar icon shows how many agents wait for you, and flashes when one more does.
+- A new look, calm like a journal. Four themes: Journal (warm and dark, the new default), Tokyo and Midnight (pitch black) are dark, Newspaper is light. Whoever is on Graphite or the old Light moves to Midnight or Newspaper.
+- One small set of colours and one grid everywhere: cards, code and text line up with the message box, only the page and the open tab have an outline, and what waits for you shows in the theme's accent.
+- Code blocks are calmer: the language and Copy sit above the code, a single command has Copy beside it, and code is set in ink with one colour for its values.
+- Wallpapers keep their own brightness, with far less vignette and a slider for it in Settings, Appearance. A light theme over one is smooth, frosted glass. The picture shows in the first frame when Parzi opens.
+- The setup is a tab in Settings instead of a popup: a grid of agent logos, click one to install it or sign in.
+- A terminal in the side pane. When a command needs you (a sign-in, a password, a yes or no), the agent opens it there and you answer it in Parzi. The thread, the tab and the pane say so while it waits, and the agent carries on by itself once it is done. You can open terminals of your own, too.
+- Notifications while you are in another app (Windows), when an agent needs you, finishes or fails. Click one to go to its session, or answer right there. The taskbar icon counts the agents that wait for you. Settings has a switch for each.
 - Ctrl+Shift+N goes to the next agent waiting for you, then to the ones that finished unseen.
-- Fixed: opening a session could stop the window from updating.
-- Installing and signing in to agents happens inside Parzi too, in Settings and in the setup, instead of a PowerShell window.
-- Opening the side pane, or a tab in it, no longer shifts the lines you are reading up or down.
-- Agents put pictures right into their reply, where they talk about them, with a caption, and are asked to write explanations like a page to read rather than a report. The "Published" line is gone, a reply with cards in it no longer folds away in part, and each picture is kept with its session.
-- Antigravity answers much sooner after a break. Parzi starts it from an unpacked copy instead of having it unpack 8,000 files each time, no longer clears old ones while your message waits, keeps the one you last used for an hour instead of ten minutes, and starts it as you begin typing. The copy is made once, in the background, and takes 330 MB.
-- Fixed: in a narrow side pane, a document's column of section dots was drawn under its text. The dots now show only where there is room beside it.
-- A reply no longer moves what you are reading. A message you send goes to the top with room for the answer below it, and the view then stays where you leave it. A button over the composer goes to the end, and says so when the agent waits for you there.
-- A finished turn's steps stay as they are until your next message, instead of folding away over the answer.
-- Quoted passages have the same corners as messages, and the buttons at the top of a side chat no longer cover them.
-- Fixed: the wallpaper was often missing after Parzi started and stayed away. A picture that does not load at first is asked for again. Behind a session it is blurred again, as intended.
-- Closed a way the window could freeze for good when it, or a web page in it, took focus: Parzi no longer hides, wakes or focuses pages from the window's own thread, where Tauri could end up waiting for itself.
-- An agent that gets stuck while starting is started over once by itself, as long as it has not been given your message yet. One that takes unusually long says so in the thread, and one that never comes up is reported after two and a half minutes instead of four.
-- A remote machine that is off or out of reach is tried less and less often, up to every half hour, instead of every minute. Sync now still tries at once.
-- Your wallpaper shows in the first frame when Parzi opens.
-- If the window ever stops answering, the log says exactly which call it is stuck in. A PC that slept is no longer logged as a stall.
-- The Subagents panel shows the ones working now first, with what they were asked and a running time, then the finished ones, newest first, with the start of their answer. A subagent's answer no longer opens with the technical text Claude wraps it in.
-- A side chat has a Clear context button at the top, beside "Open as its own tab": it starts the chat over in place. What you were typing stays, and the old chat stays in the session's list.
-- The composer fits a narrow side pane: labels shorten and the plan limit steps aside instead of buttons running into each other.
-- Quote cards show just the passage, without a label or a coloured edge.
-- An unused side chat keeps its model when Parzi restarts, instead of asking you to pick one.
-- Fixed: Parzi froze, on every start too, when a message had a formula inside square brackets or a link's text. And a message Parzi cannot draw now shows as plain text, instead of the whole window no longer answering.
-- Minimized, Parzi stops drawing and gives memory back after ten seconds (Windows). It went on drawing out of sight, which used about a tenth of a processor core while an agent worked; now it is close to nothing. Replies still arrive.
-- A session you have not looked at for ten minutes no longer stays built in memory. Going back to it opens it where you were reading, to the exact paragraph: in a very long reply it could land some way off.
-- Opening and closing the side pane moves everything together: the thread's text slides at the same pace and on the same curve as the composer, the pane slides in from the edge and back out instead of vanishing, and its tabs in the title bar fade with it.
-- A side chat opens at its latest message instead of showing the middle of the thread and jumping down, and one you have opened before shows its messages at once. Picking another tab in the pane fades it in.
-
-- Switching tabs is much smoother. The last three sessions you read stay ready, so going back to one shows it at once, where you left it, instead of rebuilding it (a long study session took about half a second each way).
-- No more stutter when opening the side pane or moving between Home and a session. The pane opens at full width and slides its card in, instead of squeezing the thread frame by frame. Glass blur no longer animates. In a session the composers are solid rather than frosted, which spares the graphics card hundreds of milliseconds per change.
-- A custom wallpaper behind a session is blurred once, as intended: it was being blurred live on every frame, which kept the frame rate low.
-- Everything that slides or fades moves at the same pace and on the same curve, the folding composer included.
-- Long replies stream smoothly to the end. Only the newest part of a reply is re-read as it arrives, instead of the whole reply on every frame, which cost up to 9 ms a frame on long answers.
-- The end of a reply no longer freezes the window for a moment (about 0.4 s in a long, maths-heavy session). The finished reply reuses what streamed instead of being drawn again, and the session's earlier messages are left as they are.
-- A note under a table keeps its style while the reply streams, so it no longer changes look when the reply finishes.
-- Stopping a background command, and reading the session list with a slow remote machine connected, no longer hold up the window.
-- Web pages show as soon as they can be read instead of waiting for every picture and script. The bar at the top keeps running until they finish, and the loading shimmer no longer repaints the pane each frame.
-- The composer can fold to one line while you read a session: the chevron by the send button turns it on and folds it straight away. It slides open when you point at it, click into it or type, and folds again a moment after you leave; the send arrow stays put. A side chat's composer folds the same way.
-- Star models in the model picker to keep them at the top, under Favorites (Ctrl+D stars the one in focus).
-- The composer keeps the model you pick: coming back to a session no longer snaps it back to the one the session last used, and a side chat keeps its own model instead of taking the session's whenever the pane redraws it.
-- Math-heavy chats are much lighter: formulas are drawn by the window itself (MathML) instead of dozens of tiny pieces each, a third of the page in a long study session. Boxed formulas and aligned equations keep the old drawing.
-- Long replies are laid out only where you are reading, and the blurred wallpaper behind a session is blurred once instead of on every scrolled frame.
-- Settings, General shows how much memory Parzi is using, and the log notes it every ten minutes.
-- Select text in a chat and pick "Quote in side chat": the passage goes on the side chat's composer as a quote card, the agent gets it as the passage you are asking about, and the card stays over your message in the thread. Formulas come along as TeX; footnote numbers stay behind. Copying math out of a chat gives TeX too.
-- A side chat knows its session better: it sees the last few exchanges and can read the rest of that session on its own.
-- A code block's label and Copy sit on a row of their own, so they no longer cover the first line.
-- Side chats drop the "Side session from" label over their first message.
-- In a side chat you can take a message back: Edit puts it in the composer, Rewind goes on from before it, and Try again and Switch model work after a usage limit. A side chat taken back stays under its session.
-- When the window stops answering, the log now says which command and window event came last, to find the cause.
-- A side chat filling the window reads like a session: its messages and composer sit in the same centred column instead of stretching edge to edge.
-- Going to another tab and back keeps your place in a chat instead of jumping away; a chat you left at the bottom still follows the reply.
+- Every agent can now see pictures and the pages of a PDF: scans, handwriting, formulas and figures, too. Screenshots an agent takes reach it as pictures.
+- Agents put pictures right into their reply, where they talk about them, with a caption, and are asked to write explanations like a page to read rather than a report.
+- A side chat works like the main chat. It keeps what you typed and attached, takes pictures and files, queues what you send while it works, shows requests and plans, knows its session better, and has Edit, Rewind and Clear context.
+- Select text in a chat and pick "Quote in side chat": the passage goes along as a quote card. Formulas come along as TeX.
+- A reply no longer moves what you are reading. A message you send goes to the top with room for the answer below it, and the view stays where you leave it. A button over the composer goes to the end.
+- The session's side pane is easier to scan: thin lines between the groups, and the subagents working now first, with what they were asked and a running time.
+- Star models in the model picker to keep them at the top (Ctrl+D). The composer keeps the model you pick.
+- The composer can fold to one line while you read, and fits a narrow side pane.
+- Drag files and pictures onto the window: they land in the chat you drop them on. They can be sent without any words, a file that cannot go is named with the reason, and editing a message brings its files back.
+- Switching tabs, opening the side pane and long replies are much smoother. The last three sessions you read stay ready, only the newest part of a reply is drawn again as it arrives, and everything that moves does so at one pace.
+- Lighter: fewer processes, less blur for the graphics card, much lighter formulas, and sessions you have not looked at for a while leave memory. Minimized, Parzi stops drawing (Windows). Settings, General shows the memory in use.
+- An agent's web pages no longer remember sign-ins after they are closed; Settings can let agents use yours.
+- Antigravity answers much sooner after a break. Parzi keeps an unpacked copy of it, which takes 330 MB.
+- An agent that gets stuck while starting is started over once by itself, and one that never comes up is reported sooner.
+- A remote machine that is out of reach is tried less and less often. Sync now still tries at once.
+- Fixed: the window could freeze for good when a key was pressed just as it gained or lost focus, when a page in it took focus, or when a message had a formula inside square brackets or a link's text.
+- Fixed: the wallpaper could stay away, or stay the old one, after a start, after picking another or coming back from a web page tab.
+- Fixed: pictures you attached were sent again with each follow-up from another session in the same run.
+- Gone: Fork, and Ask Parzi, the composer that opened over the desktop with Win+Alt+Space.
 
 ## 2.0.10 (2026-12-20)
 

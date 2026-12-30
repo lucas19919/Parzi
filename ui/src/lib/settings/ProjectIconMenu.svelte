@@ -6,9 +6,8 @@
   import ProjectIcon from "../ProjectIcon.svelte";
   import { PROJECT_COLORS } from "../projectLook";
 
-  /** Picks a project's icon: its colour, and the one or two characters it
-   *  shows instead of the initial. Opens from the icon, like the composer's
-   *  menus; Escape or a click elsewhere closes it. */
+  /** Picks a project's icon: its colour, and the one or two characters it shows instead of the
+   *  initial. */
   export let anchor: HTMLElement | null;
   export let title: string;
   export let color: string | null = null;
@@ -82,15 +81,14 @@
     aspect-ratio: 1;
     padding: 0;
     background: color-mix(in srgb, var(--tint) 70%, transparent);
-    border: none;
     border-radius: var(--radius-ctl);
     cursor: pointer;
   }
   .swatch.plain {
-    background: var(--selected);
+    background: var(--top);
   }
   .swatch:hover {
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 40%, transparent);
+    box-shadow: inset 0 0 0 1px var(--faint);
   }
   .swatch[aria-checked="true"] {
     box-shadow: inset 0 0 0 2px var(--text);

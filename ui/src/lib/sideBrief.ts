@@ -2,10 +2,8 @@ import type { ChatEvent } from "./api";
 import { saidIn } from "./format.ts";
 import { splitQuotes } from "./oldQuotes.ts";
 
-// What a side chat (or a side task) is told about the session it sits beside,
-// with its first message: which session, its latest exchanges, and how to
-// read the rest of it. A side chat is mostly questions about that session,
-// so it should not have to ask what was going on.
+// What a side chat (or a side task) is told about the session it sits beside, with its first
+// message: which session, its latest exchanges, and how to read the rest of it.
 
 const RECENT_TURNS = 3;
 const RECENT_CHARS = 6_000;

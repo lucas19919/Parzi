@@ -1,7 +1,5 @@
-//! Letting the agent see: a picture on disk, the pages of a PDF, a
-//! screenshot. Agents differ in what reaches their eyes. Some take a picture
-//! as a tool's result; the others take one only inside a message, so theirs
-//! come with the next turn (run.rs).
+//! Letting the agent see: a picture on disk, the pages of a PDF, a screenshot. Agents differ in
+//! what reaches their eyes.
 
 use std::path::{Path, PathBuf};
 

@@ -134,7 +134,7 @@
       {#each proposal.items as step, i (i)}
         {@const hasDetail = !!step.detail?.trim()}
         {@const open = hasDetail && openSteps.has(i)}
-        <li class="step-row" class:open>
+        <li>
           {#if hasDetail}
             <button class="step-head" aria-expanded={open} on:click={() => toggleStep(i)}>
               <span class="num">{i + 1}</span>
@@ -196,7 +196,7 @@
           aria-checked={multi ? on : undefined}
           on:click={() => pick(i)}
         >
-          <span class="indicator" class:box={multi} class:on aria-hidden="true">
+          <span class="tick-box" class:round={!multi} class:on aria-hidden="true">
             {#if on}<Icon name="check" size={12} />{/if}
           </span>
           <span class="text">
@@ -209,7 +209,7 @@
         </button>
       {/each}
 
-      <div class="tile own" class:filled={!!text.trim()}>
+      <div class="tile own">
         <textarea
           bind:this={field}
           bind:value={text}
@@ -247,11 +247,8 @@
     display: flex;
     flex-direction: column;
     gap: calc(var(--space) * 3);
-    padding: calc(var(--space) * 4);
-    background: var(--fill);
-    border: 1px solid transparent;
-    -webkit-backdrop-filter: var(--blur);
-    backdrop-filter: var(--blur);
+    padding: var(--inset);
+    background: var(--well);
     border-radius: var(--radius);
     font-size: var(--fs-md);
     color: var(--text);
@@ -286,35 +283,33 @@
     min-width: 0;
     font-size: var(--fs-base);
     font-weight: 600;
-    line-height: 1.45;
+    line-height: var(--lh);
   }
   .title :global(p) {
     margin: 0;
   }
   .count {
     flex: none;
-    padding: var(--space) calc(var(--space) * 2);
-    background: var(--fill);
-    border-radius: var(--radius-sm);
     color: var(--muted);
-    font-size: var(--fs-xs);
-    font-weight: 500;
+    font-size: var(--fs-sm);
   }
   .ghost-btn {
     flex: none;
-    padding: calc(var(--space) * 1) calc(var(--space) * 2);
+    margin-block: calc(var(--space) * -1);
+    padding: var(--space) var(--pad);
     background: transparent;
-    border: 1px solid transparent;
     border-radius: var(--radius-ctl);
     color: var(--muted);
     font: inherit;
     font-size: var(--fs-sm);
     cursor: pointer;
-    transition: background var(--dur) ease, color var(--dur) ease, border-color var(--dur) ease;
+    transition: background var(--dur) ease, color var(--dur) ease;
+  }
+  .ghost-btn:last-child {
+    margin-right: var(--hang);
   }
   .ghost-btn:hover {
-    background: var(--fill);
-    border-color: transparent;
+    background: var(--top);
     color: var(--text);
   }
   .about {
@@ -323,15 +318,12 @@
     gap: calc(var(--space) * 2);
     max-height: 240px;
     margin: 0;
-    padding: calc(var(--space) * 3) calc(var(--space) * 3);
+    padding: 0;
     overflow-y: auto;
     list-style: none;
-    background: var(--fill);
-    border: 1px solid transparent;
-    border-radius: var(--radius-ctl);
     color: var(--muted);
     font-size: var(--fs-sm);
-    line-height: 1.55;
+    line-height: var(--lh-read);
   }
   .about :global(p) {
     margin: 0;
@@ -351,7 +343,7 @@
   }
   .mark {
     flex: none;
-    color: var(--faint);
+    color: var(--muted);
     font-family: var(--mono);
     font-size: var(--fs-xs);
   }
@@ -366,18 +358,24 @@
     text-align: center;
   }
   .add .sign {
-    color: var(--ok-text);
+    color: var(--ok);
   }
   .drop .sign {
-    color: var(--bad-text);
+    color: var(--bad);
   }
   .struck {
     text-decoration: line-through;
   }
+  /* The card is the only box: rows reach out to their hover, so their ticks sit under the
+     question's first letter. */
   .tiles {
     display: flex;
     flex-direction: column;
-    gap: calc(var(--space) * 2);
+    gap: var(--space);
+    margin: 0 var(--hang);
+  }
+  .tiles:last-child {
+    margin-bottom: var(--hang);
   }
   .tile {
     display: flex;
@@ -385,46 +383,23 @@
     gap: calc(var(--space) * 3);
     width: 100%;
     min-height: var(--h-row);
-    padding: calc(var(--space) * 3) calc(var(--space) * 3);
-    background: var(--fill);
-    border: 1px solid transparent;
+    padding: var(--pad);
+    background: none;
     border-radius: var(--radius-ctl);
     color: var(--text);
     font: inherit;
     text-align: left;
     cursor: pointer;
-    transition: background var(--dur) ease, border-color var(--dur) ease;
+    transition: background var(--dur) ease;
   }
   button.tile:hover {
-    background: var(--fill-hover);
-    border-color: transparent;
+    background: var(--hover);
   }
   .tile.on {
-    background: var(--selected);
+    background: var(--top);
   }
-  .indicator {
-    flex: none;
-    width: 16px;
-    height: 16px;
-    margin-top: var(--space);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    box-sizing: border-box;
-    border: 1.5px solid var(--faint);
-    border-radius: 50%;
-    color: var(--bg);
-    transition: background var(--dur) ease, border-color var(--dur) ease;
-  }
-  .indicator.box {
-    border-radius: var(--radius-sm);
-  }
-  button.tile:hover .indicator {
-    border-color: var(--muted);
-  }
-  .indicator.on {
-    background: var(--accent);
-    border-color: var(--accent);
+  .tick-box {
+    margin-top: calc(var(--space) / 2);
   }
   .text {
     flex: 1;
@@ -435,36 +410,26 @@
   }
   .label {
     font-weight: 500;
-    line-height: 1.4;
+    line-height: var(--lh);
   }
   .desc {
     color: var(--muted);
     font-size: var(--fs-sm);
-    line-height: 1.5;
+    line-height: var(--lh);
   }
   .key {
     flex: none;
     align-self: center;
-    min-width: 20px;
-    padding: var(--space) calc(var(--space) * 2);
-    background: var(--fill);
-    border: 1px solid transparent;
-    border-radius: var(--radius-sm);
     color: var(--muted);
-    font-family: var(--mono);
-    font-size: var(--fs-xs);
-    text-align: center;
+    font: inherit;
+    font-size: var(--fs-sm);
+    font-variant-numeric: tabular-nums;
   }
   .own {
     align-items: center;
+    margin-top: var(--space);
+    background: var(--top);
     cursor: text;
-    background: var(--fill);
-    border-color: transparent;
-  }
-  .own:focus-within,
-  .own.filled {
-    background: var(--fill);
-    border-color: transparent;
   }
   textarea {
     flex: 1;
@@ -472,11 +437,10 @@
     padding: 0;
     resize: none;
     background: none;
-    border: none;
     outline: none;
     color: var(--text);
     font: inherit;
-    line-height: 1.45;
+    line-height: var(--lh);
   }
   textarea::placeholder {
     color: var(--muted);
@@ -490,25 +454,25 @@
     justify-content: center;
     padding: 0;
     background: var(--accent);
-    border: none;
     border-radius: 50%;
-    color: var(--bg);
+    color: var(--on-accent);
     cursor: pointer;
   }
   .send:disabled {
-    background: var(--fill);
+    background: var(--top);
     color: var(--muted);
     cursor: default;
   }
   .foot {
     display: flex;
     justify-content: flex-end;
+    margin: 0 var(--hang) var(--hang);
   }
   /* Proposed plan */
   .summary {
     color: var(--text);
     font-size: var(--fs-md);
-    line-height: 1.6;
+    line-height: var(--lh-read);
   }
   .summary :global(p:first-child) {
     margin-top: 0;
@@ -524,24 +488,13 @@
     padding: 0;
     list-style: none;
   }
-  .step-row {
-    background: var(--fill);
-    border: 1px solid transparent;
-    border-radius: var(--radius-ctl);
-    overflow: hidden;
-    transition: border-color var(--dur) ease;
-  }
-  .step-row:hover {
-    border-color: transparent;
-  }
   .step-head {
     display: flex;
     align-items: center;
     gap: calc(var(--space) * 3);
     width: 100%;
-    padding: calc(var(--space) * 3) calc(var(--space) * 3);
+    padding: var(--space) 0;
     background: transparent;
-    border: none;
     color: var(--text);
     font: inherit;
     text-align: left;
@@ -552,24 +505,16 @@
   }
   .num {
     flex: none;
-    width: 20px;
-    height: 20px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 50%;
-    background: var(--fill);
-    border: 1px solid transparent;
+    width: calc(var(--space) * 3);
     color: var(--muted);
-    font-family: var(--mono);
-    font-size: var(--fs-xs);
-    font-weight: 500;
+    font-size: var(--fs-sm);
+    font-variant-numeric: tabular-nums;
   }
   .step-title {
     flex: 1;
     min-width: 0;
     font-weight: 500;
-    line-height: 1.45;
+    line-height: var(--lh);
   }
   .chev {
     flex: none;
@@ -582,11 +527,11 @@
   }
   .step-detail {
     /* Under the step's title: past the number and its gap. */
-    --title-line: calc(var(--space) * 10);
-    padding: 0 calc(var(--space) * 3) calc(var(--space) * 3) var(--title-line);
+    --title-line: calc(var(--space) * 6);
+    padding: 0 0 calc(var(--space) * 2) var(--title-line);
     color: var(--muted);
     font-size: var(--fs-sm);
-    line-height: 1.55;
+    line-height: var(--lh-read);
   }
   .step-detail :global(p:first-child) {
     margin-top: 0;
@@ -599,12 +544,12 @@
     align-items: center;
     justify-content: flex-end;
     gap: calc(var(--space) * 2);
-    padding-top: var(--space);
+    margin: 0 var(--hang) var(--hang);
   }
   .accept-row .btn,
   .foot .btn {
     height: var(--h);
-    padding: 0 calc(var(--space) * 4);
+    padding: 0 var(--pad);
     font-size: var(--fs-sm);
   }
 </style>

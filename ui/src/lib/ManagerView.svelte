@@ -12,9 +12,8 @@
   import { byDay, formatTime } from "./time";
   import { tooltip } from "./tooltip";
 
-  /** Sessions, by the questions a person brings here: what needs me, what is
-   *  working, and where is the one from earlier. Type to find, arrows and
-   *  Enter to open. */
+  /** Sessions, by the questions a person brings here: what needs me, what is working, and where
+   *  is the one from earlier. Type to find, arrows and Enter to open. */
   export let threads: SessionMeta[] = [];
 
   const dispatch = createEventDispatcher<{
@@ -43,9 +42,8 @@
   const ownMark = (s: SessionMeta, marks: Record<string, string>): Mark =>
     marks[s.id] === "waiting" ? "waiting" : marks[s.id] === "running" || s.status === "active" ? "running" : "";
 
-  // Helpers (subagents) live under the session that started them; their
-  // work marks that session. One whose parent is gone stays visible.
-  // Drafts aren't sessions yet: they stay on the card that wrote them.
+  // Helpers (subagents) live under the session that started them; their work marks that session.
+  // One whose parent is gone stays visible.
   $: byId = new Map(threads.map((t) => [t.id, t]));
   $: tops = threads.filter((t) => t.status !== "draft" && (!t.parent_id || !byId.has(t.parent_id)));
   $: topOf = (t: SessionMeta): SessionMeta => {
@@ -272,7 +270,7 @@
   .page-search {
     flex: 1;
     height: var(--h-row);
-    background: var(--fill);
+    background: var(--top);
   }
   .clear-q {
     width: 20px;
@@ -283,7 +281,6 @@
     justify-content: center;
     padding: 0;
     background: none;
-    border: none;
     border-radius: var(--radius-ctl);
     color: var(--muted);
     cursor: pointer;
@@ -299,8 +296,7 @@
     align-items: center;
     gap: calc(var(--space) * 2);
     padding: 0 calc(var(--space) * 3);
-    background: var(--fill);
-    border: 1px solid transparent;
+    background: var(--top);
     border-radius: var(--radius-ctl);
     color: var(--text);
     font: inherit;
@@ -309,7 +305,7 @@
     cursor: pointer;
   }
   .new-btn:hover {
-    background: var(--fill-hover);
+    background: var(--press);
   }
   .new-btn:active {
     transform: scale(0.97);
@@ -329,7 +325,6 @@
     height: var(--h-sm);
     padding: 0 calc(var(--space) * 3);
     background: transparent;
-    border: none;
     border-radius: var(--radius-ctl);
     color: var(--muted);
     font: inherit;
@@ -342,11 +337,11 @@
     background: var(--hover);
   }
   .filter.on {
-    background: var(--selected);
+    background: var(--top);
     color: var(--text);
   }
   .n {
-    color: var(--faint);
+    color: var(--muted);
     font-variant-numeric: tabular-nums;
   }
   .groups {
@@ -367,7 +362,7 @@
   }
   .count {
     font-size: var(--fs-xs);
-    color: var(--faint);
+    color: var(--muted);
     font-variant-numeric: tabular-nums;
   }
   .items {
@@ -395,7 +390,6 @@
     gap: calc(var(--space) * 3);
     padding: 0 calc(var(--space) * 3);
     background: none;
-    border: none;
     border-radius: var(--radius-ctl);
     color: var(--text);
     font: inherit;
@@ -419,7 +413,7 @@
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: var(--warn);
+    background: var(--accent);
   }
   .name {
     flex: 0 1 auto;
@@ -438,7 +432,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: var(--fs-sm);
-    color: var(--faint);
+    color: var(--muted);
   }
   .meta {
     margin-left: auto;
@@ -454,7 +448,7 @@
     color: var(--muted);
   }
   .place {
-    color: var(--faint);
+    color: var(--muted);
   }
   .when {
     color: var(--muted);
@@ -488,12 +482,12 @@
     color: var(--text);
   }
   .pin:hover:not(:disabled) {
-    background: var(--fill);
+    background: var(--top);
     color: var(--text);
   }
   .x:hover:not(:disabled) {
-    background: var(--fill);
-    color: var(--bad-text);
+    background: var(--top);
+    color: var(--bad);
   }
   .empty {
     margin: 0;

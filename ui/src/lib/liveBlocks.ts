@@ -5,9 +5,7 @@ export interface BlockToken {
   map: [number, number] | null;
 }
 
-/** A reply still streaming, cut into its top-level markdown blocks (a
- *  paragraph, a list, a table, a code block…) from the tokens of the whole
- *  text, so a list or table stays one block however it grows. */
+/** A streaming reply cut into top-level markdown blocks, from the tokens of the whole text. */
 export function splitBlocks(text: string, tokens: BlockToken[], lines = text.split("\n")): string[] {
   const starts: number[] = [];
   for (const t of tokens) {

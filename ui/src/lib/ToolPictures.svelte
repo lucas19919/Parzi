@@ -36,7 +36,6 @@
   .pic {
     padding: 0;
     background: none;
-    border: 1px solid transparent;
     border-radius: var(--radius);
     overflow: hidden;
     cursor: zoom-in;

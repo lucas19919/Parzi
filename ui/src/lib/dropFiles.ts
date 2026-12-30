@@ -1,8 +1,6 @@
 import { writable } from "svelte/store";
 
-/** Files dragged onto the window from outside. The page never sees them (the
- *  OS hands them to the window, lib/windowEvents), so the composer that takes
- *  them is found by where the pointer is. */
+/** Files dragged onto the window from outside. */
 
 export interface DropBox {
   /** The composer's own box. */

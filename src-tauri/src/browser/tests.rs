@@ -2,6 +2,16 @@ use super::policy::page_navigation;
 use super::*;
 
 #[test]
+fn every_window_starts_the_browser_the_same_way() {
+    let conf: serde_json::Value =
+        serde_json::from_str(include_str!("../../tauri.conf.json")).unwrap();
+    assert_eq!(
+        conf["app"]["windows"][0]["additionalBrowserArgs"], BROWSER_ARGS,
+        "windows that ask for different ones cannot share a browser"
+    );
+}
+
+#[test]
 fn tabs_never_load_the_app_origin() {
     for bad in [
         "http://tauri.localhost/",

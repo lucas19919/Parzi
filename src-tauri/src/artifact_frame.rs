@@ -1,9 +1,4 @@
 //! Serves HTML artifacts from their own origin, with their own policy.
-//!
-//! An iframe's srcdoc inherits the app's Content-Security-Policy, which blocks
-//! inline scripts, so an interactive artifact would load blank. A document from
-//! this scheme keeps only the policy below: scripts run, nothing leaves the page.
-//! The iframe's sandbox gives it an opaque origin, so it cannot reach the app.
 
 use std::collections::VecDeque;
 use std::sync::{Mutex, PoisonError};

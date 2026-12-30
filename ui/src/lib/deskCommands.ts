@@ -1,6 +1,4 @@
-// What the window does when the desk (the backend, and agents through it)
-// asks: open, show or close tabs, load a theme, ring, and answer an agent
-// listing, running or looking at Parzi's controls (control.rs app_call).
+// What the window does when the backend, or an agent through it, asks (control.rs app_call).
 
 import { tick } from "svelte";
 import { get } from "svelte/store";
@@ -11,7 +9,7 @@ import type { DeskCmd } from "./desk";
 import { clip } from "./noticeRules";
 import { ring, tell } from "./notices";
 import { freshNotice } from "./notifyPrefs";
-import { act, bellWhenDone, dropApproval, dropCachedThread, refreshThreads, threadList } from "./sessionController";
+import { act, dropApproval, dropCachedThread, refreshThreads, threadList } from "./sessionController";
 import { activeId, closeTab, patchTab, selectTab, tabs } from "./tabStore";
 import { displayTitle, hostOf, placeTab, sessionTab } from "./tabs";
 import { applyThemeCss, refreshBackground } from "./theme";
@@ -114,7 +112,6 @@ async function answerCall(id: string, call: Record<string, unknown>, host: DeskH
 function showFromDesk(cmd: DeskCmd, host: DeskHost) {
   if (cmd.what === "session" && cmd.id) {
     const id = cmd.id;
-    if (cmd.quick) bellWhenDone(id);
     if (cmd.focus !== false) host.openSession(id);
     else if (!get(tabs).some((t) => t.sessionId === id)) {
       const t = sessionTab(id, displayTitle(cmd.title, "Session"));

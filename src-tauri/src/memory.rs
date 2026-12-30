@@ -1,6 +1,4 @@
-//! How much memory Parzi takes: the app itself, its window (the webview's
-//! processes) and the agents it is running, so "it got slow" comes with a
-//! number (Settings, General) and the log shows how it grows over a day.
+//! How much memory Parzi, its window and its agents take, for Settings and the log.
 
 use std::time::Duration;
 

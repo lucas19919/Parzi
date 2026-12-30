@@ -115,9 +115,7 @@ if (mockLive) {
   tick();
   setInterval(tick, 4000);
 }
-// ?stream=1 streams a reply into the open session (view=session), in the
-// uneven bursts real agents send: prose, a list, a long code block, a table,
-// a step in between, then the end of the turn.
+// ?stream=1 streams a reply into the open session, in the uneven bursts real agents send.
 if (new URLSearchParams(location.search).get("stream")) {
   const code = Array.from({ length: 40 }, (_, i) => `  const step${i} = measure(el, ${i}); // line ${i + 1}`).join("\n");
   const first = "I'll check how the composer measures itself.";

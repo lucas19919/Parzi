@@ -28,6 +28,7 @@
     gap: var(--space);
   }
   .q {
+    padding-inline: var(--inset);
     color: var(--muted);
     font-size: var(--fs-sm);
   }
@@ -35,10 +36,11 @@
     display: flex;
     flex-wrap: wrap;
     gap: calc(var(--space) * 2);
+    padding-inline: var(--pad);
   }
   button {
     height: var(--h-sm);
-    padding: 0 calc(var(--space) * 3);
+    padding: 0 var(--pad);
     font-size: var(--fs-sm);
   }
 </style>

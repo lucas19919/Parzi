@@ -22,7 +22,6 @@
 
   export let id: string;
   export let title: string;
-  export let foldedAside = false;
 
   $: open = !$folded.has(id);
   function toggle() {
@@ -38,9 +37,9 @@
 <section class="card" class:open>
   <div class="bar">
     <button class="head" aria-expanded={open} on:click={toggle}>
-      <span class="title t-section" title={title}>{title}</span>
-      <span class="aside">{#if !open || !foldedAside}<slot name="aside" />{/if}</span>
+      <span class="title" title={title}>{title}</span>
       <span class="chev"><Icon name="chevDown" size={12} /></span>
+      <span class="aside"><slot name="aside" /></span>
     </button>
     {#if open && $$slots.actions}<span class="actions"><slot name="actions" /></span>{/if}
   </div>
@@ -52,22 +51,20 @@
 <style>
   .card {
     flex: none;
-    background: var(--surface);
-    border: 1px solid var(--edge);
-    -webkit-backdrop-filter: var(--blur);
-    backdrop-filter: var(--blur);
-    border-radius: var(--radius);
+    padding: var(--space) 0 calc(var(--space) * 3);
+    border-bottom: 1px solid var(--edge);
+  }
+  /* The line is between two sections, so the last one has none. */
+  .card:last-child {
+    border-bottom: none;
+  }
+  /* Folded, it is one line of the list. */
+  .card:not(.open) {
+    padding-bottom: var(--space);
   }
   .bar {
     display: flex;
     align-items: center;
-    border-radius: var(--radius);
-  }
-  .bar:hover {
-    background: var(--hover);
-  }
-  .open .bar {
-    border-radius: var(--radius) var(--radius) 0 0;
   }
   .actions {
     flex: none;
@@ -84,14 +81,14 @@
     min-width: 0;
     display: flex;
     align-items: center;
-    gap: calc(var(--space) * 2);
+    gap: var(--space);
     height: var(--h-row);
-    padding: 0 calc(var(--space) * 3);
+    padding: 0 calc(var(--space) * 4);
     background: none;
-    border: none;
     color: var(--text);
     font: inherit;
     font-size: var(--fs-sm);
+    font-weight: 600;
     text-align: left;
     cursor: pointer;
   }
@@ -112,26 +109,28 @@
     overflow: hidden;
     white-space: nowrap;
     font-size: var(--fs-sm);
+    font-weight: 400;
     font-variant-numeric: tabular-nums;
     color: var(--muted);
   }
   .chev {
     display: inline-flex;
     flex: none;
-    /* The glyph sits 3px inside its 12px box: pull the box out by that, so
-       the chevron ends on the same line as the values below it. */
-    margin-right: calc(var(--icon-inset) * -1);
     color: var(--muted);
     transform: rotate(-90deg);
-    transition: transform var(--dur) var(--ease-out);
+    transition: transform var(--dur) var(--ease-out), opacity var(--dur) ease;
   }
   .open .chev {
     transform: none;
+    opacity: 0;
+  }
+  .head:is(:hover, :focus-visible) .chev {
+    opacity: 1;
   }
   .body {
     display: flex;
     flex-direction: column;
-    gap: calc(var(--space) * 2);
-    padding: 0 calc(var(--space) * 3) calc(var(--space) * 3);
+    gap: var(--space);
+    padding: 0 calc(var(--space) * 4);
   }
 </style>
