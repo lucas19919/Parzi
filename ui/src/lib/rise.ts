@@ -1,16 +1,18 @@
-import { EASE_SHEET, SLOW } from "./motion";
+import { EASE_OUT, EASE_SHEET, MOVE, SLOW } from "./motion";
 
-type Stage = { bare: boolean; page: boolean };
+/** bare: no card, Home. still: a web page or the side pane is what opened. */
+type Stage = { bare: boolean; still: boolean };
 
-/** The card slides up from below when it opens. A tab switch leaves it still, and so does a web
- *  page: its native view cannot slide along. */
+/** The card slides up from below when it opens. For the side pane it fades in, as the pane slides in
+ *  itself, and for a web page too: its native view cannot slide along. A tab switch does neither. */
 export function rise(card: HTMLElement, now: Stage) {
-  let was: Stage = { bare: true, page: false };
+  let was: Stage = { bare: true, still: false };
   const update = (next: Stage) => {
-    const opens = was.bare && !next.bare && !next.page;
+    const opens = was.bare && !next.bare;
     was = next;
     if (!opens || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    card.animate([{ transform: "translateY(100%)" }, { transform: "none" }], { duration: SLOW, easing: EASE_SHEET });
+    if (next.still) card.animate([{ backgroundColor: "transparent", borderColor: "transparent" }, {}], { duration: MOVE, easing: EASE_OUT });
+    else card.animate([{ transform: "translateY(100%)" }, { transform: "none" }], { duration: SLOW, easing: EASE_SHEET });
   };
   update(now);
   return { update };

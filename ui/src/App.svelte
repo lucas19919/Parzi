@@ -904,7 +904,7 @@
            pane stay mounted as tabs change and the pane opens or closes. -->
       {#if paneKey || pageStage}
         <div class="stagerow" out:fade|local={{ duration: motion.duration }}>
-          <div class="stage-card" class:sheet={!bareStage} class:bare={bareStage} use:rise={{ bare: bareStage, page: pageStage }}>
+          <div class="stage-card" class:sheet={!bareStage} class:bare={bareStage} use:rise={{ bare: bareStage, still: pageStage || homeInfo }}>
             {#if pageStage}
             <div class="page-host">
               {#key tab.id}

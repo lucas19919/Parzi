@@ -6,6 +6,8 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+- Opening the side pane on Home moves only the pane: the card behind it fades in where it is instead of sliding up at the same time.
+
 ## 2.1.1 (2026-12-30)
 
 - Opening a session, a file or Settings slides the card up smoothly from below. The white flicker at its edges is gone, and the message box no longer blinks on the way.
