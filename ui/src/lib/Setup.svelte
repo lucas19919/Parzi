@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Settings, Setup, and the first page someone sees: a grid of agents to connect, what other
-  // tools can bring along, a server.
+  // Settings, Setup, and the first page someone sees. Everything is a tile you click once: an
+  // agent to connect, a tool to bring notes from, a server.
   import { createEventDispatcher, onDestroy, onMount } from "svelte";
   import Icon from "./Icon.svelte";
   import ProviderLogo from "./ProviderLogo.svelte";
@@ -8,6 +8,8 @@
   import { onboard, type ProviderStatus, type Scan } from "./api";
   import { board, checking, nextStep, refreshBoard, setupWaits } from "./providerStore";
   import { PROVIDER_ORDER, isUsable, nameOf, stateLabel } from "./providerRows";
+  import { slide } from "svelte/transition";
+  import { SLIDE, easeOut } from "./motion";
   import { onboarded } from "./browserData";
   import { mergeProgress, onRemoteProgress, remote, remoteInfo as linked, stepName, type RemoteInfo, type RemoteProgress } from "./remote";
   import { toast, toastError } from "./toast";
@@ -22,11 +24,6 @@
   const RECENT = 12;
 
   let scan: Scan | null = null;
-  let busy = false;
-  let picked = new Set<string>();
-  let open = new Set<string>();
-  let toolResult = "";
-  let skipped: string[] = [];
   let serverOpen = server;
   let gone = false;
 
@@ -41,7 +38,7 @@
     return todo ? `${state}. Click to ${todo.toLowerCase()}.` : state;
   }
 
-  type Group = { id: string; name: string; unit: [string, string]; items: { key: string; title: string; hint: string }[] };
+  type Group = { id: string; name: string; unit: [string, string]; keys: string[] };
 
   $: agents = PROVIDER_ORDER.map((id) => $board.find((b) => b.provider === id)).filter((b) => !!b);
   $: groups = groupsOf(scan);
@@ -50,10 +47,10 @@
     if (!s) return [];
     const tools: Group[] = s.tools
       .filter((t) => t.found && t.notes.length)
-      .map((t) => ({ id: t.id, name: t.name, unit: ["note", "notes"], items: t.notes.map((n) => ({ key: n.source, title: n.title, hint: n.source })) }));
+      .map((t) => ({ id: t.id, name: t.name, unit: ["note", "notes"], keys: t.notes.map((n) => n.source) }));
     const folders = s.folders.filter((f) => f.exists).slice(0, RECENT);
     if (!folders.length) return tools;
-    return [...tools, { id: "projects", name: "Projects", unit: ["project", "projects"], items: folders.map((f) => ({ key: f.path, title: f.name, hint: f.path })) }];
+    return [...tools, { id: "projects", name: "Projects", unit: ["project", "projects"], keys: folders.map((f) => f.path) }];
   }
 
   onMount(() => {
@@ -62,10 +59,7 @@
     // Nothing to bring over is no error to show: the card just stays away.
     onboard
       .scan()
-      .then((s) => {
-        scan = s;
-        picked = new Set(groupsOf(s).flatMap((g) => g.items.map((i) => i.key)));
-      })
+      .then((s) => (scan = s))
       .catch(() => {});
   });
   // Leaving the page, however, is being done with it.
@@ -74,49 +68,37 @@
     onboarded.set(true);
   });
 
-  const pickedIn = (g: Group, set: Set<string>) => g.items.filter((i) => set.has(i.key)).length;
-
-  function count(g: Group, set: Set<string>) {
-    const n = g.items.length;
-    const k = pickedIn(g, set);
-    const unit = g.unit[n === 1 ? 0 : 1];
-    return k && k < n ? `${k} of ${n} ${unit}` : `${n} ${unit}`;
+  /** What was brought over before, so a tile only offers what is new. */
+  const BROUGHT = "parzi.brought.v1";
+  let brought = new Set<string>();
+  try {
+    brought = new Set(JSON.parse(localStorage.getItem(BROUGHT) ?? "[]"));
+  } catch {}
+  let bringing = "";
+  let results: Record<string, string> = {};
+  const amount = (n: number, unit: [string, string]) => `${n} ${unit[n === 1 ? 0 : 1]}`;
+  const fresh = (g: Group, had: Set<string>) => g.keys.filter((k) => !had.has(k));
+  function offer(g: Group, had: Set<string>, said: Record<string, string>): string {
+    const n = fresh(g, had).length;
+    if (!n) return said[g.id] ?? `${amount(g.keys.length, g.unit)} added`;
+    return n < g.keys.length ? `${n} new` : amount(n, g.unit);
   }
 
-  function pickGroup(g: Group) {
-    const all = pickedIn(g, picked) === g.items.length;
-    const next = new Set(picked);
-    for (const i of g.items) {
-      if (all) next.delete(i.key);
-      else next.add(i.key);
-    }
-    picked = next;
-  }
-
-  function toggle(set: Set<string>, key: string) {
-    const next = new Set(set);
-    if (next.has(key)) next.delete(key);
-    else next.add(key);
-    return next;
-  }
-
-  function mixed(node: HTMLInputElement, on: boolean) {
-    node.indeterminate = on;
-    return { update: (v: boolean) => (node.indeterminate = v) };
-  }
-
-  async function importFromTools() {
-    const keys = (projects: boolean) =>
-      groups.filter((g) => (g.id === "projects") === projects).flatMap((g) => g.items.map((i) => i.key).filter((k) => picked.has(k)));
-    busy = true;
+  async function bring(g: Group) {
+    const keys = fresh(g, brought);
+    if (bringing || !keys.length) return;
+    bringing = g.id;
     try {
-      const r = await onboard.importTools(keys(false), keys(true));
-      toolResult = `Added ${r.notes} ${r.notes === 1 ? "note" : "notes"} and ${r.projects} ${r.projects === 1 ? "project" : "projects"} to your brain.`;
-      skipped = r.skipped;
+      const r = g.id === "projects" ? await onboard.importTools([], keys) : await onboard.importTools(keys, []);
+      const added = `${amount(r.notes + r.projects, g.unit)} added`;
+      results = { ...results, [g.id]: r.skipped.length ? `${added}, ${r.skipped.length} skipped` : added };
+      if (r.skipped.length) toast(`Skipped ${r.skipped.slice(0, 3).join("; ")}${r.skipped.length > 3 ? ` and ${r.skipped.length - 3} more` : ""}`);
+      brought = new Set([...brought, ...keys]);
+      localStorage.setItem(BROUGHT, JSON.stringify([...brought]));
     } catch (e) {
       toastError(e);
     } finally {
-      busy = false;
+      bringing = "";
     }
   }
 
@@ -141,7 +123,6 @@
   async function loadRemote() {
     try {
       remoteInfo = await remote.info();
-      if (remoteInfo) serverOpen = true;
     } catch (e) {
       toastError(e);
     }
@@ -174,13 +155,22 @@
 </script>
 
   <section aria-label="Agents">
+    <header>
+      <h2>Agents</h2>
+      <p class="says truncate" aria-live="polite">
+        {#if told}<b>{nameOf(told.provider)}</b> {lineOf(told, $setupWaits.get(told.provider)?.note, nextStep(told)?.label)}{:else}Click one to connect it.{/if}
+      </p>
+      <button class="icon-btn" aria-label="Check again" use:tooltip={"Check again"} disabled={$checking.size > 0} on:click={() => refreshBoard().catch(() => {})}>
+        <Icon name="reload" />
+      </button>
+    </header>
     <div class="agents">
       {#each agents as a (a.provider)}
         {@const wait = $setupWaits.get(a.provider)}
         {@const busyNow = !!wait || $checking.has(a.provider) || $checking.has("*")}
         {@const todo = wait ? null : nextStep(a)}
         <button
-          class="agent"
+          class="tile agent"
           class:off={!busyNow && !todo && !isUsable(a)}
           aria-label={`${nameOf(a.provider)}: ${lineOf(a, wait?.note, todo?.label)}`}
           aria-disabled={busyNow || !todo}
@@ -202,125 +192,83 @@
         </button>
       {/each}
     </div>
-    <div class="under">
-      <p class="says truncate" aria-live="polite">
-        {#if told}<b>{nameOf(told.provider)}</b> {lineOf(told, $setupWaits.get(told.provider)?.note, nextStep(told)?.label)}{:else}Click an agent to connect it.{/if}
-      </p>
-      <button class="icon-btn" aria-label="Check again" use:tooltip={"Check again"} disabled={$checking.size > 0} on:click={() => refreshBoard().catch(() => {})}>
-        <Icon name="reload" />
-      </button>
-    </div>
   </section>
 
-  {#if toolResult || groups.length}
-    <section class="rows">
-      <div class="row row-title">
-        <span>From your other tools</span>
-        {#if !toolResult}<button class="btn" disabled={busy || !picked.size} on:click={importFromTools}>{busy ? "Importing…" : "Import"}</button>{/if}
+  {#if groups.length}
+    <section aria-label="From your other tools">
+      <header><h2>From your other tools</h2></header>
+      <div class="sources">
+        {#each groups as g (g.id)}
+          {@const done = !fresh(g, brought).length}
+          <button class="tile source" aria-disabled={done || !!bringing} on:click={() => bring(g)}>
+            {#if hasMark(g.id)}<ProviderLogo provider={g.id} size={16} />{:else}<Icon name={g.id === "projects" ? "folder" : "file"} size={16} />{/if}
+            <span class="row-label">{g.name}<small>{offer(g, brought, results)}</small></span>
+            <span class="badge">
+              {#if bringing === g.id}<span class="spinner" />{:else}<Icon name={done ? "check" : "plus"} size={12} />{/if}
+            </span>
+          </button>
+        {/each}
       </div>
-      {#if toolResult}
-        <div class="inset">
-          <p class="lead">{toolResult}</p>
-          {#each skipped.slice(0, 5) as s}<p class="lead">Skipped {s}</p>{/each}
-          {#if skipped.length > 5}<p class="lead">Skipped {skipped.length - 5} more</p>{/if}
-        </div>
-      {:else}
-        <div class="list">
-          {#each groups as g (g.id)}
-            {@const k = pickedIn(g, picked)}
-            <div class="item">
-              <label class="pick">
-                <input type="checkbox" checked={k === g.items.length} use:mixed={k > 0 && k < g.items.length} on:change={() => pickGroup(g)} />
-                <span class="title">{g.name}</span>
-              </label>
-              <button class="more" aria-expanded={open.has(g.id)} on:click={() => (open = toggle(open, g.id))}>
-                {count(g, picked)}
-                <Icon name={open.has(g.id) ? "chevDown" : "chevRight"} size={12} />
-              </button>
-            </div>
-            {#if open.has(g.id)}
-              <div class="list picks">
-                {#each g.items as it (it.key)}
-                  <label class="item compact" title={it.hint}>
-                    <input type="checkbox" checked={picked.has(it.key)} on:change={() => (picked = toggle(picked, it.key))} />
-                    <span class="title">{it.title}</span>
-                  </label>
-                {/each}
-              </div>
-            {/if}
-          {/each}
-        </div>
-      {/if}
     </section>
   {/if}
 
-  <section class="rows">
-    <button class="row" aria-expanded={serverOpen} on:click={() => (serverOpen = !serverOpen)}>
-      <span class="row-label">A Linux server</span>
-      <span class="quiet">{remoteInfo ? remoteInfo.label : "Optional"}</span>
-      <Icon name={serverOpen ? "chevDown" : "chevRight"} size={12} />
-    </button>
-    {#if serverOpen}
-      <div class="inset server">
-        <p class="lead">Parzi installs itself there over SSH and keeps your projects, settings and sessions. This computer stays in step with it.</p>
-          {#if remoteInfo && setupState !== "running"}
-            <div class="item">
-              <span class="grow">
-                <span class="title">{remoteInfo.label}</span>
-                <span class="sub ok">Linked{remoteInfo.version ? ` · Parzi ${remoteInfo.version}` : ""}. Turn on Remote in the composer to run a session there.</span>
-              </span>
-            </div>
-          {/if}
-          <div class="remote-form">
-            <label>
-              <span>User</span>
-              <input placeholder="you" spellcheck="false" autocomplete="username" disabled={locked} bind:value={remoteUser} />
-            </label>
-            <label>
-              <span>Host</span>
-              <input placeholder="gpu-box or 203.0.113.7" title="host, or host:port" spellcheck="false" disabled={locked} bind:value={remoteHost} />
-            </label>
-            <label>
-              <span>Password <em>(optional)</em></span>
-              <input type="password" placeholder="Only if there is no key login" autocomplete="current-password" disabled={locked} bind:value={remotePass} />
-            </label>
-          </div>
-          <div class="action">
+  <section aria-label="Server">
+    <header><h2>Server</h2></header>
+    <div class="server" class:open={serverOpen}>
+      <button class="tile source" aria-expanded={serverOpen} aria-disabled="false" on:click={() => (serverOpen = !serverOpen)}>
+        <Icon name="server" size={16} />
+        <span class="row-label">{remoteInfo ? remoteInfo.label : "Linux server"}<small>{remoteInfo ? `Linked${remoteInfo.version ? `, Parzi ${remoteInfo.version}` : ""}` : "Run sessions there over SSH"}</small></span>
+        <span class="badge"><Icon name={serverOpen ? "chevDown" : remoteInfo ? "check" : "plus"} size={12} /></span>
+      </button>
+      {#if serverOpen}
+        <div class="form" transition:slide={{ duration: SLIDE, easing: easeOut }}>
+          <p>
+            {#if remoteInfo}Turn on Remote in the message box to run a session there.{:else}Parzi installs itself there and keeps your projects, settings and sessions in step with this computer.{/if}
+            A password is used once, to add Parzi's own key, and never stored.
+          </p>
+          <div class="fields">
+            <input class="tin" aria-label="User" placeholder="User" spellcheck="false" autocomplete="username" disabled={locked} bind:value={remoteUser} />
+            <input class="tin" aria-label="Host" placeholder="Host or address" title="host, or host:port" spellcheck="false" disabled={locked} bind:value={remoteHost} />
+            <input class="tin" aria-label="Password, optional" type="password" placeholder="Password, if it needs one" autocomplete="current-password" disabled={locked} bind:value={remotePass} />
             <button class="btn" disabled={!remoteUser.trim() || !remoteHost.trim() || locked} on:click={setupRemote}>
-              <Icon name="wrench" size={12} /><span>{locked ? "Setting up…" : remoteInfo ? "Set up again" : "Set up"}</span>
+              {locked ? "Setting up…" : remoteInfo ? "Set up again" : "Set up"}
             </button>
-            {#if setupMsg}<span class="result" class:bad={setupState === "error"}>{setupMsg}</span>{/if}
           </div>
           {#if setupRows.length}
-            <ul class="setup-log">
+            <ul>
               {#each setupRows as r (r.step)}
                 <li>
                   <span class="mark {r.state}">
                     {#if r.state === "ok"}<Icon name="check" />{:else if r.state === "fail"}<Icon name="close" />{:else if r.state === "run"}<span class="spinner" />{/if}
                   </span>
-                  <span class="name">{stepName(r.step)}</span>
+                  <span>{stepName(r.step)}</span>
                   <span class="detail">{r.detail}</span>
                 </li>
               {/each}
             </ul>
           {/if}
-          <p class="fine">With a password, Parzi adds its own SSH key to that account so it can reconnect without one. The password itself is never stored.</p>
-      </div>
-    {/if}
+          {#if setupMsg}<p class:bad={setupState === "error"} class:ok={setupState === "done"}>{setupMsg}</p>{/if}
+        </div>
+      {/if}
+    </div>
   </section>
 
   {#if first}<div class="end"><button class="btn primary" on:click={() => dispatch("close")}>Start</button></div>{/if}
 
 <style>
-  .inset {
-    padding: 0 var(--inset) var(--inset);
-  }
-  .under {
+  header {
     display: flex;
     align-items: center;
     gap: calc(var(--space) * 3);
-    margin-top: calc(var(--space) * 2);
+    min-height: var(--h);
+    margin-bottom: calc(var(--space) * 2);
     padding-left: var(--inset);
+  }
+  h2 {
+    flex: none;
+    margin: 0;
+    font-size: var(--fs-base);
+    font-weight: 600;
   }
   .says {
     flex: 1;
@@ -328,55 +276,33 @@
     margin: 0;
     color: var(--muted);
     font-size: var(--fs-sm);
-  }
-  .says b,
-  .quiet {
-    font-weight: 500;
+    text-align: right;
   }
   .says b {
     color: var(--text);
-  }
-  .quiet {
-    color: var(--muted);
-    font-size: var(--fs-sm);
+    font-weight: 500;
   }
   .end {
     display: flex;
     justify-content: flex-end;
   }
-  /* One tile per agent, only its logo: a check when it is connected, a plus when a click
-     would connect it. */
-  .agents {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(calc(var(--space) * 24), 1fr));
-    gap: calc(var(--space) * 2);
-  }
-  .agent {
+  /* A tile: a check when it is done, a plus when a click would do it. */
+  .tile {
     position: relative;
     display: flex;
     align-items: center;
-    justify-content: center;
-    height: 88px;
-    padding: 0;
     overflow: hidden;
     background: var(--well);
     border-radius: var(--radius);
     color: var(--text);
-    font-size: var(--fs-xl);
-    font-weight: 600;
+    font: inherit;
     cursor: pointer;
   }
-  .agent.off {
-    opacity: var(--disabled);
-  }
-  .agent[aria-disabled="true"] {
+  .tile[aria-disabled="true"] {
     cursor: default;
   }
-  .agent[aria-disabled="false"]:hover {
+  .tile[aria-disabled="false"]:hover {
     background: var(--top);
-  }
-  .agent[aria-disabled="false"]:active {
-    transform: scale(0.97);
   }
   .badge {
     position: absolute;
@@ -385,163 +311,107 @@
     display: inline-flex;
     color: var(--muted);
   }
-  .lead {
-    margin: 0;
-    font-size: var(--fs-md);
-    line-height: var(--lh);
-    color: var(--muted);
+  .agents,
+  .sources {
+    display: grid;
+    gap: calc(var(--space) * 2);
   }
-  .list {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space);
+  .agents {
+    grid-template-columns: repeat(auto-fit, minmax(calc(var(--space) * 24), 1fr));
   }
-  .list.picks {
-    max-height: 220px;
-    margin-left: calc(var(--space) * 6);
-    overflow-y: auto;
+  .sources {
+    grid-template-columns: repeat(auto-fit, minmax(calc(var(--space) * 44), 1fr));
   }
-  .item {
-    position: relative;
-    display: flex;
-    align-items: center;
+  .agent {
+    justify-content: center;
+    height: 88px;
+    padding: 0;
+    font-size: var(--fs-xl);
+    font-weight: 600;
+  }
+  .agent.off {
+    opacity: var(--disabled);
+  }
+  .agent[aria-disabled="false"]:active {
+    transform: scale(0.97);
+  }
+  /* Logo, name and what it brings. */
+  .source {
     gap: calc(var(--space) * 3);
-    padding: var(--pad) var(--inset);
-    border-radius: var(--radius-ctl);
-    cursor: default;
-    transition: background var(--dur) ease;
+    width: 100%;
+    height: 64px;
+    padding: 0 calc(var(--space) * 8) 0 var(--inset);
+    text-align: left;
   }
-  label.item {
-    cursor: pointer;
+  .source > :global(svg) {
+    flex: none;
   }
-  .item:hover {
+  /* The server's tile opens in place: one surface, the form under its name. */
+  .server {
+    background: var(--well);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+  .server > .tile {
+    background: none;
+  }
+  .server > .tile:hover {
     background: var(--hover);
   }
-  .item.compact {
-    padding: var(--space) var(--inset);
+  .form {
+    padding: 0 var(--pad) var(--pad);
   }
-  .grow {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: var(--space);
-  }
-  .title {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: var(--fs-md);
-    color: var(--text);
-  }
-  .sub {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: var(--fs-sm);
+  .form p {
+    margin: 0;
+    padding: var(--space) var(--pad) calc(var(--space) * 3);
     color: var(--muted);
+    font-size: var(--fs-sm);
+    line-height: var(--lh);
   }
-  .sub.ok {
+  .form p.ok {
     color: var(--ok);
   }
-  .pick {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    align-items: center;
-    gap: calc(var(--space) * 3);
-    cursor: pointer;
-  }
-  .more {
-    margin-right: var(--hang);
-    flex: none;
-    display: inline-flex;
-    align-items: center;
-    gap: calc(var(--space) * 2);
-    min-height: var(--h-sm);
-    padding: var(--space) calc(var(--space) * 2);
-    background: none;
-    border-radius: var(--radius-ctl);
-    color: var(--muted);
-    font: inherit;
-    font-size: var(--fs-sm);
-    font-variant-numeric: tabular-nums;
-    cursor: pointer;
-  }
-  .more:hover {
-    background: var(--hover);
-    color: var(--text);
-  }
-  .server {
-    display: flex;
-    flex-direction: column;
-    gap: calc(var(--space) * 3);
-  }
-  .remote-form {
-    display: flex;
-    gap: calc(var(--space) * 2);
-    margin: var(--space) 0 calc(var(--space) * 2);
-  }
-  .remote-form label {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: var(--space);
-    font-size: var(--fs-sm);
-    color: var(--muted);
-  }
-  .remote-form input {
-    padding: var(--pad);
-    background: var(--top);
-    border-radius: var(--radius-ctl);
-    color: var(--text);
-    font: inherit;
-    font-size: var(--fs-md);
-    outline: none;
-  }
-  .remote-form input:focus {
-    background: var(--top);
-  }
-  .result.bad {
+  .form p.bad {
     color: var(--bad);
   }
-  .setup-log {
-    list-style: none;
-    margin: calc(var(--space) * 3) 0 0;
-    padding: 0;
+  .fields {
+    display: flex;
+    flex-wrap: wrap;
+    gap: calc(var(--space) * 2);
+  }
+  .fields .tin {
+    flex: 1 1 calc(var(--space) * 36);
+    min-width: 0;
+  }
+  .fields > * {
+    height: var(--h-field);
+  }
+  ul {
     display: flex;
     flex-direction: column;
     gap: var(--space);
+    margin: 0;
+    padding: calc(var(--space) * 3) var(--pad);
+    list-style: none;
   }
-  .setup-log li {
+  li {
     display: grid;
-    grid-template-columns: 18px 130px 1fr;
+    grid-template-columns: calc(var(--space) * 4) calc(var(--space) * 32) 1fr;
     align-items: baseline;
     gap: calc(var(--space) * 2);
-    font-size: var(--fs-md);
+    font-size: var(--fs-sm);
   }
-  .setup-log .name {
-    color: var(--text);
-  }
-  .setup-log .detail {
+  .detail {
     color: var(--muted);
     overflow-wrap: anywhere;
   }
   .mark {
     display: inline-flex;
     align-self: center;
-  }
-  .mark.ok {
     color: var(--muted);
   }
   .mark.fail {
     color: var(--bad);
-  }
-  .fine {
-    margin: calc(var(--space) * 3) 0 0;
-    font-size: var(--fs-sm);
-    color: var(--muted);
   }
   .progress {
     position: absolute;
@@ -565,19 +435,5 @@
     inset: 0 auto 0 0;
     width: 30%;
     animation: sweep 1.4s ease-in-out infinite;
-  }
-  .action {
-    display: flex;
-    align-items: center;
-    gap: calc(var(--space) * 3);
-    margin-top: calc(var(--space) * 4);
-  }
-  .action .btn {
-    flex: none;
-    white-space: nowrap;
-  }
-  .result {
-    font-size: var(--fs-sm);
-    color: var(--ok);
   }
 </style>

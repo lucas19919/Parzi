@@ -6,6 +6,7 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+- Setup is second in Settings now, and all of it works like the agent tiles: click Claude Code, Codex or Projects once to bring them over, click the server to open its form in place.
 - Opening the side pane on Home moves only the pane: the card behind it fades in where it is instead of sliding up at the same time.
 
 ## 2.1.1 (2026-12-30)

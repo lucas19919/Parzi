@@ -13,11 +13,11 @@
 
   const SECTIONS = [
     { id: "general", label: "General" },
+    { id: "setup", label: "Setup" },
     { id: "projects", label: "Projects" },
     { id: "providers", label: "Providers" },
     { id: "connections", label: "Connectors" },
     { id: "appearance", label: "Appearance" },
-    { id: "setup", label: "Setup" },
   ];
 
   /** The setup opens at its server form when Remote sent the person there. */
