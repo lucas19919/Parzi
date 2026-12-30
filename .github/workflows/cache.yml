@@ -72,8 +72,11 @@ jobs:
           cache-key: release-app
           cache-workspaces: "src-tauri -> target\nsetup -> target"
 
-      - name: Build the update window
-        if: runner.os == 'Windows' && steps.setup.outputs.cache-hit != 'true'
+      - if: runner.os == 'Windows'
+        uses: ./.github/actions/update-window
+
+      # Parzi-Setup.exe is built from the same crates.
+      - if: runner.os == 'Windows' && steps.setup.outputs.cache-hit != 'true'
         run: cargo build --release --locked --manifest-path setup/Cargo.toml
 
       # No tagName: tauri-action only builds, nothing is published.

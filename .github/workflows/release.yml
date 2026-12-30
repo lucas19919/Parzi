@@ -124,16 +124,8 @@ jobs:
           jq 'del(.build.beforeBuildCommand)' src-tauri/tauri.conf.json > conf.json
           mv conf.json src-tauri/tauri.conf.json
 
-      # The window Windows updates run in: setup/ with no installer inside,
-      # built into the app (src-tauri/build.rs reads PARZI_UPDATER). Without
-      # it, updates fall back to the stock NSIS progress window.
-      - name: Build the update window
-        if: runner.os == 'Windows'
-        shell: bash
-        run: |
-          cargo build --release --locked --manifest-path setup/Cargo.toml
-          cp setup/target/release/parzi-setup.exe "$RUNNER_TEMP/parzi-update.exe"
-          echo "PARZI_UPDATER=$RUNNER_TEMP/parzi-update.exe" >> "$GITHUB_ENV"
+      - if: runner.os == 'Windows'
+        uses: ./.github/actions/update-window
 
       # Pinned: floating @v0 once pulled a CLI with different hook-cwd
       # behavior and broke a release. Bump deliberately, never floating.
@@ -179,6 +171,23 @@ jobs:
           hdiutil detach "$mount"
           test -f "$bundle/macos/Parzi.app.tar.gz.sig"
 
+      # The dev channel: a rolling pre-release, `updater-dev`, holding the newest build's
+      # latest.json, stable or dev. Parzi's "Dev builds" switch checks it, the stable channel never
+      # sees it. Each system points it here as soon as it is up, so none waits for the other.
+      - name: Offer this build on the dev channel
+        shell: bash
+        run: |
+          newest=$(git -c versionsort.suffix=- ls-remote --tags --refs --sort=-v:refname origin 'v*' | sed -n '1s|.*/||p')
+          if [ "$TAG" != "$newest" ]; then echo "$newest is newer: leaving it in place"; exit 0; fi
+          echo NEWEST=true >> "$GITHUB_ENV"
+          # Again if the other system added itself to the file in between.
+          for _ in 1 2 3; do
+            gh release download "$TAG" --pattern latest.json --dir out --clobber
+            gh release upload updater-dev out/latest.json --clobber
+            gh release download "$TAG" --pattern latest.json --dir now --clobber
+            if cmp -s out/latest.json now/latest.json; then break; fi
+          done
+
       # The one-click setup people download: a small window around the NSIS
       # installer above, which stays what the in-app updater runs.
       - name: Build and attach Parzi-Setup.exe
@@ -191,24 +200,11 @@ jobs:
           cp setup/target/release/parzi-setup.exe Parzi-Setup.exe
           gh release upload "$TAG" Parzi-Setup.exe --clobber
 
-      # The dev channel: a rolling pre-release, `updater-dev`, holding the newest build's
-      # latest.json, stable or dev. Parzi's "Dev builds" switch checks it, the stable channel never
-      # sees it. Each system points it here as soon as it is up, so none waits for the other.
-      - name: Offer this build
+      # Last, with every file in place: this is what the website and the updater read.
+      - name: Make a full release the current one
+        if: env.NEWEST == 'true' && needs.prepare.outputs.prerelease == 'false'
         shell: bash
-        env:
-          PRE: ${{ needs.prepare.outputs.prerelease }}
-        run: |
-          newest=$(git -c versionsort.suffix=- ls-remote --tags --refs --sort=-v:refname origin 'v*' | sed -n '1s|.*/||p')
-          if [ "$TAG" != "$newest" ]; then echo "$newest is newer: leaving it in place"; exit 0; fi
-          if [ "$PRE" = false ]; then gh release edit "$TAG" --latest; fi
-          # Again if the other system added itself to the file in between.
-          for _ in 1 2 3; do
-            gh release download "$TAG" --pattern latest.json --dir out --clobber
-            gh release upload updater-dev out/latest.json --clobber
-            gh release download "$TAG" --pattern latest.json --dir now --clobber
-            if cmp -s out/latest.json now/latest.json; then break; fi
-          done
+        run: gh release edit "$TAG" --latest
 
   cli:
     needs: prepare
