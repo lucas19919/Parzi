@@ -1166,7 +1166,8 @@
     height: 100vh;
     display: flex;
     flex-direction: column;
-    overflow: hidden;
+    /* Not hidden: focusing a field on a card still below the window would scroll all of it. */
+    overflow: clip;
     border-radius: var(--radius);
     background: var(--bg);
   }

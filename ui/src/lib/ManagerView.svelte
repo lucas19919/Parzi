@@ -31,7 +31,7 @@
   let pick = 0;
 
   onMount(() => {
-    field?.focus();
+    field?.focus({ preventScroll: true });
     brain
       .projects()
       .then((p) => (projects = p ?? []))
