@@ -6,6 +6,8 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+## 2.1.0 (2026-12-30)
+
 - A new look, calm like a journal. Four themes: Journal (warm and dark, the new default), Tokyo and Midnight (pitch black) are dark, Newspaper is light. Whoever is on Graphite or the old Light moves to Midnight or Newspaper.
 - One small set of colours and one grid everywhere: cards, code and text line up with the message box, only the page and the open tab have an outline, and what waits for you shows in the theme's accent.
 - Code blocks are calmer: the language and Copy sit above the code, a single command has Copy beside it, and code is set in ink with one colour for its values.
