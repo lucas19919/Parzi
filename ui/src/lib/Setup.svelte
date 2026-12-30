@@ -221,7 +221,7 @@
     <header>
       <h2>Linux server</h2>
       <p class="says truncate" aria-live="polite">
-        {#if running}{#if step}<b>{stepName(step.step)}</b> {step.detail}{:else}Connecting…{/if}{:else if asks}It wants a password.{:else if remoteInfo}Linked{remoteInfo.version ? `, Parzi ${remoteInfo.version}` : ""}{:else}Runs your sessions over SSH.{/if}
+        {#if running}{#if step}<b>{stepName(step.step)}</b> {step.detail}{:else}Connecting…{/if}{:else if asks}It wants a password.{:else if remoteInfo}Linked{remoteInfo.version ? `, Parzi ${remoteInfo.version}` : ""}{/if}
       </p>
     </header>
     {#if remoteInfo && !editing}
