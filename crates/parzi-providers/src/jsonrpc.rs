@@ -45,6 +45,7 @@ impl RpcError {
             "unknown thread",
             "does not exist",
             "no rollout found",
+            "failed to read session",
         ]
         .iter()
         .any(|p| text.contains(p))

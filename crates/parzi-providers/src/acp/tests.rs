@@ -151,6 +151,7 @@ fn spec(resume: Option<Value>) -> TurnSpec {
         prompt: "hi".into(),
         images: vec![],
         compact: false,
+        folders: vec![],
         tools: Some(ToolServer {
             name: "parzi".into(),
             url: "http://127.0.0.1:1/mcp/t".into(),

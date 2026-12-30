@@ -235,6 +235,8 @@ pub struct TurnSpec {
     pub images: Vec<PathBuf>,
     pub tools: Option<ToolServer>,
     pub compact: bool,
+    /// Folders besides `cwd` that are the session's own: its scratch folder and its records.
+    pub folders: Vec<PathBuf>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

@@ -30,7 +30,7 @@ pub use agents::agent;
 pub use models::cached_models;
 pub use pool::{drop_live_in, drop_parked};
 
-use agents::custom_agent;
+use agents::{custom_agent, newest};
 use models::{
     cache_stale, collapse_variants, default_efforts, remember_models, session_models, variant_for,
 };
@@ -57,7 +57,12 @@ pub struct Agent {
     locate: fn() -> Option<PathBuf>,
     error_log: fn() -> Option<PathBuf>,
     gated: bool,
+    /// Kept running between turns: starting it, or opening a conversation, takes seconds.
     slow_start: bool,
+    /// Unpacks itself at every start, so Parzi keeps an unpacked copy.
+    unpacks: bool,
+    /// What must be in place before it starts.
+    prepare: fn() -> std::io::Result<()>,
     compacts: bool,
     sign_in: Option<&'static str>,
     probe: Probe,
@@ -108,7 +113,7 @@ impl From<NoStart> for ProviderError {
 impl Acp {
     pub fn new(agent: Agent, binary: &str, billing: Billing) -> Self {
         Self {
-            agent,
+            agent: newest(agent, binary),
             binary: binary.to_string(),
             billing,
         }
@@ -135,7 +140,7 @@ impl Acp {
 
     /// Starts the agent, from its unpacked copy when it has one.
     async fn open(&self, program: &Path, cwd: &Path) -> Result<Conn, ProviderError> {
-        if !self.agent.slow_start {
+        if !self.agent.unpacks {
             return self.start(program, cwd, vec![]).await.map_err(Into::into);
         }
         if let Some(env) = unpacked::env(self.agent.id, program) {
@@ -170,6 +175,9 @@ impl Acp {
         let mut env = billing::agent_env(self.agent.id, self.billing);
         env.set.extend((self.agent.env)());
         env.set.extend(with);
+        (self.agent.prepare)().map_err(|e| {
+            ProviderError::process(format!("{} could not be set up: {e}", self.agent.name))
+        })?;
         let began = std::time::Instant::now();
         let mut proc = Proc::spawn(program, &args, cwd, &env).map_err(|e| {
             ProviderError::process(process::start_error(self.agent.name, program, &e))
@@ -435,7 +443,11 @@ impl Provider for Acp {
             }
         }
         if self.agent.slow_start {
-            status.version = setup::installed_version(&program);
+            status.version = if self.agent.unpacks {
+                setup::installed_version(&program)
+            } else {
+                setup::app_version(&program)
+            };
         } else if let Ok(mut conn) = self.open(&program, &std::env::temp_dir()).await {
             status.version = conn
                 .init

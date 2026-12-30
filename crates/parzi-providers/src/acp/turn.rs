@@ -214,6 +214,13 @@ pub(super) async fn drive(
         None => json!([]),
     };
     let cwd = spec.cwd.display().to_string();
+    let mut place = json!({"cwd": cwd, "mcpServers": mcp_servers});
+    let takes_folders = caps
+        .pointer("/sessionCapabilities/additionalDirectories")
+        .is_some_and(|v| !v.is_null());
+    if takes_folders && !spec.folders.is_empty() {
+        place["additionalDirectories"] = json!(spec.folders);
+    }
     let limit = Duration::from_secs(120);
     let earlier = spec
         .resume
@@ -244,11 +251,9 @@ pub(super) async fn drive(
         } else {
             "session/load"
         };
-        let resume = peer.request_within(
-            method,
-            json!({"sessionId": id, "cwd": cwd, "mcpServers": mcp_servers}),
-            limit,
-        );
+        let mut back = place.clone();
+        back["sessionId"] = json!(id);
+        let resume = peer.request_within(method, back, limit);
         let resumed = or_cancel(cancel, answers.meanwhile(resume, incoming, &mut held)).await;
         match resumed {
             None => return Ok(TurnEnd::Interrupted),
@@ -280,11 +285,7 @@ pub(super) async fn drive(
         }
     }
     if fresh {
-        let open = peer.request_within(
-            "session/new",
-            json!({"cwd": cwd, "mcpServers": mcp_servers}),
-            limit,
-        );
+        let open = peer.request_within("session/new", place, limit);
         let opened = or_cancel(cancel, answers.meanwhile(open, incoming, &mut held)).await;
         let Some(opened) = opened else {
             return Ok(TurnEnd::Interrupted);

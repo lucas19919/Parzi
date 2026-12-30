@@ -47,6 +47,18 @@ fn cancel_notice(text: &str) -> bool {
     !t.is_empty() && t.len() <= 100 && (t.contains("cancelled") || t.contains("canceled"))
 }
 
+/// The session's own folders outside the one it works in.
+fn own_folders(session: &str, cwd: &str) -> Vec<PathBuf> {
+    [
+        parzi_core::paths::scratch_dir(session),
+        parzi_core::paths::sessions_dir().map(|d| d.join(session)),
+    ]
+    .into_iter()
+    .flatten()
+    .filter(|d| d.is_dir() && d.as_path() != std::path::Path::new(cwd))
+    .collect()
+}
+
 impl EngineRun {
     pub(super) async fn turn(&self, text: &str, pictures: &[PathBuf], compact: bool) -> Outcome {
         let registration = self
@@ -67,6 +79,7 @@ impl EngineRun {
             images: pictures.to_vec(),
             tools: registration.as_ref().map(|r| r.server.clone()),
             compact,
+            folders: own_folders(&self.p.session_id, &self.p.cwd),
         };
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
         let turn_cancel = self.p.cancel.child_token();

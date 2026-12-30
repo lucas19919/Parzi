@@ -69,6 +69,7 @@ async fn one_turn(
         prompt: prompt.into(),
         images: vec![],
         compact: false,
+        folders: vec![],
         tools: None,
     };
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
@@ -144,6 +145,7 @@ async fn grok_waits_for_its_background_subagent() {
             .into(),
         images: vec![],
         compact: false,
+        folders: vec![],
         tools: None,
     };
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();

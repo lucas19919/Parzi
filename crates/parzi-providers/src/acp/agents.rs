@@ -37,6 +37,10 @@ pub(super) fn nowhere() -> Option<PathBuf> {
     None
 }
 
+fn nothing() -> std::io::Result<()> {
+    Ok(())
+}
+
 fn opencode_log() -> Option<PathBuf> {
     Some(billing::opencode_data()?.join("log").join("opencode.log"))
 }
@@ -53,6 +57,8 @@ pub fn agent(id: &str) -> Option<Agent> {
             error_log: opencode_log,
             gated: true,
             slow_start: false,
+            unpacks: false,
+            prepare: nothing,
             compacts: true,
             sign_in: None,
             probe: Probe::OpencodeModels,
@@ -67,6 +73,8 @@ pub fn agent(id: &str) -> Option<Agent> {
             error_log: nowhere,
             gated: false,
             slow_start: false,
+            unpacks: false,
+            prepare: nothing,
             compacts: true,
             sign_in: None,
             probe: Probe::GrokModels,
@@ -81,6 +89,8 @@ pub fn agent(id: &str) -> Option<Agent> {
             error_log: nowhere,
             gated: false,
             slow_start: true,
+            unpacks: true,
+            prepare: nothing,
             compacts: false,
             sign_in: Some("oauth-personal"),
             probe: Probe::GeminiSettings,
@@ -95,12 +105,48 @@ pub fn agent(id: &str) -> Option<Agent> {
             error_log: nowhere,
             gated: false,
             slow_start: false,
+            unpacks: false,
+            prepare: nothing,
             compacts: false,
             sign_in: None,
             probe: Probe::CursorStatus,
         },
         _ => return None,
     })
+}
+
+/// The Antigravity app serves ACP itself: it starts at once and takes a session's own folders,
+/// which the older server refused. That one stays for whoever has only it.
+fn antigravity_app() -> Agent {
+    Agent {
+        id: "antigravity",
+        name: "Antigravity",
+        program: "agy",
+        args: &["acp", "--app-data-dir", setup::AGY_HOME],
+        env: no_env,
+        locate: nowhere,
+        error_log: nowhere,
+        gated: false,
+        slow_start: true,
+        unpacks: false,
+        prepare: setup::write_agy_settings,
+        compacts: false,
+        sign_in: Some("oauth-personal"),
+        probe: Probe::GeminiSettings,
+    }
+}
+
+/// Antigravity's app in place of its older server, when `binary` (or the one installed) is it.
+pub(super) fn newest(agent: Agent, binary: &str) -> Agent {
+    let named = if binary.trim().is_empty() {
+        "agy"
+    } else {
+        binary
+    };
+    if agent.id == "antigravity" && process::resolve(named).is_some_and(|p| setup::serves_acp(&p)) {
+        return antigravity_app();
+    }
+    agent
 }
 
 pub(super) fn custom_agent(label: &str, args: &[String]) -> Agent {
@@ -137,6 +183,8 @@ pub(super) fn custom_agent(label: &str, args: &[String]) -> Agent {
         error_log: nowhere,
         gated: true,
         slow_start: false,
+        unpacks: false,
+        prepare: nothing,
         compacts: false,
         sign_in: None,
         probe: Probe::ListedBySession,

@@ -1,4 +1,7 @@
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::{Duration, SystemTime};
 
 use parzi_core::config::Billing;
 
@@ -66,6 +69,54 @@ pub(crate) fn antigravity_program() -> Option<PathBuf> {
         }
     }
     best.map(|(_, exe)| exe)
+}
+
+/// Where the Antigravity app keeps what it does for Parzi, apart from the person's own use of it.
+pub(crate) const AGY_HOME: &str = "antigravity-parzi";
+/// The first version Parzi was tried with that takes a session's own folders.
+const AGY_SERVES_FROM: &str = "1.6.5";
+/// Its own default lets edits and commands through. Parzi's modes decide that, so it asks.
+const AGY_SETTINGS: &str = r#"{
+  "agentMode": "default",
+  "toolPermission": "request-review",
+  "allowNonWorkspaceAccess": false,
+  "permissions": { "allow": [], "ask": ["write_file(*)", "command(*)"] }
+}
+"#;
+
+pub(crate) fn write_agy_settings() -> std::io::Result<()> {
+    let home = dirs::home_dir().ok_or_else(|| std::io::Error::other("no home folder"))?;
+    let dir = home.join(".gemini").join(AGY_HOME);
+    let file = dir.join("settings.json");
+    if std::fs::read_to_string(&file).is_ok_and(|had| had == AGY_SETTINGS) {
+        return Ok(());
+    }
+    std::fs::create_dir_all(&dir)?;
+    parzi_core::atomic_write(&file, AGY_SETTINGS.as_bytes())
+        .map_err(|e| std::io::Error::other(e.to_string()))
+}
+
+/// Whether `program` is the Antigravity app, at a version that serves ACP as Parzi needs it.
+pub(crate) fn serves_acp(program: &Path) -> bool {
+    program.file_stem().is_some_and(|n| n == "agy")
+        && app_version(program).is_some_and(|v| version_key(&v) >= version_key(AGY_SERVES_FROM))
+}
+
+/// What `--version` says, asked again only when the program changed.
+pub(crate) fn app_version(program: &Path) -> Option<String> {
+    type Known = HashMap<(PathBuf, SystemTime), Option<String>>;
+    static KNOWN: Mutex<Option<Known>> = Mutex::new(None);
+    let changed = std::fs::metadata(program).ok()?.modified().ok()?;
+    let mut known = KNOWN.lock().ok()?;
+    known
+        .get_or_insert_with(HashMap::new)
+        .entry((program.to_path_buf(), changed))
+        .or_insert_with(|| {
+            let out = process::quick(program, &["--version"], Duration::from_secs(10))?;
+            let v = out.trim().trim_start_matches('v').to_string();
+            v.starts_with(|c: char| c.is_ascii_digit()).then_some(v)
+        })
+        .clone()
 }
 
 pub(crate) fn installed_version(program: &Path) -> Option<String> {

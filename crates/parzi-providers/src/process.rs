@@ -239,6 +239,7 @@ fn install_dirs() -> Vec<PathBuf> {
         }
         if let Some(local) = dirs::data_local_dir() {
             out.push(local.join("cursor-agent"));
+            out.push(local.join("agy").join("bin"));
         }
     } else {
         out.push(PathBuf::from("/opt/homebrew/bin"));
@@ -582,6 +583,34 @@ fn kill_probe(pid: u32) {
             .stderr(Stdio::null())
             .status();
     }
+}
+
+/// A short answer from a program, waited for in place.
+pub(crate) fn quick(program: &Path, args: &[&str], limit: Duration) -> Option<String> {
+    let mut cmd = std::process::Command::new(program);
+    cmd.args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt as _;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    let mut child = cmd.spawn().ok()?;
+    let until = std::time::Instant::now() + limit;
+    while child.try_wait().ok()?.is_none() {
+        if std::time::Instant::now() >= until {
+            let _ = child.kill();
+            let _ = child.wait();
+            return None;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let out = child.wait_with_output().ok()?;
+    out.status
+        .success()
+        .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
 pub(crate) async fn first_line(program: &Path, args: &[&str]) -> Option<String> {

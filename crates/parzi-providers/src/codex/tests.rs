@@ -71,6 +71,7 @@ fn spec() -> TurnSpec {
         prompt: "hi".into(),
         images: vec![],
         compact: false,
+        folders: vec![],
         tools: None,
     }
 }
