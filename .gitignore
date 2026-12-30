@@ -30,4 +30,4 @@ src-tauri/target-dev/
 screenshot*.jpg
 .claude/
 .gridlines/
-update-window/
+/update-window/

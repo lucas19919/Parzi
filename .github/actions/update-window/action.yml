@@ -1,0 +1,21 @@
+name: The update window
+description: The window Windows updates run in, setup/ with no installer inside. Built once per change to it, then taken from the cache.
+
+runs:
+  using: composite
+  steps:
+    - id: cache
+      uses: actions/cache@v6
+      with:
+        path: update-window
+        key: update-window-${{ hashFiles('setup/Cargo.*', 'setup/build.rs', 'setup/src/**', 'setup/fonts/**', 'src-tauri/icons/icon.ico', 'rust-toolchain.toml') }}
+    - if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        cargo build --release --locked --manifest-path setup/Cargo.toml
+        mkdir -p update-window
+        cp setup/target/release/parzi-setup.exe update-window/parzi-update.exe
+    # src-tauri/build.rs puts it inside the app. Without it, updates fall back
+    # to the stock NSIS progress window.
+    - shell: bash
+      run: echo "PARZI_UPDATER=$GITHUB_WORKSPACE/update-window/parzi-update.exe" >> "$GITHUB_ENV"
