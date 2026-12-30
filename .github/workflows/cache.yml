@@ -16,7 +16,8 @@ on:
       - "src-tauri/Cargo.lock"
       - "ui/package-lock.json"
       - "rust-toolchain.toml"
-      - ".github/actions/setup/action.yml"
+      - ".github/actions/**"
+      - "setup/**"
       - ".github/workflows/cache.yml"
       - ".github/workflows/release.yml"
   schedule:
@@ -45,7 +46,7 @@ jobs:
           deps=true
           if [ "$GITHUB_EVENT_NAME" = push ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
             own=$(for r in "$BEFORE" HEAD; do git show "$r:src-tauri/tauri.conf.json" | jq -r .version; done)
-            git diff -U0 "$BEFORE" HEAD -- Cargo.lock '**/Cargo.toml' Cargo.toml src-tauri/Cargo.lock setup/Cargo.lock \
+            git diff -U0 "$BEFORE" HEAD -- Cargo.lock '**/Cargo.toml' Cargo.toml src-tauri/Cargo.lock setup \
               ui/package-lock.json rust-toolchain.toml .github/actions .github/workflows/cache.yml .github/workflows/release.yml \
               | grep -E '^[-+]' | grep -vE '^(---|\+\+\+) ' | grep -vF "$own" | grep -q . || deps=false
           fi
