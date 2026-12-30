@@ -193,7 +193,7 @@ macro_rules! pack {
 /// Background, card, raised, outline, accent, text, quiet text. Newspaper is the light one.
 #[rustfmt::skip]
 pub(crate) const BUILTIN_PACKS: &[(&str, &str)] = &[
-    pack!("journal", "#1F1D1B", "#282624", "#322F2C", "#3F3C38", "#9FB4C7", "#E8E3D9", "#BCB8AF"),
+    pack!("journal", "#1F1D1B", "#282624", "#322F2C", "#3F3C38", "#DF7F5F", "#E8E3D9", "#BCB8AF"),
     pack!("tokyo", "#1A1B26", "#1F2335", "#24283B", "#3B4261", "#7AA2F7", "#C0CAF5", "#9AA5CE"),
     pack!("midnight", "#000000", "#0E0E0E", "#161616", "#262626", "#E8E8E8", "#F2F2F2", "#A8A8A8"),
     pack!("newspaper", "#E0DEDA", "#EAE9E6", "#F5F4F2", "#CDCBC6", "#3F5873", "#2F2E2B", "#55534E"),
@@ -217,7 +217,10 @@ fn seed_builtin_packs(root: &std::path::Path) -> Result<()> {
     Ok(())
 }
 
+#[rustfmt::skip]
 const OLD_SEEDS: &[(&str, &str)] = &[
+    // Journal while its accent was ink blue.
+    pack!("journal", "#1F1D1B", "#282624", "#322F2C", "#3F3C38", "#9FB4C7", "#E8E3D9", "#BCB8AF"),
     // The last of the themes that were light or dark only.
     (
         "dark",

@@ -378,7 +378,7 @@ const config = {
 /** As the built-in packs are (parzi-core paths.rs). */
 const packOf = (stage: string, card: string, raised: string, outline: string, accent: string, text: string, text_dim: string) => ({ sidebar: stage, stage, card, raised, outline, accent, text, text_dim, bar: card, border: outline });
 const PACKS: Record<string, ReturnType<typeof packOf>> = {
-  journal: packOf("#1F1D1B", "#282624", "#322F2C", "#3F3C38", "#9FB4C7", "#E8E3D9", "#BCB8AF"),
+  journal: packOf("#1F1D1B", "#282624", "#322F2C", "#3F3C38", "#DF7F5F", "#E8E3D9", "#BCB8AF"),
   tokyo: packOf("#1A1B26", "#1F2335", "#24283B", "#3B4261", "#7AA2F7", "#C0CAF5", "#9AA5CE"),
   midnight: packOf("#000000", "#0E0E0E", "#161616", "#262626", "#E8E8E8", "#F2F2F2", "#A8A8A8"),
   newspaper: packOf("#E0DEDA", "#EAE9E6", "#F5F4F2", "#CDCBC6", "#3F5873", "#2F2E2B", "#55534E"),

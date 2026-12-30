@@ -100,7 +100,7 @@ fn c_stage() -> String {
     "#1F1D1B".into()
 }
 fn c_accent() -> String {
-    "#9FB4C7".into()
+    "#DF7F5F".into()
 }
 fn c_text() -> String {
     "#E8E3D9".into()

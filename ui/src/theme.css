@@ -35,7 +35,7 @@
   /* One line, one accent. The accent is what you press or picked, and what waits for you. */
   --outline: var(--auto-outline);
   --edge: var(--outline);
-  --accent: #9fb4c7;
+  --accent: #df7f5f;
   --on-accent: var(--bg);
   --mark: color-mix(in srgb, var(--accent) 32%, transparent);
   /* A link is blue in every theme. */

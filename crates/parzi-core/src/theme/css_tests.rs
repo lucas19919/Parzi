@@ -16,7 +16,7 @@ fn css_vars_carry_only_what_the_ui_reads() {
     let bare: Theme = toml::from_str("").unwrap();
     let css = bare.to_css_vars();
     assert!(css.contains("--font:\"Inter\""));
-    assert!(css.contains("--accent:#9FB4C7"));
+    assert!(css.contains("--accent:#DF7F5F"));
     assert!(css.contains("--card:var(--auto-card);"));
     assert!(css.contains("--raised:var(--auto-raised);"));
     assert!(css.contains("--outline:var(--auto-outline);"));

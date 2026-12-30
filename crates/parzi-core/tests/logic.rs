@@ -309,7 +309,7 @@ fn theme_emits_css_vars_with_the_journal_as_default() {
     let t = Theme::default();
     assert_eq!(t.background.image, "");
     let css = t.to_css_vars();
-    assert!(css.contains("--accent:#9FB4C7"), "the journal");
+    assert!(css.contains("--accent:#DF7F5F"), "the journal");
     assert!(!css.contains("--bg-blur:"), "no wallpaper grade vars");
 }
 

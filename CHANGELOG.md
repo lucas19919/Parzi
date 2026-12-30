@@ -6,6 +6,7 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+- Journal's buttons and marks are a warm orange instead of blue. Links stay blue, and the other themes keep their colours.
 - Setup is second in Settings now, and all of it works like the agent tiles: click Claude Code, Codex or Projects once to bring them over, and link a server by typing `you@your-server`. It asks for a password only if the server wants one.
 - Opening the side pane on Home moves only the pane: the card behind it fades in where it is instead of sliding up at the same time.
 
