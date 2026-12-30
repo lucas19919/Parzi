@@ -1,39 +1,18 @@
 <script lang="ts">
   import { createEventDispatcher } from "svelte";
+  import { dragWidth } from "./dragWidth";
 
   /** Drag handle on the left edge of a right-hand column. The parent must be position: relative. */
   export let label: string;
+  export let width: number;
   export let min: number;
   export let max: number;
 
   const dispatch = createEventDispatcher<{ resize: { width: number } }>();
-  let dragging = false;
-
-  function down(e: PointerEvent) {
-    dragging = true;
-    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
-    e.preventDefault();
-  }
-  function move(e: PointerEvent) {
-    if (!dragging) return;
-    const column = (e.currentTarget as HTMLElement).parentElement;
-    const right = column?.getBoundingClientRect().right ?? window.innerWidth;
-    dispatch("resize", { width: Math.round(Math.min(max, Math.max(min, right - e.clientX))) });
-  }
-  const up = () => (dragging = false);
+  const resize = (to: number) => dispatch("resize", { width: to });
 </script>
 
-<div
-  class="grip"
-  role="separator"
-  aria-orientation="vertical"
-  aria-label={label}
-  title="Drag to resize"
-  on:pointerdown={down}
-  on:pointermove={move}
-  on:pointerup={up}
-  on:pointercancel={up}
-/>
+<div class="grip" role="separator" aria-orientation="vertical" aria-label={label} title="Drag to resize" use:dragWidth={{ width, min, max, on: true, resize }} />
 
 <style>
   .grip {
@@ -44,7 +23,6 @@
     width: var(--gap);
     z-index: 2;
     cursor: ew-resize;
-    touch-action: none;
   }
   .grip::after {
     content: "";

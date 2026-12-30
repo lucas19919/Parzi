@@ -432,7 +432,7 @@
 </script>
 
 <aside class="reader" class:full aria-label="File" style={full ? "" : `width: ${width}px`} transition:grow>
-  {#if !full}<ResizeGrip label="Resize file" min={FILE_MIN} max={FILE_MAX} on:resize />{/if}
+  {#if !full}<ResizeGrip label="Resize file" {width} min={FILE_MIN} max={FILE_MAX} on:resize />{/if}
   <section class="card" class:sheet={!full}>
     <div class="bar">
       <span class="title t-section" use:tooltip={doc.id}>{doc.title}</span>

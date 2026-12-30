@@ -10,6 +10,7 @@
   import TerminalView from "./TerminalView.svelte";
   import { terminalsById } from "./terminals";
   import { seedOf, type SubagentRow } from "./timeline";
+  import { dragWidth } from "./dragWidth";
   import ResizeGrip from "./ResizeGrip.svelte";
   import { api, type SessionMeta } from "./api";
   import { INFO_TAB, leafName, underFolder, type PaneState } from "./sidePane";
@@ -91,6 +92,8 @@
   }
   onDestroy(() => clearTimeout(leaveTimer));
   $: shown = open || leaving;
+  /** Its width can be dragged, by the edge or the notch. */
+  $: sizes = open && !maximized && !drawer;
 
   // Picking another tab in the open pane (the launcher giving way to a side chat, say) fades the
   // new content in instead of swapping it in one frame.
@@ -191,14 +194,16 @@
   aria-label="Side pane"
   style={maximized ? "" : drawer ? `width: ${shown ? `min(${width}px, calc(100% - ${DRAWER_ROOM}px))` : "0px"}` : `width: ${shown ? width : 0}px`}
 >
-  {#if !maximized && !drawer && open}<ResizeGrip label="Resize side pane" min={minWidth} max={maxWidth} on:resize />{/if}
+  {#if sizes}<ResizeGrip label="Resize side pane" {width} min={minWidth} max={maxWidth} on:resize />{/if}
   {#if handle && !maximized}
     <button
       class="edge"
+      class:sizes
       class:calls={(infoCount > 0 || asked) && !open}
       aria-label={open ? "Collapse side pane" : asked ? "Open side pane, a terminal is waiting for you" : infoCount > 0 ? `Open side pane, ${infoCount} running` : "Open side pane"}
       aria-expanded={open}
-      use:tooltip={open ? "Collapse" : "Side pane (Ctrl+B / Ctrl+J)"}
+      use:dragWidth={{ width, min: minWidth, max: maxWidth, on: sizes, resize: (to) => dispatch("resize", { width: to }) }}
+      use:tooltip={open ? (sizes ? "Drag to resize, click to collapse" : "Collapse") : "Side pane (Ctrl+B / Ctrl+J)"}
       on:click={() => dispatch(open ? "dismiss" : "reveal")}
     >
       <i />
@@ -458,6 +463,9 @@
     background: none;
     transform: translateY(-50%);
     cursor: pointer;
+  }
+  .edge.sizes {
+    cursor: ew-resize;
   }
   .edge i {
     width: 4px;

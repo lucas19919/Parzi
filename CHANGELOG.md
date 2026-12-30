@@ -9,6 +9,7 @@ a full release moves it under its version. See `docs/releasing.md`.
 - Journal's buttons and marks are a warm orange instead of blue. Links stay blue, and the other themes keep their colours.
 - Setup is second in Settings now, and all of it works like the agent tiles: click Claude Code, Codex or Projects once to bring them over, and link a server by typing `you@your-server`. It asks for a password only if the server wants one.
 - The card slides back down when it closes instead of fading away, with what was on it. On Home the side pane opens and closes as part of that same slide, rather than sideways across it.
+- Drag the side pane's notch to resize it. A click still collapses it.
 
 ## 2.1.1 (2026-12-30)
 
