@@ -6,6 +6,8 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+## 2.1.6 (2026-12-31)
+
 - Agents can wait for a pull request to merge, for CI, or for any command to succeed. Parzi does the watching and wakes the agent, so a long wait no longer breaks off, and waits for GitHub go on after a restart.
 - A card over the message box shows what an agent waits for, how far it is and for how long, with a button to stop it.
 - When sessions or side chats message each other, the chat shows who wrote what, on both sides.
