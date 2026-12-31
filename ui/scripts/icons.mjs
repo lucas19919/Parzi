@@ -38,7 +38,9 @@ const MAP = {
   desktop: "monitor",
   xCircle: "circle-x",
   panelRight: "panel-right",
-  question: "message-circle-question",
+  mail: "mail",
+  reply: "reply",
+  clock: "clock",
   camera: "camera",
   star: "star",
 };

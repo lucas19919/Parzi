@@ -281,6 +281,8 @@ input[type="color"] { background: transparent; border-radius: var(--radius-ctl);
 .pop { position: fixed; z-index: var(--z-pop); max-width: calc(100vw - 16px); overflow: hidden; }
 /* A card over the message box, and its rows: held messages, what the agent waits for. */
 .over-bar { display: flex; flex-direction: column; margin: 0 0 calc(var(--space) * 2); padding: var(--space); }
+/* The thread ends behind the topmost card, so none of it shows between that and the message box. */
+.scroll.under-cards { clip-path: inset(0 0 calc(var(--stack) - var(--tuck) - var(--space)) 0); }
 .over-row {
   display: flex; align-items: center; gap: calc(var(--space) * 2);
   min-height: var(--h); padding: 0 var(--space) 0 calc(var(--inset) - var(--space)); border-radius: var(--radius-ctl); font-size: var(--fs-sm);

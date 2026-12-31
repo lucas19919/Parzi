@@ -31,11 +31,11 @@ export function letterHead(who: string, sent: boolean, text: string, title: stri
   if (sent) return { icon: "send", before: "Sent to", name: title || "another session", after: "", body, open: true };
   if (who === "wait") {
     const over = /^Waited for (.+)\.\n([\s\S]+)$/.exec(body);
-    if (over) return { icon: "check", before: "Done waiting for", name: over[1], after: "", body: over[2], open: false };
-    return { icon: "close", before: "You stopped the wait", name: "", after: "", body, open: false };
+    if (over) return { icon: "clock", before: "Done waiting for", name: over[1], after: "", body: over[2], open: false };
+    return { icon: "clock", before: "You stopped the wait", name: "", after: "", body, open: false };
   }
   if (who.startsWith("tm-")) return { icon: "terminal", before: "A terminal ended", name: "", after: "", body, open: false };
   const report = /^Session "(.*?)" ([^.\n]+)\.\s*([\s\S]*)$/.exec(body);
-  if (report) return { icon: "sessions", before: "", name: title || report[1], after: report[2], body: cap(report[3] || body), open: false };
-  return { icon: "chat", before: "Message from", name: title || "another session", after: "", body, open: true };
+  if (report) return { icon: "mail", before: "", name: title || report[1], after: report[2], body: cap(report[3] || body), open: false };
+  return { icon: "mail", before: "Message from", name: title || "another session", after: "", body, open: true };
 }

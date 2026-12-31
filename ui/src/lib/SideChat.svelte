@@ -346,7 +346,7 @@
 
 <!-- The pane's tab already says Side chat: no heading, no blurb. The thread
      scrolls under the composer, which sits where the session's does. -->
-<div class="chat" data-drop-zone bind:this={root} style:--ask="{askHeight}px">
+<div class="chat" data-drop-zone bind:this={root} style:--ask="{askHeight}px" style:--stack="{askHeight}px">
   {#if session}
     <div class="top">
       <button class="icon-btn" aria-label="Clear context" use:tooltip={"Clear context"} on:click={clear}>
@@ -357,7 +357,7 @@
       </button>
     </div>
   {/if}
-  <div class="scroll" bind:this={scroller} use:follow.attach>
+  <div class="scroll" class:under-cards={queue.length > 0 || waitsOf($sessionWaits, session).length > 0} bind:this={scroller} use:follow.attach>
     {#if events.length || live.events.length}
       <Thread
         {events}

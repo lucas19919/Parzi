@@ -977,7 +977,7 @@
             {#if keptIds.length}
             <!-- The last few sessions stay laid out but hidden, so going back to one is a
                  reveal, not a rebuild. -->
-            <div class="workarea" class:away={!threadUp} style:--dock="{dockHeight}px" bind:this={workareaEl}>
+            <div class="workarea" class:away={!threadUp} style:--dock="{dockHeight}px" style:--stack="{dockHeight}px" bind:this={workareaEl}>
               {#if threadUp && threadMarks.length >= 2}
                 <DotNav
                   label="Your messages"
@@ -992,6 +992,7 @@
               <div
                 class="scroll"
                 class:asleep={id !== shown}
+                class:under-cards={id === shown && (heldRows.length > 0 || waitsOf($sessionWaits, id).length > 0)}
                 inert={id !== shown || undefined}
                 bind:this={scrollEls[id]}
                 use:follow.attach

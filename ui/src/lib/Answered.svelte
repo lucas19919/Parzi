@@ -12,7 +12,7 @@
   $: chosen = new Set([answer, ...answer.split(", ")]);
 </script>
 
-<EventCard icon="question" {time}>
+<EventCard icon="reply" {time}>
   <svelte:fragment slot="line"><b>{answer || "No answer"}</b> <span class="asked">{parts.head}</span></svelte:fragment>
   <p>{question}</p>
   {#if options.length}
