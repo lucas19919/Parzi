@@ -6,6 +6,8 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+## 2.1.5 (2026-12-31)
+
 - A command an agent runs is no longer stopped after two minutes: it moves to the background and the agent hears its id. A limit the agent sets itself still holds.
 - Agents can ask for only the last lines of a command's output, and long output reaches Antigravity in one go.
 - After Parzi was closed, an agent that asks for a command it left running is told so and sees its last output.
