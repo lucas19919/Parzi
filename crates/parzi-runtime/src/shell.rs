@@ -18,6 +18,8 @@ use urls::extract_loopback_urls;
 
 pub const FOREGROUND_DEFAULT_TIMEOUT: Duration = Duration::from_secs(120);
 pub const FOREGROUND_MAX_TIMEOUT: Duration = Duration::from_secs(600);
+/// One try of a command that a wait runs again and again.
+const PROBE_TIMEOUT: Duration = Duration::from_secs(120);
 /// Antigravity puts a tool's answer past 10,000 characters in a file it then has to open.
 const OUTPUT_CAP: usize = 8 * 1024;
 const RING_KEEP: usize = 64 * 1024;
@@ -492,6 +494,31 @@ impl ShellRegistry {
             .take()
             .ok_or_else(|| std::io::Error::other("shell did not offer stderr"))?;
         Ok((child, stdout, stderr))
+    }
+
+    /// Runs a command a wait asks again and again, apart from the session's own list of commands.
+    pub(crate) async fn probe(
+        &self,
+        cmd: &str,
+        workdir: &std::path::Path,
+    ) -> std::io::Result<(Option<i32>, String)> {
+        use tokio::io::AsyncReadExt as _;
+        let (mut child, mut stdout, mut stderr) = self.spawn_shell(cmd, workdir)?;
+        let pid = child.id();
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let work = async {
+            let _ = tokio::join!(stdout.read_to_end(&mut out), stderr.read_to_end(&mut err));
+            child.wait().await
+        };
+        let ended = tokio::time::timeout(PROBE_TIMEOUT, work).await;
+        let Ok(status) = ended else {
+            if let Some(pid) = pid {
+                let _ = tokio::task::spawn_blocking(move || process::kill_tree(pid)).await;
+            }
+            return Ok((None, "it did not answer in time".into()));
+        };
+        out.extend(err);
+        Ok((status?.code(), String::from_utf8_lossy(&out).into_owned()))
     }
 
     /// Runs `cmd` and waits. Past `timeout` it is stopped, or with `go_on` left running as a

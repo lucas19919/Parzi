@@ -402,15 +402,21 @@ fn wait_defs() -> Vec<ToolDef> {
     vec![
         ToolDef {
             name: "wait".into(),
-            description: "Sleep until background work finishes, then wake with the result — never poll. Waits for background shells (ids from shell.start or shell.ask), sessions (ids from session.spawn or session.list), a plain delay in seconds, or any mix. Wakes when everything watched is done, when any=true the first finish, or at timeout_ms (default 5 minutes, max 10). Returns each thing watched with done or still running.".into(),
+            description: "Wait for anything: a pull request to merge, CI to finish, a command to succeed, background shells, other sessions, or a delay. Parzi does the watching: what is over within 45 seconds comes back at once, and for the rest you end your turn and are woken with the outcome, even hours later or after a restart. Never poll with sleep, `gh run watch` or repeated calls; use this. The person sees what you wait for and can stop it.".into(),
             schema: serde_json::json!({
                 "type": "object",
                 "properties": {
+                    "pr": {"type": "string", "description": "A pull request: its number, branch or address. Waits until it merges or closes, or its checks fail."},
+                    "until": {"type": "string", "enum": ["merged", "checks"], "description": "With pr: checks waits only until its checks are over."},
+                    "ci": {"type": "string", "description": "CI: a run's number or address, or a pushed commit or branch (HEAD for yours) to wait for all its runs. Says which jobs failed."},
+                    "cmd": {"type": "string", "description": "Anything else: a command run again and again until it exits 0, like a site that has to answer."},
+                    "every": {"type": "number", "description": "Seconds between two tries of cmd (default 30)."},
                     "shells": {"type": "array", "items": {"type": "string"}, "description": "Ids from shell.start or shell.ask."},
                     "sessions": {"type": "array", "items": {"type": "string"}, "description": "Session ids from session.spawn or session.list."},
-                    "seconds": {"type": "number", "description": "Also just wait this long."},
-                    "timeout_ms": {"type": "number", "description": "Give up after this long (default 300000, max 600000)."},
-                    "any": {"type": "boolean", "description": "Wake on the first finish instead of all of them."},
+                    "seconds": {"type": "number", "description": "A plain delay."},
+                    "for": {"type": "string", "description": "What it is in a few words, as the person reads it after \"Waiting for\": the deploy to go live. Leave it out for a pr or ci."},
+                    "any": {"type": "boolean", "description": "Wake on the first of several instead of all of them."},
+                    "timeout_ms": {"type": "number", "description": "Give up after this long; leave it out unless you need it (default a day, at most a week)."},
                 },
             }),
         },

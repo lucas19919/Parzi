@@ -4,7 +4,7 @@ use parzi_core::store::{Event, RunCause, SessionMeta, SessionStatus};
 use parzi_core::text::{clip, fold};
 
 use crate::handler::{HarnessBridge, RunEvent, SpawnSpec};
-use crate::inter;
+use crate::{inter, waits};
 
 use super::normalize_effort;
 use super::queue::{posture, set_report_to, take_report_to, Dispatch, Pump, QueuedRun};
@@ -41,7 +41,7 @@ impl Pump {
                     if matches!(
                         m.status,
                         SessionStatus::Done | SessionStatus::Idle | SessionStatus::Killed
-                    ) =>
+                    ) && !waits::pending(session_id) =>
                 {
                     return Some(m)
                 }
@@ -265,7 +265,8 @@ impl Pump {
         let busy = self
             .store
             .get(target)
-            .is_ok_and(|m| matches!(m.status, SessionStatus::Active | SessionStatus::Queued));
+            .is_ok_and(|m| matches!(m.status, SessionStatus::Active | SessionStatus::Queued))
+            || waits::pending(target);
         if !running && !busy {
             self.report_to_parent(target, false).await;
         }
@@ -317,6 +318,11 @@ impl HarnessBridge for Pump {
         self.tell_and_wake(session_id, &msg, wake).await;
     }
 
+    fn keep_waiting(&self, watch: waits::Watch) -> Option<crate::handler::WaitOutcome> {
+        let shell = self.shells_for(&watch.session);
+        Some(self.watch_on(watch, Some(shell)))
+    }
+
     async fn spawn(&self, caller_id: &str, spec: SpawnSpec) -> Result<String> {
         self.spawn_child(caller_id, spec).await
     }
@@ -348,6 +354,7 @@ impl HarnessBridge for Pump {
             inter::deliver(&self.store, session_id, &msg)?;
             (at, h.contains_key(session_id))
         };
+        self.show_message(session_id, &msg);
         if still_live {
             if !wait {
                 return Ok(serde_json::json!({

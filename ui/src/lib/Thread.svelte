@@ -14,6 +14,8 @@
   import ToolPictures, { picturesIn } from "./ToolPictures.svelte";
   import { picturesWritten, samePath } from "./pictureText";
   import { replyPictures } from "./replyPictures";
+  import Answered from "./Answered.svelte";
+  import Letter from "./Letter.svelte";
   import WorkedTurn from "./WorkedTurn.svelte";
   import Icon from "./Icon.svelte";
   import { api, type AgentRequest, type ChatEvent, type Proposal, type ProviderStatus, type Question, type SessionMeta, type TerminalInfo } from "./api";
@@ -121,7 +123,6 @@
   const spring = { duration: SLIDE, easing: easeOut };
 
   let copied = "";
-  let saved = "";
   const imageCache = new Map<string, Promise<string | null>>();
 
   // The thread before the last turn is built once per read of the store; the last turn, with
@@ -363,18 +364,6 @@
     }, (e) => toast(`Couldn't copy: ${e}`, true));
   }
 
-  async function save(text: string, key: string) {
-    if (saved) return;
-    try {
-      const note = await api.saveAnswer(text);
-      saved = key;
-      setTimeout(() => (saved = saved === key ? "" : saved), 1600);
-      toast(`Saved to projects as ${note.title || note.path}`);
-    } catch (e) {
-      toastError(e);
-    }
-  }
-
   async function vote(allow: boolean) {
     if (!approval) return;
     const { key, session } = approval;
@@ -505,6 +494,9 @@
           {/if}
         </div>
       {/if}
+      {#each turn.news as l (l.key)}
+        <Letter who={l.who} text={l.text} time={when(l.at)} />
+      {/each}
       {#if folded}
         <div class="work">
           <WorkedTurn blocks={folded.work} line={workedLine(turn)} {session} {folder} />
@@ -540,9 +532,6 @@
                 <button class="copy" use:tooltip={"Copy"} on:click={() => copy(b.text, b.key)}>
                   <Icon name={copied === b.key ? "check" : "copy"} />
                 </button>
-                <button class="copy" use:tooltip={"Save to projects"} on:click={() => save(b.text, b.key)}>
-                  <Icon name={saved === b.key ? "check" : "project"} />
-                </button>
                 {#if !folded && workedLine(turn)}<span class="when">{workedLine(turn)}</span>{/if}
               </div>
             {/if}
@@ -551,6 +540,10 @@
           <div class="work">
             <RunBlock blocks={b.blocks} live={isLive(turn, i, liveTurn)} waiting={waiting && isLive(turn, i, liveTurn)} {session} />
           </div>
+        {:else if b.kind === "letter"}
+          <Letter who={b.who} sent={b.sent} text={b.text} time={when(b.at)} />
+        {:else if b.kind === "asked"}
+          <Answered question={b.question} options={b.options} answer={b.answer} time={when(b.at)} />
         {:else if b.kind === "stop"}
           <div class="work stopped">{workedLine(turn) || "Stopped"}</div>
         {:else if b.kind === "error"}

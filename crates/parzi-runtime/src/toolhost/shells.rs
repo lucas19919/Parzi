@@ -1,5 +1,4 @@
-//! The shell tools and wait: commands in the session's folder, and
-//! sleeping until background work finishes.
+//! The shell tools: commands in the session's folder.
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -10,17 +9,10 @@ use super::calls::command_text;
 use super::paths::worktree_relative;
 use super::ToolHost;
 use crate::terminal::{is_terminal_id, terminals, Env, Info, Kind, Spec};
-use crate::tools::{bool_arg, int_arg};
+use crate::tools::int_arg;
 
 /// As much of a terminal's text as an agent is given.
 const TERMINAL_TEXT: usize = 12 * 1024;
-
-/// How a watched shell stands: running, exit code, the end of its output.
-struct ShellState {
-    running: bool,
-    exit: Option<i32>,
-    text: String,
-}
 
 /// Stops a terminal when the call that opened it is dropped, as Stop does.
 struct StopWithCall(Option<String>);
@@ -311,26 +303,6 @@ impl ToolHost {
         });
     }
 
-    /// A background shell or a terminal of this session, by id.
-    fn shell_state(&self, id: &str, tail: usize) -> Option<ShellState> {
-        if is_terminal_id(id) {
-            let t = self.own_terminal(id)?;
-            if !t.running {
-                terminals().mark_told(id);
-            }
-            return Some(ShellState {
-                running: t.running,
-                exit: t.exit,
-                text: terminals().text(id, tail).unwrap_or_default(),
-            });
-        }
-        self.p.shell.logs(id, 0, tail).map(|t| ShellState {
-            running: t.running,
-            exit: t.exit,
-            text: t.text,
-        })
-    }
-
     fn terminal_logs(&self, id: &str, tail: usize) -> (bool, String) {
         let Some(t) = self.own_terminal(id) else {
             return (false, format!("no terminal `{id}` in this session"));
@@ -385,150 +357,6 @@ impl ToolHost {
                 ),
                 None => (false, format!("no shell `{id}` in this session")),
             },
-        }
-    }
-
-    /// One wake report: what finished with its result, what is still
-    /// running on a timeout, and what was never watched to begin with.
-    pub(super) fn wait_report(
-        done_shells: &[(String, Option<i32>, String)],
-        done_sessions: &[(String, String)],
-        unknown: &[String],
-        live: &[String],
-        timed_out: bool,
-        timeout_ms: u64,
-        delay: u64,
-    ) -> String {
-        fn tail1500(tail: &str) -> &str {
-            let tail = tail.trim();
-            let cut = tail
-                .char_indices()
-                .take_while(|(i, _)| *i <= 1500)
-                .last()
-                .map_or(0, |(i, c)| i + c.len_utf8());
-            tail[tail.len().saturating_sub(cut)..].trim_start()
-        }
-        let mut lines = Vec::new();
-        for (id, exit, tail) in done_shells {
-            let shown = tail1500(tail);
-            lines.push(format!(
-                "shell {id}: done (exit {}){}",
-                exit.unwrap_or(-1),
-                if shown.is_empty() {
-                    String::new()
-                } else {
-                    format!("\n{shown}")
-                }
-            ));
-        }
-        for (id, status) in done_sessions {
-            lines.push(format!("session {id}: {status}"));
-        }
-        for id in unknown {
-            lines.push(format!("{id}: unknown here, dropped from the watch"));
-        }
-        for id in live {
-            lines.push(format!("{id}: still running"));
-        }
-        if lines.is_empty() {
-            lines.push(format!("waited {delay}s"));
-        }
-        if timed_out {
-            lines.insert(0, format!("timed out after {}s", timeout_ms / 1000));
-        }
-        lines.join("\n")
-    }
-
-    /// Sleep until background work finishes, then wake with the result.
-    pub(super) async fn execute_wait(&self, args: &Value) -> (bool, String) {
-        fn ids(args: &Value, key: &str) -> Vec<String> {
-            let mut out: Vec<String> = args
-                .get(key)
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .filter_map(|v| v.as_str().map(str::trim).filter(|s| !s.is_empty()))
-                .map(str::to_string)
-                .collect();
-            out.sort();
-            out.dedup();
-            out
-        }
-        let shells = ids(args, "shells");
-        let sessions = ids(args, "sessions");
-        let delay = int_arg(args, "seconds").unwrap_or(0);
-        let timeout_ms = int_arg(args, "timeout_ms")
-            .unwrap_or(300_000)
-            .clamp(1_000, 600_000);
-        let any = bool_arg(args, "any").unwrap_or(false);
-        if shells.is_empty() && sessions.is_empty() && delay == 0 {
-            return (
-                false,
-                "wait needs something to wait for: `shells` (ids from shell.start or shell.ask), `sessions` (ids from session.spawn or session.list), or `seconds`".into(),
-            );
-        }
-        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(timeout_ms);
-        let delay_until = (delay > 0).then(|| {
-            std::time::Instant::now()
-                + std::time::Duration::from_millis(delay.saturating_mul(1_000).min(timeout_ms))
-        });
-        loop {
-            let mut done_shells: Vec<(String, Option<i32>, String)> = Vec::new();
-            let mut live_shells: Vec<String> = Vec::new();
-            let mut unknown: Vec<String> = Vec::new();
-            for id in &shells {
-                match self.shell_state(id, 1500) {
-                    Some(t) if t.running => live_shells.push(id.clone()),
-                    Some(t) => done_shells.push((id.clone(), t.exit, t.text)),
-                    None if self.p.shell.left_behind(id, 0).is_some() => {
-                        unknown.push(format!("shell {id} (it ended when Parzi was closed)"));
-                    }
-                    None => unknown.push(format!("shell {id}")),
-                }
-            }
-            let mut done_sessions: Vec<(String, String)> = Vec::new();
-            let mut live_sessions: Vec<String> = Vec::new();
-            for id in &sessions {
-                match self.p.store.get(id) {
-                    Ok(m) => match m.status {
-                        parzi_core::store::SessionStatus::Idle
-                        | parzi_core::store::SessionStatus::Done
-                        | parzi_core::store::SessionStatus::Killed => {
-                            done_sessions.push((id.clone(), m.status.word().to_string()));
-                        }
-                        _ => live_sessions.push(id.clone()),
-                    },
-                    Err(_) => unknown.push(format!("session {id}")),
-                }
-            }
-            let known_done = done_shells.len() + done_sessions.len();
-            let known_live = live_shells.len() + live_sessions.len();
-            let delay_over = delay_until.is_some_and(|t| std::time::Instant::now() >= t);
-            let finished = if any {
-                known_done > 0
-            } else {
-                known_live == 0 && (delay == 0 || delay_over)
-            };
-            if finished || std::time::Instant::now() >= deadline {
-                let live: Vec<String> = live_shells
-                    .iter()
-                    .map(|id| format!("shell {id}"))
-                    .chain(live_sessions.iter().map(|id| format!("session {id}")))
-                    .collect();
-                return (
-                    true,
-                    Self::wait_report(
-                        &done_shells,
-                        &done_sessions,
-                        &unknown,
-                        &live,
-                        !finished,
-                        timeout_ms,
-                        delay,
-                    ),
-                );
-            }
-            tokio::time::sleep(std::time::Duration::from_secs(2)).await;
         }
     }
 }

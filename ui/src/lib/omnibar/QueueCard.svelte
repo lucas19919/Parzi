@@ -57,7 +57,7 @@
 
   <!-- One card for the queue: what waits and that it sends itself. Click a
        message to edit it, drag a row to reorder; the actions show on hover. -->
-  <div class="queue glass" transition:slide={{ duration: SLIDE, easing: easeOut }}>
+  <div class="over-bar glass" transition:slide={{ duration: SLIDE, easing: easeOut }}>
     <div class="queue-head">
       <span class="queue-title">{paused ? "Paused" : "Queued"} · {queue.length}</span>
       <span class="queue-note">{paused ? "nothing sends until you resume" : "sends when the agent is done"}</span>
@@ -66,7 +66,7 @@
     <div class="queue-rows" role="list" aria-label="Queued messages" bind:this={rows} use:pressDrag={drag}>
       {#each queue as item, i (item.id)}
         <div
-          class="queue-item"
+          class="queue-item over-row"
           class:dragged={dragId === item.id}
           class:dragover={dragOver === i && dragId !== item.id}
           role="listitem"
@@ -88,9 +88,9 @@
             {#if item.detail}<span class="queue-detail">{item.detail}</span>{/if}
           </button>
           <span class="queue-acts">
-            <button aria-label="Send now: {item.text}" use:tooltip={"Send now: stop the agent and send this"} on:click={() => dispatch("sendHeldNow", { id: item.id })}><Icon name="arrowUp" size={12} /></button>
-            {#if canSide}<button aria-label="Side session: {item.text}" use:tooltip={"Run it now in a side session"} on:click={() => dispatch("sideHeld", { id: item.id })}><Icon name="fork" size={12} /></button>{/if}
-            <button aria-label="Drop: {item.text}" use:tooltip={"Drop"} on:click={() => dispatch("dropHeld", { id: item.id })}><Icon name="close" size={12} /></button>
+            <button class="mini-btn" aria-label="Send now: {item.text}" use:tooltip={"Send now: stop the agent and send this"} on:click={() => dispatch("sendHeldNow", { id: item.id })}><Icon name="arrowUp" size={12} /></button>
+            {#if canSide}<button class="mini-btn" aria-label="Side session: {item.text}" use:tooltip={"Run it now in a side session"} on:click={() => dispatch("sideHeld", { id: item.id })}><Icon name="fork" size={12} /></button>{/if}
+            <button class="mini-btn" aria-label="Drop: {item.text}" use:tooltip={"Drop"} on:click={() => dispatch("dropHeld", { id: item.id })}><Icon name="close" size={12} /></button>
           </span>
         </div>
       {/each}
@@ -99,18 +99,12 @@
 {/if}
 
 <style>
-  .queue {
-    display: flex;
-    flex-direction: column;
-    margin: 0 0 calc(var(--space) * 2);
-    padding: var(--space);
-  }
   .queue-head {
     display: flex;
     align-items: center;
     gap: calc(var(--space) * 2);
     min-height: var(--h);
-    padding: 0 calc(var(--space) * 2);
+    padding: 0 calc(var(--inset) - var(--space));
     font-size: var(--fs-sm);
   }
   .queue-title {
@@ -143,17 +137,7 @@
     overflow-y: auto;
   }
   .queue-item {
-    display: flex;
-    align-items: center;
-    gap: calc(var(--space) * 2);
-    min-height: var(--h);
-    padding: 0 var(--space) 0 calc(var(--space) * 2);
-    border-radius: var(--radius-ctl);
     cursor: grab;
-  }
-  .queue-item:hover,
-  .queue-item:focus-within {
-    background: var(--hover);
   }
   .queue-item.dragged {
     opacity: 0.5;
@@ -204,21 +188,5 @@
   .queue-item:hover .queue-acts,
   .queue-item:focus-within .queue-acts {
     opacity: 1;
-  }
-  .queue-acts button {
-    width: var(--h-sm);
-    height: var(--h-sm);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0;
-    background: none;
-    border-radius: var(--radius-sm);
-    color: var(--muted);
-    cursor: pointer;
-  }
-  .queue-acts button:hover {
-    background: var(--press);
-    color: var(--text);
   }
 </style>

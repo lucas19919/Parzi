@@ -34,35 +34,6 @@ pub async fn brain_write(
     synced(&app, blocking(move || brain::write(&path, &content)).await)
 }
 
-#[tauri::command]
-pub async fn brain_save_answer(app: tauri::AppHandle, content: String) -> Result<NoteMeta, String> {
-    let saved = blocking(move || {
-        let slug: String = content
-            .lines()
-            .map(str::trim)
-            .find(|l| !l.is_empty())
-            .unwrap_or("note")
-            .trim_start_matches('#')
-            .trim()
-            .chars()
-            .filter(|c| c.is_alphanumeric() || *c == ' ')
-            .collect::<String>()
-            .split_whitespace()
-            .take(6)
-            .collect::<Vec<_>>()
-            .join("-")
-            .to_lowercase();
-        let slug = if slug.is_empty() { "note".into() } else { slug };
-        let stamp = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_secs())
-            .unwrap_or(0);
-        brain::write(&format!("research/{slug}-{stamp}"), &content)
-    })
-    .await;
-    synced(&app, saved)
-}
-
 fn synced<T>(app: &tauri::AppHandle, out: Result<T, String>) -> Result<T, String> {
     if out.is_ok() {
         crate::remote::sync_soon(app);

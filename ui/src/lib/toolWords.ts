@@ -32,6 +32,12 @@ type Args = Record<string, unknown>;
 function unwrap(rawName: string, rawArgs: unknown): { name: string; args: Args } {
   let name = (rawName || "").trim();
   let args: Args = rawArgs && typeof rawArgs === "object" && !Array.isArray(rawArgs) ? { ...(rawArgs as Args) } : {};
+  // Antigravity names Parzi's tools "MCP Tool ask_user".
+  const relayed = /^MCP Tool (\w+)$/.exec(name);
+  if (relayed) {
+    name = `parzi_${relayed[1]}`;
+    if (args.Arguments && typeof args.Arguments === "object") args = { ...(args.Arguments as Args) };
+  }
   if (name === "use_tool" && typeof args.tool_name === "string") {
     name = args.tool_name;
     const inner = args.tool_input;
@@ -116,7 +122,6 @@ function shell(cmd: string, background = false): ToolWords {
   return words("run", done.replace(/^Ran/, "Started"), active.replace(/^Running/, "Starting"), cmd, main, true, cmd);
 }
 
-/** How a step reads in the thread. One table for every agent. */
 /** Calls that only put something in the thread: its card, picture or buttons
  *  are what you see, so the call is no step and splits no reply. */
 export function onlyShows(rawName: string, rawArgs: unknown): boolean {
@@ -124,6 +129,36 @@ export function onlyShows(rawName: string, rawArgs: unknown): boolean {
   return n === "ui.show_artifact" || n === "ui.offer_replies";
 }
 
+/** A message this session sent to another one. */
+export function messageSent(rawName: string, rawArgs: unknown): { to: string; body: string } | null {
+  const { name, args } = unwrap(rawName, rawArgs);
+  if (name !== "session.send" && name !== "session.send_message") return null;
+  const [to, body] = [str(args, "session_id", "SessionId", "session"), str(args, "message")];
+  return to && body ? { to, body } : null;
+}
+
+/** A question to the person that they, or the clock, have answered. */
+export function questionAsked(rawName: string, rawArgs: unknown, output: string): { question: string; options: string[]; answer: string } | null {
+  const { name, args } = unwrap(rawName, rawArgs);
+  const question = str(args, "question");
+  if (name !== "ask.user" || !question) return null;
+  const options = (Array.isArray(args.options) ? args.options : []).map((o) => (typeof o === "string" ? o : String((o as { label?: unknown })?.label ?? "")).trim()).filter(Boolean);
+  const answer = plainOutput(output).trim();
+  const none = /^(the user didn't answer|there is no one to ask|Skipped: )/.test(answer);
+  return { question, options, answer: none ? "" : answer };
+}
+
+/** An agent's envelope around a tool's text, opened. */
+function plainOutput(output: string): string {
+  try {
+    const text = (JSON.parse(output) as { output?: { OkayOutput?: unknown } }).output?.OkayOutput;
+    return typeof text === "string" ? text : output;
+  } catch {
+    return output;
+  }
+}
+
+/** How a step reads in the thread. One table for every agent. */
 export function describeTool(rawName: string, rawArgs: unknown): ToolWords {
   const { args } = unwrap(rawName, rawArgs);
   const w = describe(rawName, rawArgs);
@@ -221,7 +256,7 @@ function describe(rawName: string, rawArgs: unknown): ToolWords {
     case "shell.kill":
       return words("run", "Stopped a command", "Stopping a command");
     case "wait":
-      return words("run", "Waited", "Waiting");
+      return str(args, "for") ? words("other", "Waited for", "Waiting for", str(args, "for")) : words("other", "Waited", "Waiting");
     case "look":
       return file("read", "Looked at", "Looking at", path, "a picture");
     // The web

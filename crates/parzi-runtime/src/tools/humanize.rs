@@ -183,6 +183,15 @@ pub fn humanize_tool_call(name: &str, args: &serde_json::Value) -> String {
         "shell.logs" => "Reading command output".into(),
         "shell.kill" => "Stopping a command".into(),
         "wait" => {
+            if let Some(what) = str_arg("for") {
+                return format!("Waiting for {}", one_line(&what, 60));
+            }
+            if args.get("pr").is_some() {
+                return "Waiting for a pull request".into();
+            }
+            if args.get("ci").is_some() {
+                return "Waiting for CI".into();
+            }
             let count = ["sessions", "shells"]
                 .iter()
                 .filter_map(|k| args.get(k).and_then(|v| v.as_array()))

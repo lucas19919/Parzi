@@ -44,6 +44,7 @@ mod relay;
 mod sessions;
 mod shells;
 mod ui;
+mod wait;
 mod window;
 
 use calls::{command_text, denied, fitted_name, legacy_args, refusal_text, Refusal};
@@ -339,7 +340,7 @@ impl ToolHost {
             return (true, self.models_list());
         }
         if is_wait_tool(name) {
-            return self.execute_wait(args).await;
+            return self.execute_wait(id, args).await;
         }
         if is_look_tool(name) {
             return self.look(id, args).await;

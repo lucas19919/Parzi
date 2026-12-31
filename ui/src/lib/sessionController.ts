@@ -9,6 +9,7 @@ import type { Approval } from "./live";
 import { applyRun, emptyLive, isUnsaved, pacer, reconcile, sameEvents, type Live } from "./liveEvents";
 import { approvalNotice, endedNotice, questionNotice, requestNotice, type NoticeText } from "./noticeRules";
 import { forget, ring, sawSession, tell, type Told } from "./notices";
+import { isWaiting } from "./waits";
 import { freshNotice } from "./notifyPrefs";
 import { splitQuotes } from "./oldQuotes";
 import { sideBrief } from "./sideBrief";
@@ -907,6 +908,8 @@ async function announce(session: string, what: string, n: News) {
  *  this session works on, whose end will wake it again. */
 async function announceEnd(session: string, end: "done" | "failed" | "paused", error: string) {
   if (end === "done" && get(threadList).some((t) => t.parent_id === session && isWorking(s.sends, t.id))) return;
+  // It waits for something and goes on after: not finished yet.
+  if (end === "done" && isWaiting(session)) return;
   // Its last words are on the session once the list is read again.
   await refreshThreads();
   if (isWorking(s.sends, session)) return;
@@ -1004,7 +1007,7 @@ function onEvent(e: UiEvent) {
       markEnded(e.session, "waiting");
     } else if (e.kind === "done") {
       if (!next) void announceEnd(e.session, "done", "");
-      markEnded(e.session, "done");
+      if (!isWaiting(e.session)) markEnded(e.session, "done");
     } else if (!stopped(e.error)) {
       // A stop someone asked for (the person, or a parent agent) is not an error.
       void announceEnd(e.session, "failed", e.error ?? "");
@@ -1016,6 +1019,13 @@ function onEvent(e: UiEvent) {
   if (e.kind === "refreshed") {
     if (e.session !== s.shown) dropCachedThread(e.session);
     void renamed(e.session);
+    void reloadChat(e.session, false);
+    return;
+  }
+  if (e.kind === "waits") return;
+  // Nothing runs there: the store has the message, and it may be all there is.
+  if (e.kind === "message" && !isWorking(s.sends, e.session)) {
+    if (e.session !== s.shown) dropCachedThread(e.session);
     void reloadChat(e.session, false);
     return;
   }

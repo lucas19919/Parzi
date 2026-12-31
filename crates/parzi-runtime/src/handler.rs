@@ -45,6 +45,14 @@ pub enum RunEvent {
     Todo {
         todo: serde_json::Value,
     },
+    /// Word from another session, or of something this one waited for, as the store keeps it.
+    Message {
+        text: String,
+    },
+    /// What the session waits for has changed: all of it as it is now.
+    Waits {
+        waits: Vec<crate::waits::WaitView>,
+    },
     /// The session's name or how its messages read changed outside a run
     /// (a small model named it or tidied a message): read it again.
     Refreshed,
@@ -124,6 +132,9 @@ impl std::fmt::Debug for SpawnSpec {
     }
 }
 
+/// How a wait went: whether it could be watched, and what came of it.
+pub type WaitOutcome = tokio::sync::oneshot::Receiver<(bool, String)>;
+
 #[async_trait::async_trait]
 pub trait HarnessBridge: Send + Sync {
     async fn spawn(&self, caller_id: &str, spec: SpawnSpec) -> Result<String>;
@@ -149,6 +160,11 @@ pub trait HarnessBridge: Send + Sync {
     /// Something the session left running has ended: `body` says how. The
     /// session is woken with it when its turn is over.
     async fn left_running_ended(&self, _session_id: &str, _what: &str, _body: &str) {}
+    /// Watches on after the call that asked is gone, and wakes the session with the outcome. While
+    /// the receiver is held, the outcome goes there instead. None: this run cannot be woken.
+    fn keep_waiting(&self, _watch: crate::waits::Watch) -> Option<WaitOutcome> {
+        None
+    }
 }
 
 pub(crate) fn user_event_text(
@@ -235,6 +251,12 @@ pub fn ui_event(session: &str, ev: &RunEvent) -> Option<serde_json::Value> {
         }
         RunEvent::Notice { text } => json!({ "kind": "notice", "session": session, "text": text }),
         RunEvent::Todo { todo } => json!({ "kind": "todo", "session": session, "todo": todo }),
+        RunEvent::Message { text } => {
+            json!({ "kind": "message", "session": session, "text": text })
+        }
+        RunEvent::Waits { waits } => {
+            json!({ "kind": "waits", "session": session, "waits": waits })
+        }
         RunEvent::Refreshed => json!({ "kind": "refreshed", "session": session }),
         RunEvent::Artifact {
             id,

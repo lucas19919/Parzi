@@ -301,3 +301,35 @@ test("a card put between two paragraphs keeps the reply whole", () => {
   const [bad] = buildTurns([{ kind: "user", text: "x" }, call("4", show), { ...done("4", show), ok: false } as ChatEvent]);
   assert.deepEqual(bad.blocks.map((b) => b.kind), ["run"]);
 });
+
+const letter = (from_run: string, body: string) => ({ kind: "system", text: `parzi-inter:1 ${JSON.stringify({ from_run, from_lane: "p", kind: "text", body })}` }) as ChatEvent;
+
+test("news after the last word opens a turn of its own, and news in the middle stays there", () => {
+  const events = [
+    { kind: "user", text: "ship it" },
+    letter("s2", "I changed the file you are in."),
+    { kind: "assistant", text: "Pushed. Waiting for CI.", done: true },
+    letter("wait", "Waited for CI.\nall passed"),
+    { kind: "assistant", text: "It passed.", done: true },
+  ] as ChatEvent[];
+  const turns = buildTurns(events);
+  assert.equal(turns.length, 2);
+  assert.deepEqual(turns[0].blocks.map((b) => b.kind), ["letter", "text"]);
+  assert.deepEqual(turns[1].news.map((l) => l.who), ["wait"]);
+  assert.equal(turns[1].user, null);
+});
+
+test("a message sent and a question answered stand in the thread, not among the steps", () => {
+  const events = [
+    { kind: "user", text: "go" },
+    { kind: "tool_call", id: "1", name: "mcp__parzi__session_send", args: { session_id: "s2", message: "Stop, please." } },
+    { kind: "tool_result", id: "1", name: "session.send", ok: true, ms: 1, output: "{}" },
+    { kind: "tool_call", id: "2", name: "MCP Tool ask_user", args: { ServerName: "parzi", ToolName: "ask_user", Arguments: { question: "Which?", options: [{ label: "A" }, { label: "B" }] } } },
+    { kind: "tool_result", id: "2", name: "ask.user", ok: true, ms: 1, output: "B", at: 90 },
+    { kind: "tool_call", id: "3", name: "ask.user", args: { question: "And now?" } },
+  ] as ChatEvent[];
+  const [t] = buildTurns(events);
+  assert.deepEqual(t.blocks.map((b) => b.kind), ["letter", "asked", "run"]);
+  const asked = t.blocks[1];
+  assert.ok(asked.kind === "asked" && asked.answer === "B" && asked.at === 90 && asked.options.length === 2);
+});

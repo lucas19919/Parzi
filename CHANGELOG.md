@@ -6,6 +6,12 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+- Agents can wait for a pull request to merge, for CI, or for any command to succeed. Parzi does the watching and wakes the agent, so a long wait no longer breaks off, and waits for GitHub go on after a restart.
+- A card over the message box shows what an agent waits for, how far it is and for how long, with a button to stop it.
+- When sessions or side chats message each other, the chat shows who wrote what, on both sides.
+- A question you answered stays in the chat as one line with your choice and the time.
+- "Save to projects" under a reply is gone.
+
 ## 2.1.5 (2026-12-31)
 
 - A command an agent runs is no longer stopped after two minutes: it moves to the background and the agent hears its id. A limit the agent sets itself still holds.

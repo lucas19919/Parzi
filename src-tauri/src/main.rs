@@ -374,6 +374,8 @@ fn main() {
             mark_running();
             orch.recover().ok();
             let o = orch.clone();
+            let waiting = orch.clone();
+            tauri::async_runtime::spawn(async move { waiting.resume_waits().await });
             parzi_runtime::remote::sweep_askpass();
             if let Err(e) = parzi_core::device::ensure() {
                 tracing::warn!("device id not saved: {e}");
@@ -517,6 +519,8 @@ fn main() {
                     settings::connectors_found,
                     settings::connectors_from_text,
                     settings::context_parts,
+                    settings::waits,
+                    settings::wait_stop,
                     settings::shell_jobs,
                     settings::shell_hosts,
                     sessions::rewind_thread,
@@ -534,7 +538,6 @@ fn main() {
                     brain::brain_dir,
                     brain::brain_read,
                     brain::brain_write,
-                    brain::brain_save_answer,
                     brain::brain_delete,
                     brain::brain_projects,
                     brain::brain_project_upsert,

@@ -4,6 +4,7 @@
   import Page from "./Page.svelte";
   import ProviderLogo from "./ProviderLogo.svelte";
   import { activity, sessionMarks } from "./activity";
+  import { sessionWaits, waitsOf } from "./waits";
   import { brain, type Project, type SessionMeta } from "./api";
   import { stepIntent } from "./intentLabel";
   import { hasMark } from "./providerMarks";
@@ -123,7 +124,8 @@
       const raw = doing.get(t.id)?.label ?? "";
       return raw ? stepIntent(raw, true) : "";
     }
-    return "";
+    const first = waitsOf($sessionWaits, t.id)[0];
+    return first && !t.mark ? `Waiting for ${first.label}` : "";
   }
 
   function progressOf(t: (typeof shown)[number]): string {

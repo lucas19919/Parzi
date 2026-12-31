@@ -54,6 +54,7 @@
   import { ensureComposer, hostOf, placeTab, sessionTab, type Tab, type TabComposerState } from "./lib/tabs";
   import { subagentsOf } from "./lib/timeline";
 
+  import { sessionWaits, waitsOf, watchWaits } from "./lib/waits";
   import { sessionMarks, watchActivity, type SessionMark } from "./lib/activity";
 
   import { keyedToast, toast, toastError } from "./lib/toast";
@@ -809,6 +810,7 @@
       openFile: (path, opts) => void openFile(path, opts),
     });
     const unActivity = watchActivity();
+    const unWaits = watchWaits();
     void watchTerminals();
     const unNotices = watchNotices((id) => openSession(id), () => (tab.kind === "session" ? shown : null));
     const unActions = defineActions(appActions(commands));
@@ -849,6 +851,7 @@
     checkForUpdatesSoon();
     return () => {
       unActivity();
+      unWaits();
       unNotices();
       unActions();
       unClear();
@@ -1126,6 +1129,7 @@
           hero={!hasSession && !coverOn}
           hint={!!shown && compacting === shown ? "Summarising the conversation…" : openAsks.proposal ? "Say what to change, or accept the plan above" : ""}
           {project}
+          waits={waitsOf($sessionWaits, shown)}
           queue={heldRows}
           queuePaused={queueIsPaused}
           on:send={() => void send()}
@@ -1288,8 +1292,8 @@
 
   /* In a session the composers sit on the session's card, over a picture that is blurred
      already: solid there, not frosted. */
-  .composer.docked :global(:is(.ob .box, .queue)),
-  .stagerow :global(aside.pane :is(.ob .box, .queue)) {
+  .composer.docked :global(:is(.ob .box, .over-bar)),
+  .stagerow :global(aside.pane :is(.ob .box, .over-bar)) {
     background: var(--raised);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;

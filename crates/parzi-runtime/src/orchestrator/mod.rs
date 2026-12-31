@@ -189,7 +189,27 @@ impl Orchestrator {
         reg.is_some_and(|r| r.kill(id))
     }
 
+    /// Everything any session waits for.
+    pub fn waits(&self) -> Vec<crate::waits::WaitView> {
+        crate::waits::all()
+    }
+
+    pub async fn stop_wait(&self, id: &str) -> bool {
+        self.pump_parts().stop_waiting(id).await
+    }
+
+    /// Goes on with what sessions waited for when Parzi closed.
+    pub async fn resume_waits(&self) {
+        let p = self.pump_parts();
+        for m in self.store.list().unwrap_or_default() {
+            for w in crate::waits::saved(&m.id) {
+                drop(p.watch_on(w, None));
+            }
+        }
+    }
+
     pub fn drop_shells(&self, id: &str) {
+        crate::waits::end_all(id);
         let reg = self.shells.lock().map(|mut m| m.remove(id)).unwrap_or(None);
         if let Some(reg) = reg {
             reg.kill_all();
@@ -373,6 +393,9 @@ impl Orchestrator {
     }
 
     pub async fn kill(&self, id: &str) -> Result<()> {
+        if crate::waits::end_all(id) {
+            self.pump_parts().show_waits(id);
+        }
         let stopping = self.handles.lock().await.get_mut(id).map(|h| {
             h.cancel.cancel();
             (h.id, h.task.take())

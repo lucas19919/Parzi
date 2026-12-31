@@ -6,8 +6,10 @@ use parzi_core::context::InterKind;
 use parzi_core::store::{Event, RunCause, RunEndKind, SessionMeta, SessionStatus};
 use parzi_core::text::{clip, fold};
 
-use crate::handler::RunEvent;
-use crate::inter;
+use crate::handler::{HarnessBridge, RunEvent};
+use crate::shell::ShellRegistry;
+use crate::waits::{self, Eyes, Watch};
+use crate::{handler::WaitOutcome, inter};
 
 use super::normalize_effort;
 use super::queue::{posture, take_report_to, Pump, QueuedRun};
@@ -101,6 +103,10 @@ pub(crate) fn report(child: &SessionMeta, stopped: bool, cap: usize) -> String {
 
 impl Pump {
     pub(super) async fn report_to_parent(&self, child: &str, stopped: bool) {
+        // It waits for something and works on after: that end is the one to report.
+        if !stopped && waits::pending(child) {
+            return;
+        }
         let Some(parent) = take_report_to(child) else {
             return;
         };
@@ -135,6 +141,7 @@ impl Pump {
             }
             (at, h.contains_key(&parent))
         };
+        self.show_message(&parent, msg);
         if live || !wake {
             return;
         }
@@ -161,6 +168,80 @@ impl Pump {
                 p.wake(&parent).await;
             });
         }
+    }
+
+    /// Lets the window show a message the moment it is in the thread.
+    pub(super) fn show_message(&self, session: &str, msg: &inter::InterSessionMessage) {
+        let text = msg.encode();
+        let _ = self
+            .bus
+            .send((session.to_string(), RunEvent::Message { text }));
+    }
+
+    pub(super) fn show_waits(&self, session: &str) {
+        let waits = waits::of(session);
+        let _ = self
+            .bus
+            .send((session.to_string(), RunEvent::Waits { waits }));
+    }
+
+    /// Watches until `watch` is over. The outcome goes to whoever still holds the receiver, else to
+    /// the session, which is woken with it.
+    pub(super) fn watch_on(&self, watch: Watch, shell: Option<Arc<ShellRegistry>>) -> WaitOutcome {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        let stop = waits::keep(&watch);
+        self.show_waits(&watch.session);
+        let eyes = Eyes {
+            store: self.store.clone(),
+            shell,
+            session: watch.session.clone(),
+            cwd: watch.cwd.clone(),
+        };
+        let p = self.clone();
+        tokio::spawn(async move {
+            let on_note = |note: &str| {
+                waits::note(&watch.id, note);
+                p.show_waits(&watch.session);
+            };
+            let news = tokio::select! {
+                () = stop.cancelled() => return,
+                news = eyes.watch(&watch, on_note) => news,
+            };
+            if waits::end(&watch.id).is_none() {
+                return;
+            }
+            p.show_waits(&watch.session);
+            if let Err((_, text)) = tx.send(news) {
+                let body = format!("Waited for {}.\n{text}", watch.label);
+                p.left_running_ended(&watch.session, waits::FROM, &body)
+                    .await;
+            }
+        });
+        rx
+    }
+
+    /// The person ended a wait: the session reads so with its next message, and sleeps on.
+    pub(super) async fn stop_waiting(&self, id: &str) -> bool {
+        let Some(w) = waits::end(id) else {
+            return false;
+        };
+        self.show_waits(&w.session);
+        let live = {
+            let mut h = self.handles.lock().await;
+            h.retain(|_, x| !x.finished());
+            h.contains_key(&w.session)
+        };
+        if live {
+            return true;
+        }
+        if let Ok(meta) = self.store.get(&w.session) {
+            let body = format!("The person stopped the wait for {}.", w.label);
+            let msg =
+                inter::InterSessionMessage::new(waits::FROM, meta.project, InterKind::Text, body);
+            self.tell_and_wake(&w.session, &msg, false).await;
+        }
+        self.report_to_parent(&w.session, false).await;
+        true
     }
 
     fn wake_allowed(&self, parent: &str) -> bool {

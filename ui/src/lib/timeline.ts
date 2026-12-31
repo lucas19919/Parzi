@@ -1,5 +1,6 @@
 import type { ChatEvent } from "./api";
-import { describeTool, onlyShows, type ToolKind, type ToolWords } from "./toolWords.ts";
+import { readLetter } from "./letters.ts";
+import { describeTool, messageSent, onlyShows, questionAsked, type ToolKind, type ToolWords } from "./toolWords.ts";
 
 /** One step inside a group. */
 export interface ToolItem extends ToolWords {
@@ -22,10 +23,23 @@ export type Block =
   | { key: string; kind: "run"; blocks: RunPart[] }
   /** An agent's echo of a tool call, said as text. */
   | { key: string; kind: "echo"; text: string }
+  /** A message to or from another session, or word of what this one waited for. */
+  | Letter
+  | { key: string; kind: "asked"; question: string; options: string[]; answer: string; at?: number }
   | { key: string; kind: "stop"; at?: number }
   | { key: string; kind: "error"; class: string; message: string; at?: number }
   | { key: string; kind: "widget"; fence: string; payload: unknown }
   | { key: string; kind: "artifact"; id: string; title: string; artifact_kind: string; version: number; payload: unknown; at?: number };
+
+export interface Letter {
+  key: string;
+  kind: "letter";
+  sent: boolean;
+  /** The other session, or "wait" and "tm-1" for what was left running. */
+  who: string;
+  text: string;
+  at?: number;
+}
 
 /** What a run holds: its groups, thinking and echoes, in order. */
 export type RunPart = Extract<Block, { kind: "group" | "thinking" | "echo" }>;
@@ -57,6 +71,8 @@ export interface Turn {
   /** The person's message that opened it; the first turn may have none. */
   user: Extract<Block, { kind: "user" }> | null;
   blocks: Block[];
+  /** What woke the session, when that was no message of the person. */
+  news: Letter[];
   /** Seconds from the message to the last thing saved, or 0. */
   secs: number;
   steps: number;
@@ -90,6 +106,8 @@ export function buildTurns(events: ChatEvent[], base = 0): Turn[] {
   for (const e of events) if (e.kind === "tool_result") results.set(e.id, e);
   let first = 0;
   let last = 0;
+  /** The turn has had its last word: news after it opens the next one. */
+  let over = false;
 
   const close = () => {
     if (!turn) return;
@@ -99,7 +117,8 @@ export function buildTurns(events: ChatEvent[], base = 0): Turn[] {
   };
   const open = (key: string, user: Turn["user"]) => {
     close();
-    turn = { key, user, blocks: [], secs: 0, steps: 0, stopped: false };
+    over = false;
+    turn = { key, user, news: [], blocks: [], secs: 0, steps: 0, stopped: false };
     first = user?.at ?? 0;
     last = first;
   };
@@ -117,12 +136,22 @@ export function buildTurns(events: ChatEvent[], base = 0): Turn[] {
       open(key, { key, kind: "user", text: e.text, at });
       return;
     }
-    if (!turn) open(`t${key}`, null);
+    const letter = e.kind === "system" ? readLetter(e.text) : null;
+    if (!turn || (letter && over)) open(letter ? key : `t${key}`, null);
     const t = turn as unknown as Turn;
     if (at) {
       if (!first) first = at;
       last = Math.max(last, at);
     }
+    if (letter) {
+      const l: Letter = { key, kind: "letter", sent: false, who: letter.from, text: letter.body, at };
+      if (!t.user && !t.blocks.length) t.news.push(l);
+      else t.blocks.push(l);
+      return;
+    }
+    if (e.kind === "assistant") over = e.done === true;
+    else if (e.kind === "error" || (e.kind === "system" && isStop(e.text))) over = true;
+    else if (e.kind === "tool_call" || e.kind === "reasoning") over = false;
     const tail = t.blocks[t.blocks.length - 1];
     switch (e.kind) {
       case "assistant": {
@@ -147,6 +176,16 @@ export function buildTurns(events: ChatEvent[], base = 0): Turn[] {
         const r = results.get(e.id);
         // One that failed shows as a step, or nothing would say so.
         if (r?.ok !== false && onlyShows(e.name, e.args)) return;
+        const said = r?.ok !== false && messageSent(e.name, e.args);
+        if (said) {
+          t.blocks.push({ key, kind: "letter", sent: true, who: said.to, text: said.body, at });
+          return;
+        }
+        const asked = r?.ok ? questionAsked(e.name, e.args, r.output) : null;
+        if (r && asked) {
+          t.blocks.push({ key, kind: "asked", ...asked, at: r.at ?? at });
+          return;
+        }
         const words = describeTool(e.name, e.args);
         const item: ToolItem = { id: e.id, ...words, running: !r, ok: r?.ok, ms: r?.ms, output: r?.output };
         items.set(e.id, item);

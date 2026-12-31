@@ -19,7 +19,7 @@
   import type { Quote } from "./quotes";
   import ModelPicker from "./ModelPicker.svelte";
   import ProjectMenu from "./ProjectMenu.svelte";
-  import { api, type ProviderStatus } from "./api";
+  import { api, type ProviderStatus, type WaitView } from "./api";
   import { effortLabel, effortsFor, familyOf, fitEffort, seesImages, shownOf } from "./providerRows";
   import { permissionBlocked } from "./permission";
   import { placeAbove } from "./popover";
@@ -29,6 +29,7 @@
   import { shortAttachment } from "./paths";
   import { setOverlay } from "./overlay";
   import QueueCard from "./omnibar/QueueCard.svelte";
+  import WaitCard from "./omnibar/WaitCard.svelte";
   import WhereLine from "./omnibar/WhereLine.svelte";
   import SuggestPop from "./omnibar/SuggestPop.svelte";
   import AttachmentChips from "./omnibar/AttachmentChips.svelte";
@@ -68,6 +69,8 @@
   export let streaming = false;
   export let queue: { id: string; text: string; detail?: string }[] = [];
   export let queuePaused = false;
+  /** What the agent waits for; Parzi wakes it. */
+  export let waits: WaitView[] = [];
   export let canSide = false;
   export let board: ProviderStatus[] = [];
   export let hero = false;
@@ -425,6 +428,7 @@
   on:focusin={(e) => (within = steering(e.target))}
   on:focusout={(e) => (within = steering(e.relatedTarget) && e.currentTarget.contains(e.relatedTarget))}
 >
+  <WaitCard {waits} />
   <QueueCard {queue} paused={queuePaused} {canSide} on:unhold on:sideHeld on:sendHeldNow on:dropHeld on:moveHeld on:resumeQueue />
 
   <WhereLine

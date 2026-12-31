@@ -270,6 +270,17 @@ pub fn connectors_from_text(text: String) -> Vec<(String, parzi_core::config::Mc
     parzi_core::connectors::from_pasted(&text)
 }
 
+/// Everything any session waits for.
+#[tauri::command]
+pub fn waits(state: State<'_, AppState>) -> Vec<parzi_runtime::waits::WaitView> {
+    state.orch.waits()
+}
+
+#[tauri::command]
+pub async fn wait_stop(state: State<'_, AppState>, id: String) -> Result<bool, String> {
+    Ok(state.orch.stop_wait(&id).await)
+}
+
 #[tauri::command]
 pub fn shell_jobs(
     state: State<'_, AppState>,

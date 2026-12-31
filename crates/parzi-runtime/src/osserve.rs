@@ -280,6 +280,7 @@ pub async fn start(orch: Arc<Orchestrator>) -> Result<Daemon, String> {
     crate::orchestrator::set_headless();
     let _ = parzi_core::device::ensure();
     let recovered = orch.recover().map_err(|e| e.to_string())?;
+    orch.resume_waits().await;
     if recovered > 0 {
         tracing::info!("marked {recovered} interrupted run(s) idle");
     }

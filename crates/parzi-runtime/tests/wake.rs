@@ -8,6 +8,7 @@ use parzi_core::config::ParziConfig;
 use parzi_core::context::InterSessionMessage;
 use parzi_core::store::{Event, SessionStatus, SessionStore};
 use parzi_providers::{PermissionDecision, TurnEnd};
+use parzi_runtime::waits::{WaitView, Watch};
 use parzi_runtime::Orchestrator;
 use serde_json::json;
 use tokio::sync::Semaphore;
@@ -144,6 +145,13 @@ impl Rig {
         tokio::time::sleep(Duration::from_secs(3)).await;
     }
 
+    /// This rig's own: tests share the process.
+    fn waits(&self) -> Vec<WaitView> {
+        let mut all = self.orch.waits();
+        all.retain(|w| w.session == self.lead);
+        all
+    }
+
     fn woken(&self) -> Vec<Woke> {
         self.woke.lock().unwrap().clone()
     }
@@ -219,6 +227,38 @@ async fn a_terminal_that_ends_wakes_the_idle_session_that_left_it_open() {
         "{}",
         woke[0].prompt
     );
+    rig.release.add_permits(1);
+}
+
+#[tokio::test]
+async fn a_wait_nobody_holds_wakes_the_session_and_a_held_one_does_not() {
+    let rig = rig(1).await;
+    let harness = rig.orch.harness();
+    let soon = || Watch::delay(&rig.lead, Duration::from_millis(1_500));
+    let held = harness.keep_waiting(soon()).unwrap();
+    assert_eq!(rig.waits().len(), 1, "the window can show it");
+    assert!(held.await.unwrap().0);
+    assert!(rig.reports().is_empty() && rig.waits().is_empty());
+    drop(harness.keep_waiting(soon()).unwrap());
+    rig.quiet(1).await;
+    assert_eq!(rig.woken().len(), 1);
+    assert!(rig.reports()[0].starts_with("Waited for a moment."));
+    rig.release.add_permits(1);
+}
+
+#[tokio::test]
+async fn a_wait_the_person_stops_wakes_nobody() {
+    let rig = rig(1).await;
+    drop(
+        rig.orch
+            .harness()
+            .keep_waiting(Watch::delay(&rig.lead, Duration::from_secs(60))),
+    );
+    let id = rig.waits().remove(0).id;
+    assert!(rig.orch.stop_wait(&id).await && !rig.orch.stop_wait(&id).await);
+    rig.quiet(1).await;
+    assert!(rig.woken().is_empty());
+    assert!(rig.reports()[0].starts_with("The person stopped the wait"));
     rig.release.add_permits(1);
 }
 

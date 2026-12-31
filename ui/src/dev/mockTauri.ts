@@ -254,7 +254,16 @@ function transcript() {
       // Notices and a message from a subagent: the Running card lists them.
       out.push({ kind: "system", text: "Plan saved: 4 items", at: now / 1000 - 120 });
       out.push({ kind: "system", text: `parzi-inter:1${JSON.stringify({ from_run: "s1a", body: "Autosize takes 0.3 ms on a 2 KB draft now." })}`, at: now / 1000 - 60 });
+      out.push({ kind: "tool_call", id: "ask1", name: "ask.user", args: { question: "Which fix should go out first?", options: ["Rounding", "Paste speed", "Both"] }, at: now / 1000 - 50 });
+      out.push({ kind: "tool_result", id: "ask1", name: "ask.user", ok: true, ms: 9000, output: "Paste speed", at: now / 1000 - 41 });
+      out.push({ kind: "tool_call", id: "sent1", name: "session.send", args: { session_id: "s1a", message: "Measure a paste of 2,000 lines too, then stop." }, at: now / 1000 - 40 });
+      out.push({ kind: "tool_result", id: "sent1", name: "session.send", ok: true, ms: 90, output: "{}", at: now / 1000 - 40 });
       out.push({ kind: "assistant", text: VIZ_ANSWER, done: true });
+      if (new URLSearchParams(location.search).has("waits"))
+        out.push(
+          { kind: "system", text: `parzi-inter:1 ${JSON.stringify({ from_run: "wait", body: "Waited for the checks on PR #12.\nPR #12 \"Faster paste\": 1 of 5 checks failed: engine." })}`, at: now / 1000 - 30 },
+          { kind: "assistant", text: "The engine check failed on a formatting slip. I fixed it and pushed again.", done: true, at: now / 1000 - 20 },
+        );
       out.push({
         kind: "artifact",
         id: "release-notes",
@@ -763,6 +772,14 @@ const handlers: Record<string, (a: Record<string, unknown>) => unknown> = {
     Object.assign(config, structuredClone((a as { cfg: typeof config }).cfg));
     return null;
   },
+  waits: () =>
+    new URLSearchParams(location.search).has("waits")
+      ? sessions.filter((s) => s.title === "Fix the composer freeze").flatMap((s) => [
+          { id: "w-1", session: s.id, label: "PR #12 to merge", note: "3 of 5 checks done", since: now - 252_000 },
+          { id: "w-2", session: s.id, label: "the preview site to answer", note: "", since: now - 41_000 },
+        ])
+      : [],
+  wait_stop: () => true,
   shell_jobs: () => [
     { id: "fg-1", cmd: "cargo test -p parzi-runtime", background: false, running: false, exit: 0, started: now - 600_000, ms: 48_000 },
     { id: "fg-2", cmd: "npm run lint:ui", background: false, running: false, exit: 1, started: now - 300_000, ms: 18_000 },

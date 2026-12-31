@@ -55,6 +55,14 @@ pub(crate) enum UiEvent {
         session: String,
         todo: serde_json::Value,
     },
+    Message {
+        session: String,
+        text: String,
+    },
+    Waits {
+        session: String,
+        waits: Vec<parzi_runtime::waits::WaitView>,
+    },
     Refreshed {
         session: String,
     },
@@ -255,6 +263,8 @@ pub(super) fn ui_from_run(session: String, ev: RunEvent) -> Option<UiEvent> {
         },
         RunEvent::Notice { text } => UiEvent::Notice { session, text },
         RunEvent::Todo { todo } => UiEvent::Todo { session, todo },
+        RunEvent::Message { text } => UiEvent::Message { session, text },
+        RunEvent::Waits { waits } => UiEvent::Waits { session, waits },
         RunEvent::Refreshed => UiEvent::Refreshed { session },
         RunEvent::Artifact {
             id,

@@ -18,6 +18,7 @@
   import { get } from "svelte/store";
   import Icon from "./Icon.svelte";
   import Omnibar from "./Omnibar.svelte";
+  import { sessionWaits, waitsOf } from "./waits";
   import { board } from "./providerStore";
   import Thread from "./Thread.svelte";
   import ToEnd from "./ToEnd.svelte";
@@ -401,6 +402,7 @@
       folderLocked
       started
       streaming={working}
+      waits={waitsOf($sessionWaits, session)}
       {queue}
       queuePaused={!!session && isPaused($sendsNow, session)}
       board={remote ? $remoteBoard : $board}

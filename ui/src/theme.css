@@ -279,6 +279,19 @@ input[type="color"] { background: transparent; border-radius: var(--radius-ctl);
 }
 .float, .pop, .dragging { box-shadow: var(--shadow-float); }
 .pop { position: fixed; z-index: var(--z-pop); max-width: calc(100vw - 16px); overflow: hidden; }
+/* A card over the message box, and its rows: held messages, what the agent waits for. */
+.over-bar { display: flex; flex-direction: column; margin: 0 0 calc(var(--space) * 2); padding: var(--space); }
+.over-row {
+  display: flex; align-items: center; gap: calc(var(--space) * 2);
+  min-height: var(--h); padding: 0 var(--space) 0 calc(var(--inset) - var(--space)); border-radius: var(--radius-ctl); font-size: var(--fs-sm);
+}
+.over-row:is(:hover, :focus-within) { background: var(--hover); }
+/* The small icon button at the end of a row. */
+.mini-btn {
+  flex: none; width: var(--h-sm); height: var(--h-sm); display: inline-flex; align-items: center; justify-content: center;
+  padding: 0; background: none; border-radius: var(--radius-sm); color: var(--muted); cursor: pointer;
+}
+.mini-btn:hover { background: var(--press); color: var(--text); }
 /* A small menu in a popup: one row per choice, the current one marked. */
 .menu-pop { width: 260px; padding: var(--space); overflow-y: auto; }
 .opt {

@@ -274,24 +274,6 @@ fn a_no_at_the_end_of_the_wait_is_nobody_answering() {
 }
 
 #[test]
-fn the_wait_report_names_what_finished_and_what_runs_on() {
-    let shells = vec![("a".to_string(), Some(0), "ok\n".to_string())];
-    let sessions = vec![("s1".to_string(), "done".to_string())];
-    let text = ToolHost::wait_report(&shells, &sessions, &[], &[], false, 300_000, 0);
-    assert!(text.contains("shell a: done (exit 0)"), "{text}");
-    assert!(text.contains("session s1: done"), "{text}");
-    let live = vec!["shell b".to_string()];
-    let text = ToolHost::wait_report(&[], &[], &["shell z".to_string()], &live, true, 60_000, 0);
-    assert!(text.starts_with("timed out after 60s"), "{text}");
-    assert!(text.contains("shell b: still running"), "{text}");
-    assert!(text.contains("unknown here"), "{text}");
-    let text = ToolHost::wait_report(&[], &[], &[], &[], false, 300_000, 30);
-    assert_eq!(text, "waited 30s");
-    assert!(crate::tools::is_wait_tool("wait"));
-    assert!(crate::tools::all_defs().iter().any(|d| d.name == "wait"));
-}
-
-#[test]
 fn an_unknown_tool_names_the_close_ones() {
     assert_eq!(edit_distance("kitten", "sitting"), 3);
     assert_eq!(edit_distance("", "abc"), 3);

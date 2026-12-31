@@ -87,6 +87,8 @@ export function applyRun(s: Live, e: UiEvent): Live {
       return addResult(s, e.id, e.name, e.ok, e.ms, e.output ?? "");
     case "artifact":
       return addEvent(s, { kind: "artifact", id: e.id, title: e.title, artifact_kind: e.artifact_kind, version: e.version, payload: e.payload, at: now() });
+    case "message":
+      return addEvent(s, { kind: "system", text: e.text, at: now() });
     case "todo":
       // The store keeps the plan card in the same place; it is not shown.
       return addEvent(s, { kind: "widget", fence: "parzi-todo", payload: e.todo });
@@ -143,6 +145,8 @@ export function reconcile(read: ChatEvent[], s: Live): { stored: ChatEvent[]; li
   while (lastStep >= 0 && stored[lastStep].kind !== "tool_call" && stored[lastStep].kind !== "tool_result" && stored[lastStep].kind !== "user") lastStep--;
   const thoughts = stored.slice(lastStep + 1).flatMap((e) => (e.kind === "reasoning" ? [e.text.trim()] : []));
   events = events.filter((e) => !(e.kind === "reasoning" && thoughts.some((t) => t.startsWith(e.text.trim()))));
+  const said = new Set(stored.slice(-20).flatMap((e) => (e.kind === "system" ? [e.text] : [])));
+  events = events.filter((e) => !(e.kind === "system" && said.has(e.text)));
   let live: Live = { ...s, events };
   if (unsaved) {
     // The host counts the whole unsaved reply; it sends only what the store lacks.

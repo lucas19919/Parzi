@@ -95,6 +95,18 @@ export interface ProviderStatus {
   checked_at: number;
 }
 
+/** Something a session waits for, which Parzi watches. */
+export interface WaitView {
+  id: string;
+  session: string;
+  /** Follows "Waiting for". */
+  label: string;
+  /** How far it is: "3 of 5 checks done". */
+  note: string;
+  /** Unix ms. */
+  since: number;
+}
+
 export interface ApprovalCall {
   id: string;
   name: string;
@@ -127,6 +139,8 @@ export type UiEvent =
   | { kind: "text"; session: string; text: string; upto?: number }
   | { kind: "reasoning"; session: string; text: string }
   | { kind: "todo"; session: string; todo: unknown }
+  | { kind: "message"; session: string; text: string }
+  | { kind: "waits"; session: string; waits: WaitView[] }
   | { kind: "refreshed"; session: string }
   | { kind: "artifact"; session: string; id: string; title: string; artifact_kind: string; version: number; payload: unknown }
   | { kind: "tool_call"; session: string; id: string; name: string; label: string; args?: unknown }
@@ -244,7 +258,6 @@ export const api = {
     }),
   /** The files that cannot go with a message, each with why. */
   checkAttachments: (cwd: string, paths: string[]) => invoke<[string, string][]>("check_attachments", { cwd, paths }),
-  saveAnswer: (content: string) => invoke<NoteMeta>("brain_save_answer", { content }),
   deleteThread: (id: string) => invoke<number>("delete_thread", { id }),
   setPinned: (id: string, pinned: boolean) => invoke<SessionMeta>("set_session_pinned", { id, pinned }),
   rewindThread: (id: string, nth: number) => invoke<SessionMeta>("rewind_thread", { id, nth }),
@@ -302,6 +315,8 @@ export const api = {
   agentKeys: () => invoke<string[]>("agent_keys"),
   setAgentKey: (provider: string, key: string | null) => invoke<void>("set_agent_key", { provider, key }),
   acpRegistry: () => invoke<RegistryAgent[]>("acp_registry"),
+  waits: () => invoke<WaitView[]>("waits"),
+  stopWait: (id: string) => invoke<boolean>("wait_stop", { id }),
   shellJobs: (session: string) => invoke<ShellJob[]>("shell_jobs", { session }),
   shellHosts: (session: string) => invoke<HostJob[]>("shell_hosts", { session }),
   shellKill: (session: string, id: string) => invoke<boolean>("shell_kill", { session, id }),
