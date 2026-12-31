@@ -51,7 +51,7 @@ pub fn agent(id: &str) -> Option<Agent> {
             id: "opencode",
             name: "OpenCode",
             program: "opencode",
-            args: &["acp"],
+            args: &["acp", "--port", "0", "--hostname", "127.0.0.1"],
             env: opencode_env,
             locate: nowhere,
             error_log: opencode_log,

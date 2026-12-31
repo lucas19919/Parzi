@@ -109,7 +109,13 @@ pub(super) fn collapse_variants(models: Vec<ModelInfo>) -> Vec<ModelInfo> {
                 out.push(ModelInfo {
                     id: base.clone(),
                     name: name.clone(),
+                    context_limit: m.context_limit,
                     images: m.images,
+                    pdf: m.pdf,
+                    audio: m.audio,
+                    video: m.video,
+                    reasoning: m.reasoning,
+                    tools: m.tools,
                     variants: true,
                     ..Default::default()
                 });
@@ -144,13 +150,24 @@ pub(super) fn session_models(session: &Value) -> Vec<ModelInfo> {
 }
 
 fn listed_models(session: &Value) -> Vec<ModelInfo> {
-    let model = |id: &str, name: Option<&str>, current: Option<&str>| ModelInfo {
-        id: id.to_string(),
-        name: name.unwrap_or(id).to_string(),
-        is_default: current == Some(id),
-        efforts: default_efforts(),
-        images: None,
-        ..Default::default()
+    let model = |id: &str, name: Option<&str>, current: Option<&str>| {
+        let lower = id.to_lowercase();
+        let is_gemini = lower.contains("gemini");
+        let is_claude = lower.contains("claude");
+        ModelInfo {
+            id: id.to_string(),
+            name: name.unwrap_or(id).to_string(),
+            is_default: current == Some(id),
+            efforts: default_efforts(),
+            context_limit: if is_gemini { Some(1_000_000) } else if is_claude { Some(200_000) } else { None },
+            images: (is_gemini || is_claude).then_some(true),
+            pdf: (is_gemini || is_claude).then_some(true),
+            audio: is_gemini.then_some(true).or_else(|| is_claude.then_some(false)),
+            video: is_gemini.then_some(true).or_else(|| is_claude.then_some(false)),
+            reasoning: (is_gemini || is_claude).then_some(true),
+            tools: Some(true),
+            ..Default::default()
+        }
     };
     if let Some(list) = session
         .pointer("/models/availableModels")

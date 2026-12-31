@@ -268,7 +268,13 @@ fn models_from_init(init: &Value) -> Vec<ModelInfo> {
                 id,
                 name,
                 efforts,
-                images: None,
+                context_limit: Some(200_000),
+                images: Some(true),
+                pdf: Some(true),
+                audio: Some(false),
+                video: Some(false),
+                reasoning: Some(true),
+                tools: Some(true),
                 ..Default::default()
             })
         })

@@ -362,7 +362,6 @@ mod tests {
                 "`propose: true`",
                 "`active`",
                 "`done`",
-                "`session_draft`",
                 "end your turn",
                 "`session_rename`",
                 "2 to 5 words",

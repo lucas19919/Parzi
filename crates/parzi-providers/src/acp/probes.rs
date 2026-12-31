@@ -139,9 +139,16 @@ pub(super) fn opencode_read(out: &str, agent: Agent) -> ProviderStatus {
     let mut details = String::new();
     let close = |models: &mut Vec<ModelInfo>, details: &mut String| {
         if let (Some(m), Ok(v)) = (models.last_mut(), serde_json::from_str::<Value>(details)) {
-            m.images = v
-                .pointer("/capabilities/input/image")
-                .and_then(Value::as_bool);
+            if let Some(n) = v.get("name").and_then(Value::as_str).filter(|s| !s.is_empty()) {
+                m.name = n.to_string();
+            }
+            m.context_limit = v.pointer("/limit/context").and_then(Value::as_u64);
+            m.images = v.pointer("/capabilities/input/image").and_then(Value::as_bool);
+            m.pdf = v.pointer("/capabilities/input/pdf").and_then(Value::as_bool);
+            m.audio = v.pointer("/capabilities/input/audio").and_then(Value::as_bool);
+            m.video = v.pointer("/capabilities/input/video").and_then(Value::as_bool);
+            m.reasoning = v.pointer("/capabilities/reasoning").and_then(Value::as_bool);
+            m.tools = v.pointer("/capabilities/toolcall").and_then(Value::as_bool);
         }
         details.clear();
     };

@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use chrono::Utc;
 
 use super::cache::{count_read, count_write};
-use super::{cascade_kill_ids, subtree_ids, SessionMeta, SessionStore};
+use super::{cascade_kill_ids, subtree_ids, SessionMeta, SessionStatus, SessionStore};
 use crate::error::{ParziError, Result};
 
 impl SessionStore {
@@ -59,6 +59,7 @@ impl SessionStore {
             entry.mark_md();
         }
         self.update_meta(&meta.id, |m| {
+            m.status = SessionStatus::Idle;
             m.cwd.clone_from(&src.cwd);
             m.context_limit = src.context_limit;
             m.plan.clone_from(&src.plan);

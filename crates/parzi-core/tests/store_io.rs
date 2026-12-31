@@ -319,6 +319,11 @@ fn rewind_keeps_the_working_folder_and_settings() {
     store.append(&s.id, &user("hi")).unwrap();
     store.append(&s.id, &user("again")).unwrap();
     let f = store.rewind(&s.id, 1).unwrap();
+    assert_eq!(
+        f.status,
+        parzi_core::store::SessionStatus::Idle,
+        "a rewound session is idle so the next message sends instead of queueing"
+    );
     assert_eq!(f.cwd, "/work/repo");
     assert_eq!(
         (f.project.as_str(), f.model.as_str()),

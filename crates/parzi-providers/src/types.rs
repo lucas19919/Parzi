@@ -172,7 +172,19 @@ pub struct ModelInfo {
     #[serde(default)]
     pub efforts: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_limit: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub images: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pdf: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub video: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasoning: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tools: Option<bool>,
     /// One entry for a family the agent lists per effort ("Gemini 4 Neon
     /// (High)", "(Low)"): the turn runs `{id}-{effort}`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

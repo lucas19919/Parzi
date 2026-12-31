@@ -498,7 +498,7 @@ fn plan_defs() -> Vec<ToolDef> {
         },
         ToolDef {
             name: "plan.write".into(),
-            description: "Set this session's plan: its checklist for work of three steps or more, kept on the session (it survives restarts and a switch to another agent) and shown in the thread. Send the whole list each time; it replaces the last one. Each step a short imperative and a state: pending, active or done. Keep one step active while you work and mark each done as it is; an empty list clears it. propose: true asks the person first and saves only when they accept; use it once, for the plan of a larger piece of work before you start, and make it worth reading: a summary (what you will do and why, two to four sentences), a detail on each step, and doc, the path of the full plan you wrote as a markdown file in your scratch folder (approach, files, risks, how you will check it). If they answer with changes instead, revise and propose again. Progress updates never propose. Work for later, outside this session, is session.draft.".into(),
+            description: "Set this session's plan: its checklist for work of three steps or more, kept on the session (it survives restarts and a switch to another agent) and shown in the thread. Send the whole list each time; it replaces the last one. Each step a short imperative and a state: pending, active or done. Keep one step active while you work and mark each done as it is; an empty list clears it. propose: true asks the person first and saves only when they accept; use it once, for the plan of a larger piece of work before you start, and make it worth reading: a summary (what you will do and why, two to four sentences), a detail on each step, and doc, the path of the full plan you wrote as a markdown file in your scratch folder (approach, files, risks, how you will check it). If they answer with changes instead, revise and propose again. Progress updates never propose.".into(),
             schema: serde_json::json!({
                 "type": "object",
                 "properties": {
@@ -647,23 +647,6 @@ fn session_defs() -> Vec<ToolDef> {
                 "type": "object",
                 "properties": {"title": {"type": "string"}},
                 "required": ["title"],
-            }),
-        },
-        ToolDef {
-            name: "session.draft".into(),
-            description: "Write down work for later as a draft session in this project: a short title, a brief (what to do and why, written as the first message to the agent that will do it, with any ordering such as \"after the login fix lands\") and optionally a rough plan. Nothing runs: the person sees it under Drafts and starts it or deletes it. Use it for follow-ups you notice but should not do now, instead of describing them in prose.".into(),
-            schema: serde_json::json!({
-                "type": "object",
-                "properties": {
-                    "title": {"type": "string", "description": "A few words, like a session title."},
-                    "brief": {"type": "string"},
-                    "plan": {
-                        "type": "array",
-                        "maxItems": 20,
-                        "items": {"type": "object", "properties": {"title": {"type": "string"}}, "required": ["title"]},
-                    },
-                },
-                "required": ["title", "brief"],
             }),
         },
         ToolDef {

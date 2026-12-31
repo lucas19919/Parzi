@@ -452,7 +452,6 @@ impl Orchestrator {
             "session.send",
             "session.read",
             "session.list",
-            "session.draft",
         ] {
             if !allowed.contains(&u.to_string()) {
                 allowed.push(u.into());

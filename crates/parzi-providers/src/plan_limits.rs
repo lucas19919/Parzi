@@ -205,43 +205,108 @@ fn antigravity() -> Vec<UsageWindow> {
     .map(|v| antigravity_windows(&v))
     .unwrap_or_default();
     // The summary names only some groups; Gemini's own quota is per model in
-    // the catalog the ACP server reads, one shared 5-hour pool.
-    let has_gemini = out.iter().any(|w| w.models.iter().any(|m| m == "gemini"));
+    // the catalog the ACP server reads.
+    let has_gemini = out.iter().any(|w| w.models.iter().any(|m| m.contains("gemini")));
     if !has_gemini {
-        if let Some(w) = antigravity_post(
+        let mut gem = antigravity_post(
             "https://daily-cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels",
             &token,
             &body,
         )
-        .and_then(|v| gemini_window(&v))
-        {
-            out.insert(0, w);
+        .map(|v| gemini_windows(&v))
+        .unwrap_or_default();
+        if !gem.is_empty() {
+            gem.extend(out);
+            out = gem;
         }
     }
     out
 }
 
-/// Gemini's 5-hour quota from the model catalog: the least left across the
-/// Gemini models, resetting when they do. `None` when none carries a quota.
-fn gemini_window(v: &Value) -> Option<UsageWindow> {
-    let quotas: Vec<&Value> = v
-        .get("models")?
-        .as_object()?
-        .iter()
-        .filter(|(id, _)| id.starts_with("gemini-"))
-        .filter_map(|(_, m)| m.get("quotaInfo"))
-        .collect();
-    let left = quotas
-        .iter()
-        .filter_map(|q| q.get("remainingFraction").and_then(Value::as_f64))
-        .reduce(f64::min)?;
-    let resets_at = quotas
-        .iter()
-        .filter_map(|q| q.get("resetTime").and_then(epoch))
-        .min();
-    let mut w = window("Session", (1.0 - left) * 100.0, resets_at);
-    w.models = vec!["gemini".into()];
-    Some(w)
+/// Proto3 JSON omits `0.0`: when `resetTime` is present without
+/// `remainingFraction`, the bucket is exhausted (`0.0` remaining = 100% used).
+fn remaining_fraction(v: &Value) -> Option<f64> {
+    if let Some(f) = v.get("remainingFraction").and_then(Value::as_f64) {
+        return Some(f);
+    }
+    v.get("resetTime").and_then(epoch).map(|_| 0.0)
+}
+
+/// Strips trailing effort variants ("gemini-4-neon-high" -> "gemini-4-neon")
+/// so model-scoped windows match the family ids shown in the picker.
+fn base_model_id(id: &str) -> String {
+    let lower = id.to_lowercase();
+    for suffix in ["-low", "-medium", "-high", "-xhigh", "-max"] {
+        if let Some(stem) = lower.strip_suffix(suffix) {
+            if !stem.is_empty() {
+                return stem.to_string();
+            }
+        }
+    }
+    lower
+}
+
+/// Gemini's 5-hour quota from the model catalog. When every Gemini model shares
+/// one pool, emits one `["gemini"]` window; when models carry distinct pools
+/// (for instance Neon vs Flash), emits one window per distinct pool scoped to
+/// the models in that pool.
+fn gemini_windows(v: &Value) -> Vec<UsageWindow> {
+    let Some(models) = v.get("models").and_then(Value::as_object) else {
+        return vec![];
+    };
+    let mut entries: Vec<(String, f64, Option<u64>)> = Vec::new();
+    for (id, m) in models {
+        let lower = id.to_lowercase();
+        if !lower.starts_with("gemini-") && !lower.contains("orchestrator") {
+            continue;
+        }
+        let Some(q) = m.get("quotaInfo") else {
+            continue;
+        };
+        let Some(left) = remaining_fraction(q) else {
+            continue;
+        };
+        let resets_at = q.get("resetTime").and_then(epoch);
+        entries.push((base_model_id(&lower), left, resets_at));
+    }
+    if entries.is_empty() {
+        return vec![];
+    }
+    // Group models that share the same quota state (rounded percent + reset minute).
+    let mut pools: Vec<((i64, Option<u64>), f64, Option<u64>, Vec<String>)> = Vec::new();
+    for (id, left, resets_at) in entries {
+        let key = (((1.0 - left) * 1000.0).round() as i64, resets_at.map(|t| t / 60));
+        if let Some(pool) = pools.iter_mut().find(|p| p.0 == key) {
+            pool.1 = pool.1.min(left);
+            pool.2 = match (pool.2, resets_at) {
+                (Some(a), Some(b)) => Some(a.min(b)),
+                (a, b) => a.or(b),
+            };
+            if !pool.3.contains(&id) {
+                pool.3.push(id);
+            }
+        } else {
+            pools.push((key, left, resets_at, vec![id]));
+        }
+    }
+    if pools.len() == 1 {
+        let (_, left, resets_at, _) = pools.remove(0);
+        let mut w = window("Session", (1.0 - left) * 100.0, resets_at);
+        w.models = vec!["gemini".into()];
+        return vec![w];
+    }
+    // Multiple distinct Gemini pools: keep each pool scoped to its models (sorted
+    // so output is deterministic), and emit the most-used first.
+    pools.sort_by(|a, b| a.1.total_cmp(&b.1).then_with(|| a.3.cmp(&b.3)));
+    pools
+        .into_iter()
+        .map(|(_, left, resets_at, mut ids)| {
+            ids.sort();
+            let mut w = window("Session", (1.0 - left) * 100.0, resets_at);
+            w.models = ids;
+            w
+        })
+        .collect()
 }
 
 /// A short-lived access token from the Antigravity ACP server's own sign-in.
@@ -293,7 +358,7 @@ fn antigravity_windows(v: &Value) -> Vec<UsageWindow> {
             .into_iter()
             .flatten()
         {
-            let Some(left) = bucket.get("remainingFraction").and_then(Value::as_f64) else {
+            let Some(left) = remaining_fraction(bucket) else {
                 continue;
             };
             let span = match bucket.get("window").and_then(Value::as_str) {
@@ -318,11 +383,16 @@ fn antigravity_windows(v: &Value) -> Vec<UsageWindow> {
     out
 }
 
-/// The words a group's model ids contain: "Claude/GPT" limits ids with
-/// "claude" or "gpt" in them.
+/// The words a group's model ids contain: "Claude/GPT" -> ["claude", "gpt"],
+/// "Gemini 3 Pro" -> ["gemini-3-pro"].
 fn group_models(name: &str) -> Vec<String> {
     name.split('/')
-        .map(|w| w.trim().to_lowercase())
+        .map(|w| {
+            w.split_whitespace()
+                .map(str::to_lowercase)
+                .collect::<Vec<_>>()
+                .join("-")
+        })
         .filter(|w| !w.is_empty())
         .collect()
 }
@@ -386,26 +456,38 @@ mod tests {
 
     #[test]
     fn antigravity_reads_gemini_quota_from_the_model_catalog() {
-        let v = json!({"models": {
-            "gemini-3-flash": {"quotaInfo": {"remainingFraction": 0.8, "resetTime": "2026-11-27T02:32:16Z"}},
+        // Shared pool: all Gemini models report the same remaining fraction.
+        let shared = json!({"models": {
+            "gemini-3-flash": {"quotaInfo": {"remainingFraction": 0.35, "resetTime": "2026-11-27T02:32:16Z"}},
             "gemini-4-hydrogen-sonar": {"quotaInfo": {"remainingFraction": 0.35, "resetTime": "2026-11-27T02:32:16Z"}},
             "claude-opus-5-5-high": {"quotaInfo": {"remainingFraction": 0.1}},
             "tab_flash_lite_preview": {"quotaInfo": {"remainingFraction": 0.0}}
         }});
-        let w = gemini_window(&v).expect("a Gemini window");
+        let ws = gemini_windows(&shared);
+        assert_eq!(ws.len(), 1);
         assert_eq!(
-            (w.label.as_str(), w.models.as_slice()),
+            (ws[0].label.as_str(), ws[0].models.as_slice()),
             ("Session", ["gemini".to_string()].as_slice())
         );
-        assert!(
-            (w.used_percent - 65.0).abs() < 1e-9,
-            "the least left counts"
-        );
-        assert_eq!(w.resets_at, Some(1_795_746_736));
-        assert!(gemini_window(
+        assert!((ws[0].used_percent - 65.0).abs() < 1e-9);
+        assert_eq!(ws[0].resets_at, Some(1_795_746_736));
+
+        // Distinct pools + omitted 0.0 (exhausted with resetTime only).
+        let split = json!({"models": {
+            "gemini-4-neon-high": {"quotaInfo": {"resetTime": "2026-11-27T02:32:16Z"}},
+            "gemini-helium": {"quotaInfo": {"remainingFraction": 0.97, "resetTime": "2026-11-27T02:32:16Z"}}
+        }});
+        let sw = gemini_windows(&split);
+        assert_eq!(sw.len(), 2);
+        assert_eq!(sw[0].models, vec!["gemini-4-neon".to_string()]);
+        assert!((sw[0].used_percent - 100.0).abs() < 1e-9);
+        assert_eq!(sw[1].models, vec!["gemini-helium".to_string()]);
+        assert!((sw[1].used_percent - 3.0).abs() < 1e-9);
+
+        assert!(gemini_windows(
             &json!({"models": {"claude-x": {"quotaInfo": {"remainingFraction": 1}}}})
         )
-        .is_none());
+        .is_empty());
     }
 
     #[test]

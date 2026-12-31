@@ -1,80 +1,59 @@
 mod common;
 
 use common::*;
-use parzi_core::store::SessionStatus;
+use parzi_core::store::{PlanStep, SessionPlan, SessionStatus, StepState};
 use parzi_providers::TurnEnd;
-use serde_json::json;
 
-/// An agent writes work down for later: a draft in its project, with a brief
-/// and a plan, that never runs until the person starts it.
+/// A human-created draft waits in its project with a brief and plan, and starts
+/// on the first send. Agents do not expose `session.draft` in their tool catalog.
 #[tokio::test]
 async fn a_drafted_session_waits_and_starts_on_the_first_send() {
     home("drafts");
-    let said: std::sync::Arc<std::sync::Mutex<Vec<(bool, String)>>> = Default::default();
-    let log = said.clone();
+    assert!(
+        !parzi_runtime::tools::all_defs()
+            .iter()
+            .any(|d| d.name == "session.draft"),
+        "agents should not create drafts"
+    );
     let fake = Fake::new(
         "claude",
-        script(move |a: Agent| {
-            let log = log.clone();
-            async move {
-                a.session("c-1");
-                if a.spec.prompt.contains("fix the login") {
-                    let draft = a
-                        .parzi(
-                            "session.draft",
-                            json!({
-                                "title": "Retry flaky sync",
-                                "brief": "Make the sync retry with backoff, after the login fix lands.",
-                                "plan": [{"title": "Find the sync call"}, {"title": "Add backoff"}],
-                            }),
-                        )
-                        .await;
-                    let list = a.parzi("session.list", json!({})).await;
-                    *log.lock().unwrap() = vec![draft, list];
-                }
-                a.say("ok");
-                Ok(TurnEnd::Completed)
-            }
+        script(move |a: Agent| async move {
+            a.session("c-1");
+            a.say("ok");
+            Ok(TurnEnd::Completed)
         }),
     );
     let (orch, store) = orch(std::slice::from_ref(&fake));
-    let (meta, _rx) = orch
-        .spawn(
+    let plan = SessionPlan {
+        items: vec![
+            PlanStep {
+                title: "Find the sync call".into(),
+                state: StepState::Pending,
+                detail: None,
+            },
+            PlanStep {
+                title: "Add backoff".into(),
+                state: StepState::Pending,
+                detail: None,
+            },
+        ],
+        summary: None,
+        doc: None,
+    };
+    let draft = store
+        .create_draft(
+            "Retry flaky sync",
             "drafts",
             "claude",
-            "fix the login",
-            None,
             "",
-            "low",
-            vec![],
-            None,
+            "Make the sync retry with backoff, after the login fix lands.",
+            Some(plan),
         )
-        .await
         .unwrap();
-    settle(&store, &meta.id).await;
-
-    let out = said.lock().unwrap().clone();
-    assert!(out[0].0, "{:?}", out[0]);
-    assert!(
-        out[1].1.contains("\"status\":\"draft\""),
-        "the list shows drafts: {}",
-        out[1].1
-    );
-    assert!(
-        out[1].1.contains("0 of 2 done"),
-        "with their plan: {}",
-        out[1].1
-    );
-
-    let draft = store
-        .list()
-        .unwrap()
-        .into_iter()
-        .find(|m| m.status == SessionStatus::Draft)
-        .expect("a draft in the store");
+    assert_eq!(draft.status, SessionStatus::Draft);
     assert_eq!(draft.title, "Retry flaky sync");
-    assert_eq!(draft.project, "drafts", "in the caller's project");
-    assert!(draft.parent_id.is_none(), "its own session, not a helper");
+    assert_eq!(draft.project, "drafts");
+    assert!(draft.parent_id.is_none());
     assert_eq!(draft.plan.as_ref().map(|p| p.items.len()), Some(2));
     assert!(store.events(&draft.id).unwrap().is_empty(), "nothing ran");
     let turns_before = fake.seen().len();

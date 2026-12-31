@@ -368,6 +368,21 @@ pub async fn read_text_file(path: String) -> Result<String, String> {
     off_thread(move || read_text(&resolve_path(&path)?)).await
 }
 
+#[tauri::command]
+pub async fn write_text_file(path: String, content: String) -> Result<(), String> {
+    off_thread(move || {
+        if content.len() as u64 > READ_TEXT_MAX {
+            return Err("That file is too large to save here".into());
+        }
+        let p = resolve_path(&path)?;
+        if p.exists() && !p.is_file() {
+            return Err(format!("{} is not a file", p.display()));
+        }
+        parzi_core::atomic_write(&p, content.as_bytes()).map_err(|e| e.to_string())
+    })
+    .await
+}
+
 /// A text file's contents, refusing what is too large or not text.
 fn read_text(p: &Path) -> Result<String, String> {
     let meta = std::fs::metadata(p).map_err(|e| format!("{}: {e}", p.display()))?;
