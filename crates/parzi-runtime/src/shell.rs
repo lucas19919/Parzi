@@ -18,7 +18,8 @@ use urls::extract_loopback_urls;
 
 pub const FOREGROUND_DEFAULT_TIMEOUT: Duration = Duration::from_secs(120);
 pub const FOREGROUND_MAX_TIMEOUT: Duration = Duration::from_secs(600);
-const OUTPUT_CAP: usize = 12 * 1024;
+/// Antigravity puts a tool's answer past 10,000 characters in a file it then has to open.
+const OUTPUT_CAP: usize = 8 * 1024;
 const RING_KEEP: usize = 64 * 1024;
 const SPILL_CAP: u64 = 8 * 1024 * 1024;
 const STDERR_KEEP: usize = 16 * 1024;
@@ -110,6 +111,13 @@ fn reap(mut child: Child) {
     }
 }
 
+/// What a waited-for command writes to stderr, until it moves to the background.
+#[derive(Default)]
+struct ErrSink {
+    kept: Vec<u8>,
+    moved: Option<String>,
+}
+
 struct Fg(Option<Child>);
 
 impl Drop for Fg {
@@ -123,6 +131,8 @@ impl Drop for Fg {
 pub struct ExecResult {
     pub exit: Option<i32>,
     pub timed_out: bool,
+    /// Past its time and still going: the background shell it is now.
+    pub moved: Option<String>,
     pub text: String,
     pub truncated: bool,
     pub spill: Option<PathBuf>,
@@ -285,6 +295,7 @@ struct FgMark {
     inner: Arc<Mutex<Registry>>,
     id: String,
     begun: Instant,
+    started: i64,
     exit: Option<i32>,
 }
 
@@ -483,11 +494,14 @@ impl ShellRegistry {
         Ok((child, stdout, stderr))
     }
 
+    /// Runs `cmd` and waits. Past `timeout` it is stopped, or with `go_on` left running as a
+    /// background shell.
     pub async fn exec(
         &self,
         cmd: &str,
         workdir: &std::path::Path,
         timeout: Duration,
+        go_on: bool,
     ) -> std::io::Result<ExecResult> {
         let timeout = timeout.clamp(Duration::from_secs(1), FOREGROUND_MAX_TIMEOUT);
         let deadline = tokio::time::Instant::now() + timeout;
@@ -516,6 +530,7 @@ impl ShellRegistry {
             inner: self.inner.clone(),
             id: fg_id,
             begun: Instant::now(),
+            started: parzi_core::now_ms_i64(),
             exit: None,
         };
         let mut fg = Fg(Some(child));
@@ -525,17 +540,22 @@ impl ShellRegistry {
         let mut spill = std::fs::File::create(&spill_path).ok();
         let mut ring: Vec<u8> = Vec::new();
         let mut spilled: u64 = 0;
-        let err_keep = Arc::new(Mutex::new(Vec::<u8>::new()));
-        let err_sink = err_keep.clone();
+        let err_keep = Arc::new(Mutex::new(ErrSink::default()));
+        let (err_sink, err_inner, err_sid) =
+            (err_keep.clone(), self.inner.clone(), self.sid.clone());
         let mut err_task = drain_stderr(stderr, move |chunk| {
             let mut s = err_sink.lock().unwrap_or_else(PoisonError::into_inner);
-            s.extend_from_slice(chunk);
-            if s.len() > STDERR_KEEP {
-                let cut = s.len() - STDERR_KEEP;
-                s.drain(..cut);
+            if let Some(id) = s.moved.as_deref() {
+                return append(&err_inner, &err_sid, id, chunk);
+            }
+            s.kept.extend_from_slice(chunk);
+            if s.kept.len() > STDERR_KEEP {
+                let cut = s.kept.len() - STDERR_KEEP;
+                s.kept.drain(..cut);
             }
         });
         let mut timed_out = false;
+        let mut go_on_as = None;
         let mut out_open = true;
         let exit = loop {
             let mut buf = [0u8; 8192];
@@ -548,6 +568,10 @@ impl ShellRegistry {
                 },
                 () = tokio::time::sleep_until(deadline) => {
                     timed_out = true;
+                    if go_on && self.has_room() {
+                        go_on_as = Some(self.next_shell_id());
+                        break None;
+                    }
                     if let Some(pid) = child.id() {
                         let _ = tokio::task::spawn_blocking(move || process::kill_tree(pid)).await;
                     }
@@ -557,6 +581,43 @@ impl ShellRegistry {
                 }
             }
         };
+        if let Some((id, child)) = go_on_as.and_then(|id| Some((id, fg.0.take()?))) {
+            let _ = std::fs::rename(&spill_path, spill_path.with_file_name(format!("{id}.log")));
+            let mut text = {
+                let mut err = err_keep.lock().unwrap_or_else(PoisonError::into_inner);
+                if !err.kept.is_empty() {
+                    ring.extend_from_slice(b"\n[stderr]\n");
+                    ring.extend_from_slice(&err.kept);
+                }
+                let mut sh = LiveShell::reserved(cmd, workdir.to_path_buf(), None);
+                sh.child = Some(child);
+                sh.total = ring.len() as u64;
+                sh.buf.clone_from(&ring);
+                (sh.spill, sh.spilled) = (spill, spilled);
+                (sh.started, sh.started_at) = (mark.begun, mark.started);
+                let mut reg = self.reg();
+                reg.foreground.retain(|j| j.id != mark.id);
+                reg.shells.insert(id.clone(), sh);
+                err.moved = Some(id.clone());
+                String::from_utf8_lossy(&ring).into_owned()
+            };
+            keep_tail(&mut text, OUTPUT_CAP);
+            tokio::spawn(pump(
+                self.inner.clone(),
+                self.sid.clone(),
+                id.clone(),
+                stdout,
+                err_task,
+            ));
+            return Ok(ExecResult {
+                exit: None,
+                timed_out,
+                moved: Some(id),
+                text,
+                truncated: false,
+                spill: None,
+            });
+        }
         mark.exit = exit;
         drop(mark);
         if out_open {
@@ -568,9 +629,9 @@ impl ShellRegistry {
         let mut text = String::from_utf8_lossy(&ring).into_owned();
         {
             let err = err_keep.lock().unwrap_or_else(PoisonError::into_inner);
-            if !err.is_empty() {
+            if !err.kept.is_empty() {
                 text.push_str("\n[stderr]\n");
-                text.push_str(&String::from_utf8_lossy(&err));
+                text.push_str(&String::from_utf8_lossy(&err.kept));
             }
         }
         if !keep_tail(&mut text, OUTPUT_CAP) {
@@ -578,6 +639,7 @@ impl ShellRegistry {
             return Ok(ExecResult {
                 exit,
                 timed_out,
+                moved: None,
                 text,
                 truncated: false,
                 spill: None,
@@ -590,10 +652,34 @@ impl ShellRegistry {
         Ok(ExecResult {
             exit,
             timed_out,
+            moved: None,
             text,
             truncated: true,
             spill: Some(spill_path),
         })
+    }
+
+    fn has_room(&self) -> bool {
+        let reg = self.reg();
+        reg.shells.values().filter(|s| s.exit.is_none()).count() < MAX_BACKGROUND_PER_SESSION
+    }
+
+    fn next_shell_id(&self) -> String {
+        let mut reg = self.reg();
+        reg.seq += 1;
+        format!("sh-{}", reg.seq)
+    }
+
+    /// The last output of a background shell from before Parzi was closed, which ended it.
+    pub fn left_behind(&self, id: &str, tail: usize) -> Option<String> {
+        let n = id.strip_prefix("sh-")?;
+        if n.is_empty() || !n.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        let bytes = std::fs::read(self.dir().ok()?.join(format!("{id}.log"))).ok()?;
+        let mut text = String::from_utf8_lossy(&bytes).into_owned();
+        keep_tail(&mut text, tail);
+        Some(text)
     }
 
     pub fn start(&self, cmd: &str, workdir: &std::path::Path) -> std::io::Result<String> {
@@ -676,12 +762,16 @@ impl ShellRegistry {
             }
         }
         drop(reg);
+        let (err_inner, err_session, err_id) = (self.inner.clone(), self.sid.clone(), id.clone());
+        let err_task = drain_stderr(stderr, move |chunk| {
+            append(&err_inner, &err_session, &err_id, chunk);
+        });
         tokio::spawn(pump(
             self.inner.clone(),
             self.sid.clone(),
             id.clone(),
             stdout,
-            stderr,
+            err_task,
         ));
         Ok(id)
     }
@@ -793,12 +883,8 @@ async fn pump(
     sid: String,
     id: String,
     mut stdout: ChildStdout,
-    stderr: ChildStderr,
+    mut err_task: tokio::task::JoinHandle<()>,
 ) {
-    let (err_inner, err_session, err_id) = (inner.clone(), sid.clone(), id.clone());
-    let mut err_task = drain_stderr(stderr, move |chunk| {
-        append(&err_inner, &err_session, &err_id, chunk);
-    });
     let mut buf = [0u8; 8192];
     let mut out_open = true;
     loop {

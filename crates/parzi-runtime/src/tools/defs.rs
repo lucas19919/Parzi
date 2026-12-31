@@ -333,14 +333,15 @@ fn shell_defs() -> Vec<ToolDef> {
     vec![
         ToolDef {
             name: "shell.exec".into(),
-            description: "Run a shell command and wait for it (default 120s, timeout_ms up to 600000). Output is capped; the rest spills to a file whose path comes back. Pass workdir instead of cd. Stdin is closed: non-interactive flags only; what the person has to answer goes in shell.ask.".into(),
+            description: "Run a shell command and wait for it. Still going after 120s, it moves to the background and you get its id; with timeout_ms (up to 600000) it waits that long instead, then stops it. tail gives only the last lines. Long output is cut to its end; the path of the full log comes back. Pass workdir instead of cd. Stdin is closed: non-interactive flags only; what the person has to answer goes in shell.ask.".into(),
             schema: serde_json::json!({
                 "type": "object",
                 "properties": {
                     "cmd": {"type": "string"},
                     "description": {"type": "string", "description": "A few words on what this is for, shown to the person: \"Run the UI tests\"."},
                     "workdir": {"type": "string"},
-                    "timeout_ms": {"type": "number"},
+                    "timeout_ms": {"type": "number", "description": "Milliseconds to wait before stopping it, up to 600000. Give a slow test suite its own."},
+                    "tail": {"type": "number", "description": "Only the last this many lines of output."},
                 },
                 "required": ["cmd"],
             }),

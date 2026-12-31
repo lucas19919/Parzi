@@ -25,7 +25,7 @@ fn scrub(sid: &str) {
 #[tokio::test]
 async fn jobs_list_background_and_foreground_commands() {
     let reg = ShellRegistry::new("test-jobs");
-    reg.exec(cmd_echo(), &tmp(), Duration::from_secs(30))
+    reg.exec(cmd_echo(), &tmp(), Duration::from_secs(30), false)
         .await
         .unwrap();
     let sleeper = cmd_sleep(30);
@@ -61,7 +61,7 @@ fn extracts_loopback_urls_from_server_output() {
 async fn foreground_echo_returns_output() {
     let reg = ShellRegistry::new("test-echo");
     let out = reg
-        .exec(cmd_echo(), &tmp(), Duration::from_secs(30))
+        .exec(cmd_echo(), &tmp(), Duration::from_secs(30), false)
         .await
         .unwrap();
     assert!(!out.timed_out);
@@ -76,7 +76,7 @@ async fn foreground_echo_returns_output() {
 async fn foreground_timeout_kills() {
     let reg = ShellRegistry::new("test-timeout");
     let out = reg
-        .exec(&cmd_sleep(30), &tmp(), Duration::from_millis(400))
+        .exec(&cmd_sleep(30), &tmp(), Duration::from_millis(400), false)
         .await
         .unwrap();
     assert!(out.timed_out, "a 30s sleep must trip a 400ms deadline");
@@ -93,7 +93,7 @@ async fn foreground_chatty_command_still_times_out() {
     };
     let out = tokio::time::timeout(
         Duration::from_secs(180),
-        reg.exec(chatty, &tmp(), Duration::from_secs(10)),
+        reg.exec(chatty, &tmp(), Duration::from_secs(10), false),
     )
     .await
     .expect("a chatty command must not outlive its deadline")
@@ -262,4 +262,39 @@ async fn hosts_persist_restart_and_remove() {
     assert!(ShellRegistry::hosts_saved(&sid).is_empty());
     reg2.kill_all();
     scrub(&sid);
+}
+
+#[tokio::test]
+async fn a_command_past_its_time_goes_on_in_the_background() {
+    let sid = "test-goes-on";
+    let reg = ShellRegistry::new(sid);
+    let cmd = if cfg!(windows) {
+        "echo first; Start-Sleep -Seconds 4; echo second"
+    } else {
+        "echo first; sleep 4; echo second"
+    };
+    let out = reg
+        .exec(cmd, &tmp(), Duration::from_secs(2), true)
+        .await
+        .unwrap();
+    let id = out.moved.expect("still running");
+    assert!(out.timed_out && out.exit.is_none());
+    assert!(reg.jobs().iter().any(|j| j.id == id && j.running));
+    let mut seen = reg.logs(&id, 0, 4096).unwrap();
+    for _ in 0..100 {
+        if !seen.running {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        seen = reg.logs(&id, 0, 4096).unwrap();
+    }
+    assert_eq!(seen.exit, Some(0));
+    assert!(seen.text.contains("first") && seen.text.contains("second"));
+    // Another start of Parzi knows only what it left on disk.
+    let later = ShellRegistry::new(sid);
+    assert!(later.logs(&id, 0, 4096).is_none());
+    assert!(later.left_behind(&id, 4096).unwrap().contains("second"));
+    assert_eq!(later.left_behind("sh-99", 4096), None);
+    assert_eq!(later.left_behind("../x", 4096), None);
+    scrub(sid);
 }

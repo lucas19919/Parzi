@@ -25,6 +25,20 @@ struct ShellState {
 /// Stops a terminal when the call that opened it is dropped, as Stop does.
 struct StopWithCall(Option<String>);
 
+/// The last `n` lines of `text`, saying so when there were more.
+fn last_lines(text: &str, n: usize, log: Option<&std::path::Path>) -> String {
+    let lines: Vec<&str> = text.trim_end().lines().collect();
+    let n = n.max(1);
+    if lines.len() <= n {
+        return text.to_string();
+    }
+    let log = log.map_or(String::new(), |p| format!("; full log: {}", p.display()));
+    format!(
+        "[last {n} lines{log}]\n{}",
+        lines[lines.len() - n..].join("\n")
+    )
+}
+
 impl Drop for StopWithCall {
     fn drop(&mut self) {
         if let Some(id) = self.0.take() {
@@ -81,19 +95,35 @@ impl ToolHost {
                     return needs("`cmd`: the command to run, as one string");
                 }
                 // `timeout` is Bash's name for it, in milliseconds as well.
-                let timeout = int_arg(args, "timeout_ms")
+                let asked = int_arg(args, "timeout_ms")
                     .or_else(|| int_arg(args, "timeout"))
-                    .map(Duration::from_millis)
-                    .unwrap_or(crate::shell::FOREGROUND_DEFAULT_TIMEOUT);
-                match self.p.shell.exec(&cmd, &cwd, timeout).await {
-                    Ok(out) => {
-                        let mut head = if out.timed_out {
+                    .map(Duration::from_millis);
+                let timeout = asked.unwrap_or(crate::shell::FOREGROUND_DEFAULT_TIMEOUT);
+                // A limit the agent set is meant; without one, the work is not thrown away.
+                let go_on = asked.is_none();
+                match self.p.shell.exec(&cmd, &cwd, timeout, go_on).await {
+                    Ok(mut out) => {
+                        if let Some(n) = int_arg(args, "tail") {
+                            out.text = last_lines(
+                                &out.text,
+                                usize::try_from(n).unwrap_or(1),
+                                out.spill.as_deref(),
+                            );
+                        }
+                        let mut head = if let Some(id) = &out.moved {
+                            format!(
+                                "still running after {}s, now in the background as {id}. Sleep with {} (shells: [\"{id}\"]) until it ends, or read on with {}. So far:\n",
+                                timeout.as_secs(),
+                                self.names.short("wait"),
+                                self.names.short("shell.logs")
+                            )
+                        } else if out.timed_out {
                             let ran = timeout.clamp(
                                 Duration::from_secs(1),
                                 crate::shell::FOREGROUND_MAX_TIMEOUT,
                             );
                             format!(
-                                "timed out after {}s; run it in the background with {} and read its output with {}\n",
+                                "timed out after {}s and stopped; give it a longer timeout_ms (up to 600000), or run it in the background with {} and read its output with {}\n",
                                 ran.as_secs(),
                                 self.names.short("shell.start"),
                                 self.names.short("shell.logs")
@@ -348,7 +378,13 @@ impl ToolHost {
                     format!("{state} · next_offset {}\n{}", t.next_offset, t.text),
                 )
             }
-            None => (false, format!("no shell `{id}` in this session")),
+            None => match self.p.shell.left_behind(id, tail) {
+                Some(text) => (
+                    true,
+                    format!("{id} ended when Parzi was closed; run it again if it is still needed. Its last output:\n{text}"),
+                ),
+                None => (false, format!("no shell `{id}` in this session")),
+            },
         }
     }
 
@@ -444,6 +480,9 @@ impl ToolHost {
                 match self.shell_state(id, 1500) {
                     Some(t) if t.running => live_shells.push(id.clone()),
                     Some(t) => done_shells.push((id.clone(), t.exit, t.text)),
+                    None if self.p.shell.left_behind(id, 0).is_some() => {
+                        unknown.push(format!("shell {id} (it ended when Parzi was closed)"));
+                    }
                     None => unknown.push(format!("shell {id}")),
                 }
             }
@@ -491,5 +530,21 @@ impl ToolHost {
             }
             tokio::time::sleep(std::time::Duration::from_secs(2)).await;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::last_lines;
+
+    #[test]
+    fn a_tail_keeps_the_last_lines_and_says_where_the_rest_is() {
+        assert_eq!(last_lines("a\nb\n", 5, None), "a\nb\n");
+        assert_eq!(last_lines("a\nb\nc\n", 2, None), "[last 2 lines]\nb\nc");
+        let log = std::path::Path::new("x.log");
+        assert_eq!(
+            last_lines("a\nb\nc", 1, Some(log)),
+            "[last 1 lines; full log: x.log]\nc"
+        );
     }
 }
