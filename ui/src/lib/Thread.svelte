@@ -17,6 +17,7 @@
   import Answered from "./Answered.svelte";
   import Letter from "./Letter.svelte";
   import WorkedTurn from "./WorkedTurn.svelte";
+  import SubagentWidget from "./SubagentWidget.svelte";
   import Icon from "./Icon.svelte";
   import { api, type AgentRequest, type ChatEvent, type Proposal, type ProviderStatus, type Question, type SessionMeta, type TerminalInfo } from "./api";
   import { provideSessionLinks } from "./sessionLinks";
@@ -75,6 +76,8 @@
     compact: void;
     reply: { text: string };
     openSession: { id: string };
+    peekSession: { id: string; title: string };
+    peekSubagent: { id: string; title: string };
     rewind: { nth: number; text: string; quotes: Quote[]; files: string[] };
     pickModel: void;
     showTerminal: { id: string };
@@ -83,7 +86,7 @@
   /** Every session, so a step that names one by id can show its title. */
   export let sessions: SessionMeta[] = [];
   provideSessionLinks({
-    open: (id) => dispatch("openSession", { id }),
+    open: (id) => dispatch("peekSession", { id, title: sessions.find((s) => s.id === id)?.title ?? "" }),
     title: (id) => sessions.find((s) => s.id === id)?.title ?? "",
   });
 
@@ -152,29 +155,6 @@
     visibleTurns = WINDOW;
   }
   $: firstShown = Math.max(0, turns.length - visibleTurns);
-
-  /** One mark per message you sent, for the dot column beside the thread: its first line, amber
-   *  while the agent waits on you after it, red when that turn failed. Read with bind:marks. */
-  export let marks: { key: string; label: string; tone: "" | "wait" | "bad" }[] = [];
-  const mine = (x: { session?: string } | null) => !!x && (!x.session || x.session === session);
-  $: waitsOnYou = !!proposal || mine(question) || mine(approval) || mine(request) || !!terminal;
-  // Turns are built again with each streamed frame; the marks hardly ever
-  // change, and a new list would make the dot column re-measure the thread.
-  $: marks = sameMarks(
-    marks,
-    turns.flatMap((t, i) => {
-      if (!t.user) return [];
-      const line = saidIn(t.user.text).trim().split("\n")[0].trim();
-      const label = line.length > 80 ? `${line.slice(0, 79)}…` : line || "Your message";
-      const tone = t.blocks.some((b) => b.kind === "error") ? "bad" : waitsOnYou && i === turns.length - 1 ? "wait" : "";
-      return [{ key: t.key, label, tone } as (typeof marks)[number]];
-    }),
-  );
-  // A thread just added is handed back "none yet" once, before its first marks arrive.
-  function sameMarks(prev: typeof marks | undefined, next: typeof marks): typeof marks {
-    const same = !!prev && prev.length === next.length && next.every((m, i) => m.key === prev[i].key && m.label === prev[i].label && m.tone === prev[i].tone);
-    return same ? prev : next;
-  }
 
   let col: HTMLElement | null = null;
 
@@ -567,6 +547,17 @@
               {/if}
             {/if}
           </div>
+        {:else if b.kind === "delegate"}
+          <div class="work">
+            <SubagentWidget
+              block={b}
+              streaming={streaming && turn === liveTurn}
+              on:peek={(e) =>
+                e.detail.sessionId
+                  ? dispatch("peekSession", { id: e.detail.sessionId, title: e.detail.title })
+                  : dispatch("peekSubagent", { id: e.detail.callId, title: e.detail.title })}
+            />
+          </div>
         {:else if b.kind === "widget"}
           {#if b.fence === "parzi-widget"}
             <Widget data={b.payload} />
@@ -675,7 +666,7 @@
     width: 100%;
     max-width: calc(var(--read) + 48px);
     margin: 0 auto;
-    padding: var(--head, calc(var(--space) * 8)) calc(var(--space) * 6) calc(var(--space) * 2);
+    padding: calc(var(--space) * 8) calc(var(--space) * 6) calc(var(--space) * 2);
   }
   .row {
     display: flex;
@@ -714,7 +705,7 @@
   }
   .turn.room::before {
     top: 0;
-    height: calc(100cqh + var(--foot) - var(--head, var(--space) * 6));
+    height: calc(100cqh + var(--foot) - var(--space) * 6);
   }
   .turn.room > .row.user {
     position: relative;

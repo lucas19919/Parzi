@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  EMPTY_PANE, INFO_TAB, gainedInfo, keepsPane, opened, paneMode, readPane, settle, toggledInfo, toggledPane,
+  EMPTY_PANE, INFO_TAB, gainedInfo, keepsPane, opened, paneMode, readPane, reordered, sessionPaneItem, settle, toggledInfo, toggledPane,
   withFront, withItem, withNewTab, withoutItem, withoutTerminals, type PaneState,
 } from "../src/lib/sidePane.ts";
+import { keyName } from "../src/lib/keys.ts";
 
 const page = { id: "p1", kind: "browser" as const };
 const files = { id: "files-1", kind: "files" as const };
@@ -143,4 +144,44 @@ test("terminals that are gone leave the pane, from an earlier run of the app too
   assert.equal(next.active, now.id);
   assert.equal(withoutTerminals(next, new Set([now.id]), true), next, "nothing to drop changes nothing");
   assert.equal(withoutTerminals({ items: [old], active: old.id, mode: "docked" }, new Set(), false).mode, "closed");
+});
+
+test("a session pane item is one per session and docks open", () => {
+  const item = sessionPaneItem("s1", "Fix the parser");
+  assert.deepEqual(item, { id: "session-s1", kind: "session", session: "s1", title: "Fix the parser" });
+  const p = opened(withItem({ ...EMPTY_PANE, active: INFO_TAB }, item));
+  assert.equal(p.mode, "docked");
+  assert.equal(p.active, item.id);
+  assert.equal(paneMode(p, false, false), "docked");
+  assert.equal(sessionPaneItem("s1").title, undefined);
+});
+
+test("detaching from the pane keeps every item and reference intact", () => {
+  const chat = { id: "chat-1", kind: "chat" as const, session: "side-s" };
+  const sess = sessionPaneItem("main-s", "Docked session");
+  const p: PaneState = { items: [sess, page, chat], active: sess.id, mode: "docked" };
+  const next = withoutItem(p, sess.id, true);
+  assert.deepEqual(next.items, [page, chat]);
+  assert.equal(next.items[1], chat, "untouched items keep identity (session and draft state)");
+  assert.equal(chat.session, "side-s");
+  assert.equal(sess.session, "main-s", "the detached item still knows its session to reopen in Main");
+  assert.equal(next.mode, "docked");
+  assert.equal(next.active, page.id);
+});
+
+test("reordering pane items moves only position and keeps the front tab", () => {
+  const p: PaneState = { items: [page, files, sessionPaneItem("s1")], active: page.id, mode: "docked" };
+  const moved = reordered(p, page.id, 2);
+  assert.deepEqual(moved.items.map((i) => i.id), ["files-1", "session-s1", "p1"]);
+  assert.equal(moved.active, page.id);
+  assert.equal(reordered(p, "missing", 1), p);
+  assert.equal(reordered(p, page.id, 0), p);
+  assert.deepEqual(reordered(p, files.id, 99).items.map((i) => i.id), ["p1", "session-s1", "files-1"]);
+});
+
+test("ctrl+shift+x names the main/side swap shortcut", () => {
+  assert.equal(keyName({ key: "X", ctrlKey: true, metaKey: false, shiftKey: true }), "ctrl+shift+x");
+  assert.equal(keyName({ key: "x", ctrlKey: false, metaKey: true, shiftKey: true }), "ctrl+shift+x");
+  assert.equal(keyName({ key: "x", ctrlKey: true, metaKey: false, shiftKey: false }), "");
+  assert.equal(keyName({ key: "X", ctrlKey: false, metaKey: false, shiftKey: true }), "");
 });

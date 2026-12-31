@@ -7,19 +7,19 @@
   import { tooltip } from "./tooltip";
 
   /** The side pane's tabs, shown in the top bar above the pane: Session, pinned first, then its
-   *  pages, files and New tabs, + for a New tab, and maximize. */
+   *  pages, files and New tabs, and + for a New tab. */
   export let pane: PaneState;
   export let pages: Tab[] = [];
   /** A session's pane has the pinned Session tab; Home's and a file's don't. */
   export let hasInfo = true;
   export let infoCount = 0;
-  export let maximized = false;
 
   const dispatch = createEventDispatcher<{
     pick: { id: string };
     close: { id: string };
     launcher: void;
-    maximize: void;
+    reorder: { id: string; to: number };
+    moveToMain: { id: string };
   }>();
 
   $: pageOf = (id: string) => pages.find((t) => t.id === id);
@@ -50,18 +50,10 @@
     on:pick={(e) => dispatch("pick", e.detail)}
     on:close={(e) => dispatch("close", e.detail)}
     on:launcher={() => dispatch("launcher")}
+    on:reorder={(e) => dispatch("reorder", e.detail)}
+    on:moveToMain={(e) => dispatch("moveToMain", e.detail)}
   />
 </div>
-{#if !showingInfo}
-  <button
-    class="icon-btn"
-    aria-label={maximized ? "Restore pane" : "Maximize pane"}
-    use:tooltip={maximized ? "Restore" : "Maximize"}
-    on:click={() => dispatch("maximize")}
-  >
-    <Icon name={maximized ? "minimize" : "maximize"} />
-  </button>
-{/if}
 
 <style>
   .strip {

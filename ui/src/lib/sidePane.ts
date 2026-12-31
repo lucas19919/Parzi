@@ -1,7 +1,7 @@
 import { readJSON, writeJSON } from "./storage.ts";
 
 /** What a session's side pane holds: pages, files, notes, the plan, and New tabs. */
-export type PaneKind = "browser" | "files" | "file" | "plan" | "chat" | "agents" | "agent" | "terminal" | "new";
+export type PaneKind = "browser" | "files" | "file" | "plan" | "chat" | "session" | "agent" | "terminal" | "new";
 
 export interface PaneItem {
   id: string;
@@ -154,9 +154,10 @@ export function toggledPane(p: PaneState, shown: boolean, force?: boolean): Pane
 /** Ctrl+B and the edge handle on Home: the pane as it was left, or Session
  *  info (Environment) when no item was in front. */
 export function toggledHome(p: PaneState, shown: boolean, force?: boolean): PaneState {
+  if (p.items.length) return toggledPane(p, shown, force);
   const open = force ?? !shown;
   if (!open) return { ...p, mode: "closed" };
-  return opened(itemInFront(p) ? p : { ...p, active: INFO_TAB });
+  return opened({ ...p, active: INFO_TAB });
 }
 
 /** Ctrl+J: open or jump to Session info; close it when it is in front. */
@@ -181,4 +182,19 @@ export function underFolder(folder: string, rel: string): string {
 
 export function leafName(path: string): string {
   return path.split(/[\\/]/).pop() || path;
+}
+
+/** A session docked in a side pane: one item per session. */
+export function sessionPaneItem(sessionId: string, title = ""): PaneItem {
+  return { id: `session-${sessionId}`, kind: "session", session: sessionId, ...(title ? { title } : {}) };
+}
+
+/** Moves item `id` to position `to` in the pane's tabs, leaving the front tab alone. */
+export function reordered(p: PaneState, id: string, to: number): PaneState {
+  const from = p.items.findIndex((i) => i.id === id);
+  if (from < 0 || from === to) return p;
+  const items = [...p.items];
+  const [moved] = items.splice(from, 1);
+  items.splice(Math.max(0, Math.min(to, items.length)), 0, moved);
+  return { ...p, items };
 }

@@ -1,14 +1,14 @@
-import type { ComposerMode } from "./api";
 import { readJSON, readStrings, writeJSON } from "./storage.ts";
+import type { Quote } from "./quotes.ts";
 
-type TabKind = "session" | "page" | "artifact";
+type TabKind = "session" | "page" | "artifact" | "files" | "terminal";
 
 export interface TabComposerState {
   input: string;
-  mode: ComposerMode;
   model: string;
   effort: string;
   attachments: string[];
+  quotes?: Quote[];
   remote?: boolean;
   remoteCwd?: string;
   worktree?: string;
@@ -41,15 +41,14 @@ export function rememberModel(model: string, effort: string) {
 
 export function ensureComposer(c?: Partial<TabComposerState> | null): TabComposerState {
   const full = c as TabComposerState | null | undefined;
-  // Already whole: an attachment list, text and a mode it knows.
-  if (full && Array.isArray(full.attachments) && typeof full.input === "string" && (full.mode === "build" || full.mode === "search")) {
+  // Already whole: an attachment list and text.
+  if (full && Array.isArray(full.attachments) && typeof full.input === "string" && typeof full.effort === "string" && typeof full.model === "string") {
     if (!full.model) Object.assign(full, lastModel());
     return full;
   }
   const last = lastModel();
   const next: TabComposerState = {
     input: typeof c?.input === "string" ? c.input : "",
-    mode: c?.mode === "search" ? "search" : "build",
     model: typeof c?.model === "string" && c.model ? c.model : last.model,
     effort: typeof c?.effort === "string" && c.effort ? c.effort : last.effort || "medium",
     remote: c?.remote,
@@ -68,6 +67,7 @@ export interface Tab {
   kind: TabKind;
   title: string;
   sessionId?: string | null;
+  terminalId?: string;
   url?: string;
   cwd?: string;
   owner?: string | null;
@@ -124,6 +124,14 @@ export function sessionTab(sessionId: string | null = null, title = "New session
 
 export function pageTab(url = "", id = tabId(), owner: string | null = null, group: string | null = null): Tab {
   return { id, kind: "page", title: hostOf(url) || "New page", url, owner, group, composer: defaultComposer() };
+}
+
+export function filesTab(cwd?: string): Tab {
+  return { id: tabId(), kind: "files", title: "Files", cwd, composer: defaultComposer() };
+}
+
+export function terminalTab(terminalId: string, title = "Terminal", cwd?: string): Tab {
+  return { id: tabId(), kind: "terminal", title, terminalId, cwd, composer: defaultComposer() };
 }
 
 const RESTORED = new Set(["session", "page"]);

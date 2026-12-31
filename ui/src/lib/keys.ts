@@ -13,6 +13,7 @@ export function keyName(e: { key: string; ctrlKey: boolean; metaKey: boolean; sh
   if (e.shiftKey && key === "t") return "ctrl+shift+t";
   if (e.shiftKey && key === "a") return "ctrl+shift+a";
   if (e.shiftKey && key === "n") return "ctrl+shift+n";
+  if (e.shiftKey && key === "x") return "ctrl+shift+x";
   return ["p", "k", "t", "w", "l", "j", "f", "b"].includes(key) ? `ctrl+${key}` : "";
 }
 

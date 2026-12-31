@@ -1,5 +1,28 @@
+import { writable } from "svelte/store";
+
 export const DRAG_START = 4;
 export const PRESS_SLOP = 5;
+
+/** Where a tab drag is currently hovering across strips, for the drop cue. */
+export const crossDragOver = writable<"side" | "main" | null>(null);
+
+/** Pointer is over the SidePane's strip (open pane) or the top-right dock zone (closed pane). */
+export function overSideDrop(
+  x: number,
+  y: number,
+  strip: { left: number; right: number; top: number; bottom: number } | null,
+  windowWidth: number,
+  endWidth = 140,
+): boolean {
+  if (strip) return x >= strip.left && x <= strip.right && y >= strip.top - 8 && y <= strip.bottom + 8;
+  const left = windowWidth - endWidth - 180;
+  return y >= 0 && y <= 48 && x >= left && x <= windowWidth - endWidth + 12;
+}
+
+/** Pointer is over the main tab strip. */
+export function overMainDrop(x: number, y: number, strip: { left: number; right: number; top: number; bottom: number } | null): boolean {
+  return !!strip && x >= strip.left && x <= strip.right && y >= strip.top - 8 && y <= strip.bottom + 8;
+}
 
 export const WINDOW_DRAG_SKIP =
   "button, input, textarea, select, a, label, [role='tab'], [role='menuitem'], [role='menu'], [role='dialog'], [contenteditable], .tab, .tabs, .dropdown, .picker, .home-menu, .menu-pop";

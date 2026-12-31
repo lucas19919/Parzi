@@ -52,7 +52,7 @@
   const label = (it: ToolItem) => (it.kind === "run" && it.why ? it.why : it.running ? it.active : it.done);
 
   const links = sessionLinks();
-  /** A step on a Parzi session opens that session; others show their output. */
+  /** A step on a Parzi session peeks at it in the side pane; others show their output. */
   const opens = (it: ToolItem) => (it.kind === "session" && links && sessionOf(it) ? sessionOf(it) : "");
   /** A session step that knows only an id is named by the session's title. */
   const chipOf = (it: ToolItem) => it.target || (it.kind === "session" && links && sessionOf(it) ? links.title(sessionOf(it)) : "");
@@ -71,7 +71,7 @@
 
 <div class="group">
   {#if one}
-    <button class="head" disabled={!one.output && !opens(one)} aria-expanded={one.output && !opens(one) ? shown.has(one.id) : undefined} use:tooltip={opens(one) ? "Open this session" : ""} on:click={() => press(one)}>
+    <button class="head" disabled={!one.output && !opens(one)} aria-expanded={one.output && !opens(one) ? shown.has(one.id) : undefined} use:tooltip={opens(one) ? "Peek in side pane" : ""} on:click={() => press(one)}>
       <span class="ico"><Icon name={ICON[tool]} /></span>
       <span class="verb" class:shine={one.running || waiting} use:tooltip={one.kind !== "run" ? (one.why ?? "") : ""}>{label(one)}</span>
       {#if chipOf(one)}<span class="chip" class:code={one.code} use:tooltip={one.full !== one.target ? one.full : ""}>{chipOf(one)}</span>{/if}
@@ -94,7 +94,7 @@
       <div class="tree" data-ui-list>
         {#each items as it (it.id)}
           <div class="branch">
-            <button class="item" disabled={!it.output && !opens(it)} aria-expanded={it.output && !opens(it) ? shown.has(it.id) : undefined} use:tooltip={opens(it) ? "Open this session" : ""} on:click={() => press(it)}>
+            <button class="item" disabled={!it.output && !opens(it)} aria-expanded={it.output && !opens(it) ? shown.has(it.id) : undefined} use:tooltip={opens(it) ? "Peek in side pane" : ""} on:click={() => press(it)}>
               <span class="ico"><Icon name={ICON[it.kind]} /></span>
               <span class="verb" class:shine={it.running} use:tooltip={it.kind !== "run" ? (it.why ?? "") : ""}>{label(it)}</span>
               {#if chipOf(it)}<span class="chip" class:code={it.code} use:tooltip={it.full !== it.target ? it.full : ""}>{chipOf(it)}</span>{/if}

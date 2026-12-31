@@ -6,7 +6,6 @@
 
   /** A session's thread kept built (App keeps the last few). */
   export let props: ComponentProps<Thread>;
-  export let marks: ComponentProps<Thread>["marks"] = [];
 
   let inner: Thread;
 
@@ -17,7 +16,6 @@
 
 <Thread
   bind:this={inner}
-  bind:marks
   {...props}
   on:voted
   on:answered
@@ -30,6 +28,8 @@
   on:compact
   on:reply
   on:openSession
+  on:peekSession
+  on:peekSubagent
   on:rewind
   on:pickModel
   on:showTerminal

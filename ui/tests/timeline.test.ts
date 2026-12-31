@@ -232,6 +232,59 @@ test("only this turn's subagents work, a background one to its end", () => {
   assert.deepEqual([bg.answer, bg.ms, bg.role, fg.role], ["", 0, "Explore", ""]);
 });
 
+test("session_spawn and native subagents become top-level delegate blocks that stay out of folds", () => {
+  const events: ChatEvent[] = [
+    { kind: "user", text: "Split the audit" },
+    call("sp1", "mcp__parzi__session_spawn", { title: "Check callers", prompt: "List every caller.", model: "claude/claude-sonnet-5-5" }),
+    {
+      kind: "tool_result",
+      id: "sp1",
+      name: "mcp__parzi__session_spawn",
+      ok: true,
+      ms: 220,
+      output: JSON.stringify({ session_id: "s-helper-1", status: "running", title: "Check callers" }),
+    },
+    call("sub1", "Agent", { description: "Profile Thread.svelte", prompt: "Measure render time.", subagent_type: "Explore" }),
+    done("sub1", "Agent", "Thread re-renders per key."),
+    call("msg", "SendMessage", { to: "sub1", message: "One more check" }),
+    done("msg", "SendMessage", "ok"),
+    say("Both are running."),
+  ];
+  const [t] = buildTurns(events);
+  const delegates = t.blocks.filter((b) => b.kind === "delegate");
+  assert.equal(delegates.length, 2);
+  const [spawn, native] = delegates;
+  assert.ok(spawn.kind === "delegate" && native.kind === "delegate");
+  assert.deepEqual(
+    [spawn.sessionId, spawn.callId, spawn.title, spawn.model, spawn.prompt, spawn.running],
+    ["s-helper-1", "sp1", "Check callers", "claude/claude-sonnet-5-5", "List every caller.", true],
+  );
+  assert.deepEqual(
+    [native.callId, native.title, native.role, native.answer, native.running, native.ms],
+    ["sub1", "Profile Thread.svelte", "Explore", "Thread re-renders per key.", false, 10],
+  );
+  // Neither helper is buried in a run, and SendMessage stays an ordinary step.
+  assert.ok(!t.blocks.some((b) => b.kind === "group" && b.tool === "subagent"));
+  const folded = foldTurn(t);
+  assert.ok(folded);
+  assert.ok(!folded.work.some((b) => b.kind === "delegate"));
+  assert.deepEqual(folded.rest.filter((b) => b.kind === "delegate").map((b) => b.callId), ["sp1", "sub1"]);
+});
+
+test("an unfinished session_spawn without a parsed session id keeps its tool result out of the answer", () => {
+  const [t] = buildTurns([
+    { kind: "user", text: "Go" },
+    call("sp2", "session_spawn", { prompt: "Audit the store" }),
+    { kind: "tool_result", id: "sp2", name: "session_spawn", ok: true, ms: 100, output: '{"session_id":"abc-123"}' },
+  ]);
+  const [b] = t.blocks;
+  assert.ok(b.kind === "delegate");
+  assert.equal(b.sessionId, "abc-123");
+  assert.equal(b.title, "Helper session");
+  assert.equal(b.prompt, "Audit the store");
+  assert.equal(b.answer, "");
+});
+
 test("a subagent's answer reads without what Claude wraps it in", () => {
   const wrapped = [
     "[Subagent hand-back] The text below is the final report of a subagent. The report follows:",

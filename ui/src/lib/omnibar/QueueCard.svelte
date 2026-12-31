@@ -59,8 +59,7 @@
        message to edit it, drag a row to reorder; the actions show on hover. -->
   <div class="over-bar glass" transition:slide={{ duration: SLIDE, easing: easeOut }}>
     <div class="queue-head">
-      <span class="queue-title">{paused ? "Paused" : "Queued"} · {queue.length}</span>
-      <span class="queue-note">{paused ? "nothing sends until you resume" : "sends when the agent is done"}</span>
+      <span class="queue-title">{paused ? "Paused" : "Queued"}</span>
       {#if paused}<button class="queue-resume" on:click={() => dispatch("resumeQueue")}>Resume</button>{/if}
     </div>
     <div class="queue-rows" role="list" aria-label="Queued messages" bind:this={rows} use:pressDrag={drag}>
@@ -73,7 +72,6 @@
           data-row={i}
           transition:slide={{ duration: SLIDE, easing: easeOut }}
         >
-          <span class="queue-num">{i + 1}</span>
           <button
             class="queue-text"
             title={item.text}
@@ -102,20 +100,14 @@
   .queue-head {
     display: flex;
     align-items: center;
+    justify-content: space-between;
     gap: calc(var(--space) * 2);
-    min-height: var(--h);
+    min-height: var(--h-sm);
     padding: 0 calc(var(--inset) - var(--space));
-    font-size: var(--fs-sm);
+    font-size: var(--fs-xs);
   }
   .queue-title {
     font-weight: 600;
-  }
-  .queue-note {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     color: var(--muted);
   }
   .queue-resume {
@@ -144,13 +136,6 @@
   }
   .queue-item.dragover {
     box-shadow: inset 0 2px 0 var(--accent);
-  }
-  .queue-num {
-    flex: none;
-    min-width: 12px;
-    font-size: var(--fs-xs);
-    color: var(--muted);
-    font-variant-numeric: tabular-nums;
   }
   .queue-text {
     flex: 1;

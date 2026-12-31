@@ -17,6 +17,8 @@ test("shifted shortcuts and the odd keys get their own names", () => {
   assert.equal(press("T", { ctrl: true, shift: true }), "ctrl+shift+t");
   assert.equal(press("A", { ctrl: true, shift: true }), "ctrl+shift+a");
   assert.equal(press("N", { ctrl: true, shift: true }), "ctrl+shift+n");
+  assert.equal(press("X", { ctrl: true, shift: true }), "ctrl+shift+x");
+  assert.equal(press("x", { meta: true, shift: true }), "ctrl+shift+x");
   assert.equal(press("n", { ctrl: true }), "");
   assert.equal(press("Tab", { ctrl: true }), "ctrl+tab");
   assert.equal(press("Tab", { ctrl: true, shift: true }), "ctrl+shift+tab");

@@ -5,7 +5,7 @@ import { get } from "svelte/store";
 import { api, brain, type SessionMeta } from "./api";
 import { ABS_PATH, IS_MD, hostSessionOf, sameDocId } from "./appRules";
 import { fileDoc as diskDoc, imageDoc, isImagePath } from "./FileReader.svelte";
-import { openPane, paneClose, paneDoc, paneFile, panePage, panes } from "./paneStore";
+import { openPane, paneClose, paneDoc, paneFile, panePage } from "./paneStore";
 import type { PaneItem } from "./sidePane";
 import { activeId, addTab, closeTab, patchTab, selectTab, tabs } from "./tabStore";
 import { artifactTab, displayTitle, ensureComposer, hostOf, pageTab, placeTab, sessionTab, type ArtifactDoc, type Tab } from "./tabs";
@@ -155,22 +155,9 @@ export function createOpeners(host: OpenHost) {
     return true;
   }
 
-  /** A file opened on its own: a session tab whose side pane fills the
-   *  window with it. Folding the pane back gives the composer beside it. */
-  function openFileSession(doc: ArtifactDoc, path: string, note = false) {
-    const id = `file:${path}`;
-    const paneOf = get(panes);
-    const at = get(tabs).find((t) => t.kind === "session" && !t.sessionId && t.filePath === path && paneOf[t.id]?.items.some((i) => i.id === id));
-    if (at) {
-      paneFile(at.id, doc, path, note, { max: true });
-      selectTab(at.id);
-      return;
-    }
-    const t: Tab = { ...sessionTab(null, doc.title), filePath: path, cwd: host.folder() || host.recentFolder() };
-    t.composer = ensureComposer(t.composer);
-    tabs.set(placeTab(get(tabs), t, get(activeId), null));
-    paneFile(t.id, doc, path, note, { max: true });
-    selectTab(t.id);
+  /** A file opened on its own: a clean Main file tab, its side pane folded until opened. */
+  function openFileSession(doc: ArtifactDoc, _path: string, _note = false) {
+    openDocTab(doc, null, true);
   }
 
   /** Reads the file a pane tab shows; one that can't be read closes with a word. */
@@ -263,10 +250,7 @@ export function createOpeners(host: OpenHost) {
         closeTab(t.id);
         continue;
       }
-      // A file tab from before files opened as sessions becomes one, in place.
-      const next: Tab = { ...sessionTab(null, doc.title), id: t.id, filePath: path, cwd: t.cwd ?? host.recentFolder(), composer: ensureComposer(t.composer) };
-      tabs.set(get(tabs).map((x) => (x.id === t.id ? next : x)));
-      paneFile(t.id, doc, path, !ABS_PATH.test(path), { max: true });
+      tabs.update((list) => list.map((x) => (x.id === t.id ? { ...x, doc, title: doc.title, file: true } : x)));
     }
   }
 

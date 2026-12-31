@@ -1,5 +1,6 @@
 import { derived, get, writable } from "svelte/store";
-import { api } from "./api";
+import { api, terminal } from "./api";
+import { terminalsById } from "./terminals";
 import { closedTabs, loadTabs, saveTabs } from "./browserData";
 import { dropTabPrompts } from "./browserState";
 import { popReopenable, pushClosed } from "./pageRules";
@@ -145,6 +146,9 @@ export function closeTab(id: string) {
   if (idx < 0) return;
   const closed = list[idx];
   paneHooks.closing(closed, hasInfoOf(list.find((t) => t.id === closed.group)));
+  if (closed.kind === "terminal" && closed.terminalId && get(terminalsById)[closed.terminalId]?.kind === "shell") {
+    terminal.close(closed.terminalId).catch(() => {});
+  }
   const under = closed.kind === "page" ? (closed.owner ?? closed.group ?? null) : null;
   const doomed = new Set([id]);
   const closingSession = closed.kind === "session" ? closed.sessionId : null;

@@ -9,13 +9,12 @@ export interface PreviewEntry extends PreviewMeta {
   props: (variant: number, extra: Record<string, unknown>) => Record<string, unknown>;
 }
 
-function omnibarProps(variant: number, extra: Record<string, unknown>) {
+function omnibarProps(_variant: number, extra: Record<string, unknown>) {
   return {
     input: "",
     model: "",
     effort: "medium",
     permission: "full",
-    mode: variant === 2 ? "search" : "build",
     attachments: [],
     folder: "C:/demo/parzi",
     branch: "main",

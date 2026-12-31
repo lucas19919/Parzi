@@ -77,12 +77,12 @@ export async function reloadBoard(): Promise<void> {
 }
 
 /** The agents' real plan limits, read from their own sources. One read at a
- *  time, and not more often than every 30 s however many cards ask. */
+ *  time, and throttled (30s normally, 5s when forced after a finished turn). */
 let usageRead: Promise<void> | null = null;
 let usageAt = 0;
-export function refreshUsage(): Promise<void> {
+export function refreshUsage(force = false): Promise<void> {
   if (usageRead) return usageRead;
-  if (Date.now() - usageAt < 30_000) return Promise.resolve();
+  if (Date.now() - usageAt < (force ? 5_000 : 30_000)) return Promise.resolve();
   usageRead = api
     .refreshUsage()
     .then((all) => merge(all))

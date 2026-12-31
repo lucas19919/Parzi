@@ -16,7 +16,7 @@
   export let running: Set<string> = new Set();
   export let waiting: Set<string> = new Set();
 
-  const dispatch = createEventDispatcher<{ openSession: { id: string } }>();
+  const dispatch = createEventDispatcher<{ peekSession: { id: string; title: string } }>();
   /** Rows shown before "earlier" folds the rest away. */
   const SHOWN = 6;
 
@@ -108,7 +108,7 @@
   {#each helpers as h (h.id)}
     {@const tone = sessionTone(h, running, waiting)}
     {@const doing = detail(h, tone, $activity)}
-    <button class="info-line row sub" class:quiet={tone !== "live" && tone !== "need"} aria-label={`${h.title || "Untitled"}, ${TONE_WORDS[tone]}`} use:tooltip={doing || TONE_WORDS[tone]} on:click={() => dispatch("openSession", { id: h.id })}>
+    <button class="info-line row sub" class:quiet={tone !== "live" && tone !== "need"} aria-label={`${h.title || "Untitled"}, ${TONE_WORDS[tone]}`} use:tooltip={doing || TONE_WORDS[tone]} on:click={() => dispatch("peekSession", { id: h.id, title: h.title || "Untitled" })}>
       <span class="mark" class:bad={tone === "bad"}>
         {#if tone === "live"}
           <span class="spinner" aria-hidden="true" />

@@ -1,9 +1,6 @@
 <script lang="ts" context="module">
-  import { MOVE, easeOut } from "./motion";
   import type { ArtifactDoc } from "./tabs";
 
-  export const FILE_MIN = 220;
-  export const FILE_MAX = 960;
   const MD = /\.(md|markdown)$/i;
   const IMAGE = /\.(png|jpe?g|gif|webp|bmp|svg|avif|ico)$/i;
   const ABSOLUTE = /^([a-zA-Z]:[\\/]|\/|\\\\)/;
@@ -66,7 +63,6 @@
 <script lang="ts">
   import { createEventDispatcher, onDestroy, onMount, tick } from "svelte";
   import Icon from "./Icon.svelte";
-  import ResizeGrip from "./ResizeGrip.svelte";
   import { api, brain } from "./api";
   import DotNav from "./DotNav.svelte";
   import { activeHeadingIndex, collectHeadings, scrollToHeading, type HeadingItem } from "./headings";
@@ -78,19 +74,21 @@
   import { toast, toastError } from "./toast";
   import { tooltip } from "./tooltip";
   import { viewImage } from "./imageViewer";
+  import { addHighlight, applyHighlights, clearHighlights, highlights, removeHighlight, setHighlightNote } from "./highlights";
+  import { paneQuote } from "./paneStore";
+  import { pushMainQuotes } from "./composerQuotes";
+  import type { Quote } from "./quotes";
+  import { selectionText } from "./selectionText";
 
-  /** The side bar's second column: a file or note opened from the Files card, the thread or an
-   *  agent, read at a width of its own beside the cards. */
+  /** A file or note filling the session's card or the side pane. */
   export let doc: ArtifactDoc;
   export let folder = "";
-  export let width = 420;
-  /** Full screen over the thread (a pin or a link opened it): no grip, and
-   *  the back arrow above closes it instead of its own button. */
-  export let full = false;
   /** Optional `#heading` target when opened from a cross-file anchor link. */
   export let anchor: { hash: string; seq: number } | null = null;
+  /** Open in the Side Pane: highlights go to the Main composer (otherwise the side chat). */
+  export let inPane = false;
 
-  const dispatch = createEventDispatcher<{ close: void; resize: { width: number }; update: { id: string; content: string } }>();
+  const dispatch = createEventDispatcher<{ update: { id: string; content: string } }>();
 
   let copied = false;
   let docEl: HTMLElement | null = null;
@@ -110,6 +108,20 @@
   let userScrolled = false;
   let headings: HeadingItem[] = [];
   let activeHeading = 0;
+  let editing = false;
+  let draft = "";
+  let saving = false;
+  let editEl: HTMLTextAreaElement | null = null;
+  let selBar: { x: number; y: number; text: string; section?: string } | null = null;
+  let popState: { id: string; x: number; y: number } | null = null;
+  let noteDraft = "";
+  let markSeq = 0;
+
+  $: hlItems = $highlights[doc?.id ?? ""] ?? [];
+  $: editable = markdown && (onDisk || isNote);
+  $: activeHl = hlItems.find((h) => h.id === popState?.id);
+  $: dirty = editing && !!doc && draft !== doc.content;
+  $: if (mounted) queueMarks(doc?.id, doc?.content, doc?.version, $richReady, editing, markdown, hlItems);
 
   $: minLevel = headings.length ? Math.min(...headings.map((h) => h.level)) : 1;
 
@@ -121,19 +133,6 @@
     const cut = path.replace(/[\\/][^\\/]*$/, "");
     if (!cut) return path.startsWith("/") ? "/" : "";
     return /^[a-z]:$/i.test(cut) ? `${cut}/` : cut;
-  }
-
-  /** Opens and closes by its width, as the side bar does, so the thread
-   *  narrows smoothly instead of jumping. */
-  function grow(node: HTMLElement) {
-    if (full) return { duration: 0 };
-    const w = node.offsetWidth;
-    const gap = parseFloat(getComputedStyle(node).marginRight) || 0;
-    return {
-      duration: MOVE,
-      easing: easeOut,
-      css: (t: number) => `width: ${t * w}px; margin-right: ${t * gap}px; opacity: ${t}; overflow: hidden;`,
-    };
   }
 
   $: markdown = !!doc && (doc.kind === "markdown" || doc.kind === "md");
@@ -263,7 +262,7 @@
 
   function refreshHeadings() {
     const el = docEl;
-    if (!mounted || !full || !markdown || !el) {
+    if (!mounted || !markdown || !el) {
       headings = [];
       activeHeading = 0;
       return;
@@ -338,9 +337,20 @@
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onVis);
     pollTimer = setInterval(() => void checkForUpdates(false), onDisk ? 1500 : 3000);
+    const onSelChange = () => {
+      if (selBar && (window.getSelection()?.isCollapsed || !docEl?.contains(window.getSelection()?.anchorNode ?? null))) selBar = null;
+    };
+    const onWinDown = (e: PointerEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (popState && !el?.closest?.(".hl-pop, mark.md-hl")) popState = null;
+    };
+    document.addEventListener("selectionchange", onSelChange);
+    window.addEventListener("pointerdown", onWinDown);
     return () => {
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVis);
+      document.removeEventListener("selectionchange", onSelChange);
+      window.removeEventListener("pointerdown", onWinDown);
       if (pollTimer) clearInterval(pollTimer);
     };
   });
@@ -350,6 +360,198 @@
     // resets a detached node's scrollTop to 0 and would wipe the saved position.
     flushReaderScroll();
   });
+
+  function portal(node: HTMLElement) {
+    document.body.appendChild(node);
+    return { destroy: () => node.remove() };
+  }
+
+  function queueMarks(..._deps: unknown[]) {
+    const my = ++markSeq;
+    void tick().then(() => {
+      if (!mounted || editing || !docEl || my !== markSeq) return;
+      applyHighlights(docEl, hlItems);
+    });
+  }
+
+  function sectionOf(range: Range, root: HTMLElement): string | undefined {
+    const top = range.getBoundingClientRect().top;
+    let section: string | undefined;
+    for (const h of root.querySelectorAll<HTMLElement>("h1, h2, h3, h4, h5, h6")) {
+      if (h.getBoundingClientRect().top <= top + 4) section = (h.textContent ?? "").trim() || section;
+    }
+    return section;
+  }
+
+  function placeSelectionBar() {
+    if (editing || !markdown || !docEl || !doc) {
+      selBar = null;
+      return;
+    }
+    const sel = window.getSelection();
+    if (!sel?.rangeCount || sel.isCollapsed || !docEl.contains(sel.anchorNode) || !docEl.contains(sel.focusNode)) {
+      selBar = null;
+      return;
+    }
+    const text = selectionText(sel);
+    if (!text) {
+      selBar = null;
+      return;
+    }
+    const range = sel.getRangeAt(0);
+    const rects = range.getClientRects();
+    const r = rects.length ? rects[rects.length - 1] : range.getBoundingClientRect();
+    const below = r.bottom + 44 < window.innerHeight;
+    const section = sectionOf(range, docEl);
+    selBar = {
+      x: Math.max(8, Math.min(r.right - 40, window.innerWidth - 228)),
+      y: below ? r.bottom + 6 : Math.max(8, (rects[0] ?? r).top - 42),
+      text,
+      ...(section ? { section } : {}),
+    };
+  }
+
+  function resetPick() {
+    window.getSelection()?.removeAllRanges();
+    selBar = null;
+  }
+
+  function quoteFor(text: string, section?: string, note?: string): Quote {
+    const cleanNote = note?.replace(/\s+/g, " ").trim();
+    return {
+      text,
+      from: "file",
+      file: doc.id,
+      ...(section ? { section } : {}),
+      ...(cleanNote ? { note: cleanNote } : {}),
+    };
+  }
+
+  function deliver(qs: Quote[]) {
+    if (!qs.length) return;
+    if (inPane) {
+      pushMainQuotes(qs);
+      toast(`Added ${qs.length === 1 ? "passage" : `${qs.length} highlights`} to the composer`);
+    } else {
+      for (const q of qs) paneQuote(q);
+      toast(`Added ${qs.length === 1 ? "passage" : `${qs.length} highlights`} to the side chat`);
+    }
+  }
+
+  function highlightPick() {
+    if (!selBar || !doc) return;
+    addHighlight(doc.id, {
+      id: typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `hl-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+      text: selBar.text,
+      ...(selBar.section ? { section: selBar.section } : {}),
+    });
+    resetPick();
+  }
+
+  function askPick() {
+    if (!selBar || !doc) return;
+    deliver([quoteFor(selBar.text, selBar.section)]);
+    resetPick();
+  }
+
+  function openHighlightMark(mark: HTMLElement) {
+    if (!doc) return;
+    const id = mark.getAttribute("data-hl-id") ?? "";
+    const item = hlItems.find((h) => h.id === id);
+    if (!item) return;
+    noteDraft = item.note ?? "";
+    selBar = null;
+    const r = mark.getBoundingClientRect();
+    const x = Math.max(8, Math.min(r.left, window.innerWidth - 288));
+    const y = r.top > 140 ? Math.max(8, r.top - 124) : Math.min(window.innerHeight - 124, r.bottom + 6);
+    popState = { id, x, y };
+  }
+
+  function saveNote(close = true) {
+    if (activeHl && doc) setHighlightNote(doc.id, activeHl.id, noteDraft);
+    if (close) popState = null;
+  }
+
+  function sendActiveHighlight() {
+    if (!activeHl || !doc) return;
+    const note = noteDraft.replace(/\s+/g, " ").trim();
+    setHighlightNote(doc.id, activeHl.id, note);
+    deliver([quoteFor(activeHl.text, activeHl.section, note)]);
+    popState = null;
+  }
+
+  function removeActiveHighlight() {
+    if (!activeHl || !doc) return;
+    removeHighlight(doc.id, activeHl.id);
+    popState = null;
+  }
+
+  function sendAllHighlights() {
+    if (!doc || !hlItems.length) return;
+    deliver(hlItems.map((h) => quoteFor(h.text, h.section, h.note)));
+    clearHighlights(doc.id);
+    popState = null;
+  }
+
+  function clearDocHighlights() {
+    if (!doc) return;
+    clearHighlights(doc.id);
+    popState = null;
+  }
+
+  function startEdit() {
+    if (!editable || !doc) return;
+    draft = doc.content;
+    selBar = null;
+    popState = null;
+    editing = true;
+    void tick().then(() => editEl?.focus());
+  }
+
+  function togglePreview() {
+    editing = false;
+    void tick().then(() => queueMarks());
+  }
+
+  async function saveEdit() {
+    if (!editable || !doc || saving) return;
+    const id = doc.id;
+    const content = draft;
+    saving = true;
+    try {
+      if (onDisk) await api.writeTextFile(id, content);
+      else await brain.write(id, content);
+      dispatch("update", { id, content });
+      editing = false;
+      toast("Saved");
+    } catch (e) {
+      toastError(e);
+    } finally {
+      saving = false;
+    }
+  }
+
+  function focusInput(node: HTMLInputElement) {
+    node.focus();
+    return {};
+  }
+
+  function onNoteKey(e: KeyboardEvent) {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      saveNote(true);
+    } else if (e.key === "Escape") {
+      e.stopPropagation();
+      popState = null;
+    }
+  }
+
+  function onEditKey(e: KeyboardEvent) {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+      e.preventDefault();
+      void saveEdit();
+    }
+  }
 
   $: if (mounted && doc && doc.id !== appliedDocId) {
     const prev = docEl;
@@ -385,6 +587,8 @@
 
   function onScroll() {
     if (!doc) return;
+    if (popState) popState = null;
+    if (selBar) selBar = null;
     const el = docEl;
     if (!el || !el.isConnected) return;
     updateActiveHeading();
@@ -418,6 +622,12 @@
   }
 
   function onDocClick(e: MouseEvent) {
+    const hit = e.target as HTMLElement;
+    const mark = hit.closest?.("mark.md-hl") as HTMLElement | null;
+    if (mark) {
+      openHighlightMark(mark);
+      return;
+    }
     void (async () => {
       if (await handleLinkClick(e, linkFolder, noteDir, folder)) return;
       const target = e.target as HTMLElement;
@@ -431,26 +641,41 @@
   }
 </script>
 
-<aside class="reader" class:full aria-label="File" style={full ? "" : `width: ${width}px`} transition:grow>
-  {#if !full}<ResizeGrip label="Resize file" {width} min={FILE_MIN} max={FILE_MAX} on:resize />{/if}
-  <section class="card" class:sheet={!full}>
+<aside class="reader" aria-label="File">
+  <section class="card">
     <div class="bar">
       <span class="title t-section" use:tooltip={doc.id}>{doc.title}</span>
       <span class="actions">
-        {#if !image}
+        {#if markdown && !editing && hlItems.length}
+          <span class="hl-tray">
+            <button class="btn sm primary hl-send" on:click={sendAllHighlights} use:tooltip={"Send all highlights and notes to the agent"}>
+              <span class="truncate">{hlItems.length} highlight{hlItems.length === 1 ? "" : "s"} · Send to agent</span>
+            </button>
+            <button class="mini-btn" aria-label="Clear highlights" use:tooltip={"Clear highlights"} on:click={clearDocHighlights}><Icon name="close" size={12} /></button>
+          </span>
+        {/if}
+        {#if editable}
+          {#if dirty}
+            <button class="btn sm" disabled={saving} on:click={() => void saveEdit()}>{saving ? "Saving…" : "Save"}</button>
+          {/if}
+          <button class="icon-btn" aria-label={editing ? "Preview" : "Edit"} use:tooltip={editing ? "Preview" : "Edit"} on:click={() => (editing ? togglePreview() : startEdit())}>
+            <Icon name={editing ? "check" : "pencil"} />
+          </button>
+        {/if}
+        {#if !image && !editing}
           <button class="icon-btn" aria-label={copied ? "Copied" : "Copy"} use:tooltip={copied ? "Copied" : "Copy"} on:click={copy}><Icon name={copied ? "check" : "copy"} /></button>
           <button class="icon-btn" aria-label="Save as file" use:tooltip={"Save as file"} on:click={save}><Icon name="download" /></button>
         {/if}
         {#if revealable}
           <button class="icon-btn" aria-label="Open in file explorer" use:tooltip={"Open in file explorer"} on:click={reveal}><Icon name="folder" /></button>
         {/if}
-        {#if !full}
-          <button class="icon-btn" aria-label="Close file" use:tooltip={"Close"} on:click={() => dispatch("close")}><Icon name="close" /></button>
-        {/if}
       </span>
     </div>
     <div class="body-wrap">
-      {#if full && markdown && headings.length >= 2}
+      {#if editing}
+        <textarea bind:this={editEl} class="editor" bind:value={draft} on:keydown={onEditKey} aria-label="Edit markdown" spellcheck="false"></textarea>
+      {:else}
+      {#if markdown && headings.length >= 2}
         <DotNav
           label="Document sections"
           items={headings.map((h) => ({ label: h.text, sub: h.level > minLevel }))}
@@ -459,7 +684,14 @@
         />
       {/if}
       <!-- svelte-ignore a11y-no-static-element-interactions a11y-click-events-have-key-events -->
-      <div class="doc msg" bind:this={docEl} on:scroll={onScroll} on:click={onDocClick}>
+      <div
+        class="doc msg"
+        bind:this={docEl}
+        on:scroll={onScroll}
+        on:click={onDocClick}
+        on:mouseup={() => setTimeout(placeSelectionBar, 0)}
+        on:keyup={(e) => e.shiftKey && setTimeout(placeSelectionBar, 0)}
+      >
         <div class="doc-inner">
           {#key `${doc.id}:${doc.version}:${$richReady}`}
             {#if image}
@@ -483,33 +715,62 @@
           {/key}
         </div>
       </div>
+      {/if}
     </div>
   </section>
 </aside>
 
+{#if selBar}
+  <!-- svelte-ignore a11y-no-static-element-interactions -->
+  <div
+    class="sel-bar float"
+    role="toolbar"
+    tabindex="-1"
+    aria-label="Markdown selection"
+    style:left="{selBar.x}px"
+    style:top="{selBar.y}px"
+    use:portal
+    on:mousedown|preventDefault
+    on:mouseup|stopPropagation
+  >
+    <button class="sel-btn" on:click={highlightPick}><Icon name="spark" size={12} />Highlight</button>
+    <button class="sel-btn" on:click={askPick}><Icon name="send" size={12} />Ask agent</button>
+  </div>
+{/if}
+
+{#if popState && activeHl}
+  <div class="hl-pop" role="dialog" aria-label="Highlight note" style:left="{popState.x}px" style:top="{popState.y}px" use:portal>
+    <input
+      class="hl-input"
+      bind:value={noteDraft}
+      on:keydown={onNoteKey}
+      placeholder="Add a note for the agent…"
+      aria-label="Note for the agent"
+      maxlength="300"
+      use:focusInput
+    />
+    <div class="hl-actions">
+      <button class="btn sm" on:click={removeActiveHighlight}>Remove</button>
+      <button class="btn sm primary" on:click={sendActiveHighlight}>Send</button>
+    </div>
+  </div>
+{/if}
+
 <style>
-  /* Sits between the thread and the cards, the side bar's own frame: the
-     grip just left of it, a full-height card. */
+  /* The session's own card is the frame: the file reads in the thread's column. */
   .reader {
     position: relative;
-    flex: none;
+    flex: 1;
     min-width: 0;
     min-height: 0;
     display: flex;
     flex-direction: column;
-    margin: 0 var(--gap) calc(var(--space) * 3) 0;
   }
-  /* Full screen the session's own card is the frame: the file reads in
-     the thread's column. */
-  .reader.full {
-    flex: 1;
-    margin: 0;
-  }
-  .reader.full .doc {
+  .reader .doc {
     margin-bottom: var(--tuck);
     padding-bottom: calc(var(--dock) + var(--space) * 8 - var(--tuck));
   }
-  .reader.full .doc-inner {
+  .reader .doc-inner {
     width: min(var(--read), 100%);
     margin: 0 auto;
   }
@@ -586,5 +847,115 @@
     margin: calc(var(--space) * 2) 0;
     color: var(--muted);
     font-size: var(--fs-sm);
+  }
+  .hl-tray {
+    display: inline-flex;
+    align-items: center;
+    min-width: 0;
+  }
+  .hl-tray {
+    gap: calc(var(--space) * 2);
+  }
+  .hl-send {
+    align-self: center;
+    max-width: 180px;
+    min-width: 0;
+  }
+  .sel-bar {
+    position: fixed;
+    z-index: var(--z-pop);
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space);
+    padding: var(--space);
+    background: var(--surface-raised);
+    border-radius: var(--radius-ctl);
+    box-shadow: var(--shadow-float);
+  }
+  .sel-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: calc(var(--space) * 2);
+    min-height: var(--h-sm);
+    padding: 0 calc(var(--space) * 2);
+    background: transparent;
+    border-radius: var(--radius-ctl);
+    color: var(--text);
+    font: inherit;
+    font-size: var(--fs-sm);
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .sel-btn:hover {
+    background: var(--hover);
+  }
+  .hl-pop {
+    position: fixed;
+    z-index: var(--z-pop);
+    width: 280px;
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--space) * 2);
+    padding: calc(var(--space) * 3);
+    background: var(--surface-raised);
+    border: 1px solid var(--edge);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-float);
+  }
+  .hl-input {
+    width: 100%;
+    height: var(--h-field);
+    padding: 0 calc(var(--space) * 2);
+    background: var(--top);
+    border: none;
+    border-radius: var(--radius-ctl);
+    color: var(--text);
+    font-size: var(--fs-sm);
+    outline: none;
+    box-shadow: none;
+  }
+  .hl-input:focus {
+    background: var(--hover);
+  }
+  .hl-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: calc(var(--space) * 2);
+  }
+  .hl-actions .btn.sm {
+    align-self: center;
+  }
+  .editor {
+    flex: 1;
+    width: min(var(--read), 100%);
+    min-height: 0;
+    margin: 0 auto;
+    padding: calc(var(--space) * 3) calc(var(--space) * 4);
+    background: transparent;
+    border: none;
+    border-radius: var(--radius-ctl);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: var(--fs-md);
+    line-height: var(--lh);
+    box-shadow: none;
+    outline: none;
+    resize: none;
+    overflow-y: auto;
+  }
+  .editor:focus {
+    background: var(--top);
+  }
+  .doc :global(.doc-inner mark.md-hl) {
+    background: var(--mark);
+    color: inherit;
+    border-radius: var(--radius-sm);
+    padding: 0 var(--space);
+    cursor: pointer;
+  }
+  .doc :global(.doc-inner mark.md-hl[data-has-note]) {
+    box-shadow: inset 0 -2px 0 var(--accent);
   }
 </style>

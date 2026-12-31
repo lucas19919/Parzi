@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { createEventDispatcher, tick } from "svelte";
+  import { createEventDispatcher, onMount, tick } from "svelte";
   import Icon from "./Icon.svelte";
   import ProviderLogo from "./ProviderLogo.svelte";
   import { hasMark } from "./providerMarks";
   import { displayTitle, type Tab } from "./tabs";
   import { faviconUrl } from "./browserData";
-  import { pressDrag, tabDragStarted, tabRelease, type PressDrag } from "./gestures";
+  import { crossDragOver, overSideDrop, pressDrag, tabDragStarted, tabRelease, type PressDrag } from "./gestures";
   import { sessionMarks } from "./activity";
   import { tooltip } from "./tooltip";
 
@@ -13,6 +13,7 @@
   export let activeTabId = "";
   export let threads: { id: string; model: string }[] = [];
   export let liveModel = "";
+  export let paneOpen = false;
 
   function sessionMark(tab: Tab, activeId: string, live: string, list: { id: string; model: string }[]) {
     if (tab.kind !== "session") return "";
@@ -27,17 +28,32 @@
     close: { id: string };
     move: { id: string; to: number };
     newTab: void;
+    dockSide: { id: string };
   }>();
 
   let strip: HTMLElement;
+  let availW = 0;
   const els: Record<string, HTMLElement> = {};
   let broken = new Set<string>();
   let dragId = "";
   let dragX = 0;
   let order: string[] | null = null;
   let swallow = "";
+  let overSide = false;
+
+  onMount(() => {
+    const host = strip?.parentElement;
+    if (!host || typeof ResizeObserver === "undefined") return;
+    const measure = () => (availW = Math.max(0, host.clientWidth - 116));
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(host);
+    return () => ro.disconnect();
+  });
 
   $: shown = order ? order.map((id) => tabs.find((t) => t.id === id)).filter((t): t is Tab => !!t) : tabs;
+  $: compact = availW > 0 && shown.length > 0 && availW / shown.length < 140;
+  $: tight = availW > 0 && shown.length > 0 && availW / shown.length < 104;
   $: markOf = (sessionId?: string | null) => (sessionId ? $sessionMarks[sessionId] : undefined);
   const MARK_WORDS: Record<string, string> = { waiting: "waiting for you", running: "working", done: "finished", failed: "failed" };
   $: markTitle = (title: string, sessionId?: string | null) => {
@@ -95,8 +111,23 @@
       dragId = p.id;
       order = tabs.map((t) => t.id);
     },
-    drag: (p, e) => void follow(p, e.clientX),
+    drag: (p, e) => {
+      const sideRect = paneOpen ? (document.querySelector(".pane-strip")?.getBoundingClientRect() ?? null) : null;
+      const next = overSideDrop(e.clientX, e.clientY, sideRect, window.innerWidth);
+      overSide = next;
+      crossDragOver.set(next ? "side" : null);
+      if (next) {
+        order = tabs.map((t) => t.id);
+        dragX = 0;
+      } else void follow(p, e.clientX);
+    },
     release(p) {
+      if (overSide) {
+        reset();
+        swallow = p.id;
+        dispatch("dockSide", { id: p.id });
+        return;
+      }
       const result = tabRelease({ pressId: p.id, dragId, order, ids: tabs.map((t) => t.id) });
       reset();
       if (result.kind === "move") {
@@ -144,12 +175,15 @@
     dragId = "";
     dragX = 0;
     order = null;
+    overSide = false;
+    crossDragOver.set(null);
   }
 </script>
 
-<div class="tabs" class:none={!shown.length} role="tablist" bind:this={strip}>
+<div class="tabs" class:none={!shown.length} class:compact class:tight class:drop-main={$crossDragOver === "main"} role="tablist" bind:this={strip}>
   {#each shown as tab (tab.id)}
     {@const provider = markById.get(tab.id) ?? ""}
+    {@const busy = !!tab.loading || markOf(tab.sessionId) === "running"}
     <div
       bind:this={els[tab.id]}
       class="top-tab tab"
@@ -168,11 +202,15 @@
         on:click={() => onPick(tab.id)}
         on:keydown={(e) => onKey(e, tab.id)}
       >
-            <span class="kind">
+            <span class="kind" class:is-busy={busy}>
               {#if tab.loading || markOf(tab.sessionId) === "running"}
                 <span class="spinner" />
               {:else if tab.kind === "page" && tab.url && !broken.has(tab.url)}
                 <img src={tab.favicon || faviconUrl(tab.url)} alt="" on:error={() => tab.url && (broken = new Set(broken).add(tab.url))} />
+              {:else if tab.kind === "files"}
+                <Icon name="folder" />
+              {:else if tab.kind === "terminal"}
+                <Icon name="terminal" />
               {:else if tab.kind === "session" && !tab.sessionId && tab.filePath}
                 <Icon name="file" />
               {:else if provider && hasMark(provider)}
@@ -214,10 +252,14 @@
   .tabs.none {
     display: none;
   }
+  .tabs.drop-main {
+    background: var(--mark);
+    border-radius: var(--radius-ctl);
+  }
   .tab {
     max-width: 220px;
     flex: 0 1 auto;
-    min-width: 96px;
+    min-width: 72px;
     padding: 0 var(--space) 0 0;
     cursor: pointer;
     user-select: none;
@@ -316,5 +358,21 @@
   .new:hover {
     background: var(--hover);
     color: var(--text);
+  }
+  .tabs.compact .kind:not(.is-busy) {
+    display: none;
+  }
+  .tabs.compact .pick {
+    padding: 0 calc(var(--space) * 2);
+    gap: var(--space);
+  }
+  .tabs.compact .tab:hover .kind:not(.is-busy) {
+    display: inline-flex;
+  }
+  .tabs.tight .close {
+    display: none;
+  }
+  .tabs.tight .tab:hover .close {
+    display: inline-flex;
   }
 </style>

@@ -14,12 +14,15 @@ const PROVIDER_NAME: Record<string, string> = {
 
 export const nameOf = (id: string): string => PROVIDER_NAME[id] ?? id;
 
+export type ModelInfo = ProviderStatus["models"][number];
+
 export interface PickRow {
   provider: string;
   usable: boolean;
   label: string;
   value: string;
   note?: string;
+  model?: ModelInfo;
 }
 
 export function prettyModel(id: string): string {
@@ -77,7 +80,17 @@ function rowsOf(p: ProviderStatus): PickRow[] {
     label: modelLabel(m),
     value: `${p.provider}/${m.id}`,
     note: sourceOf(m.id),
+    model: m,
   }));
+}
+
+/** The service or lab a model comes from ("opencode-go/…" -> "OpenCode Go"). */
+export function sourceNameOf(row: PickRow): string {
+  const note = (row.note ?? "").toLowerCase();
+  if (note === "opencode-go") return "OpenCode Go";
+  if (note && PROVIDER_NAME[note]) return PROVIDER_NAME[note];
+  if (note && note !== row.provider.toLowerCase()) return note[0].toUpperCase() + note.slice(1);
+  return nameOf(row.provider);
 }
 
 export const allRows = (board: ProviderStatus[]): PickRow[] => board.flatMap(rowsOf);

@@ -24,6 +24,18 @@ test("Antigravity's Claude/GPT quota is not a Gemini model's", () => {
   assert.equal(limitsFor(ag, "antigravity/gpt-oss-120b").length, 2);
 });
 
+test("Antigravity per-model pools and bare provider fallback resolve accurately", () => {
+  const ag = [
+    { label: "Session", used_percent: 100, models: ["gemini-4-neon"] },
+    { label: "Session", used_percent: 3, models: ["gemini-helium"] },
+    { label: "Session", used_percent: 0, models: ["claude", "gpt"] },
+  ];
+  assert.equal(ringWindow(limitsFor(ag, "antigravity/gemini-4-neon"))?.used_percent, 100);
+  assert.equal(ringWindow(limitsFor(ag, "antigravity/gemini-helium"))?.used_percent, 3);
+  assert.equal(ringWindow(limitsFor(ag, "antigravity", "gemini-4-neon"))?.used_percent, 100);
+  assert.equal(ringWindow(limitsFor(ag, "antigravity/claude-opus-5-5"))?.used_percent, 0);
+});
+
 test("Settings shows only the limits of models the agent offers", () => {
   const ag = [
     { label: "Session", used_percent: 0, models: ["gemini"] },

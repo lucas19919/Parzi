@@ -2,9 +2,9 @@
   import { DUR, EASE_OUT, MOVE, easeOut } from "./lib/motion";
   import { onMount, tick, type ComponentProps } from "svelte";
   import { fade } from "svelte/transition";
-  import { api, brain, deskSync, type ChatEvent } from "./lib/api";
+  import { api, brain, deskSync, terminal, type ChatEvent } from "./lib/api";
   import { defineActions } from "./lib/actions";
-  import { familyActive as familyActiveOf, heldRowsOf, keepThread, problemReportUrl, recentFolderOf, restedThreads, settingsSectionFor, whereNow as whereNowOf, type CoverKind } from "./lib/appRules";
+  import { ABS_PATH, familyActive as familyActiveOf, heldRowsOf, keepThread, problemReportUrl, recentFolderOf, restedThreads, settingsSectionFor, whereNow as whereNowOf, type CoverKind } from "./lib/appRules";
   import { runDeskCmd, type DeskHost } from "./lib/deskCommands";
   import { createOpeners } from "./lib/openers";
   import { navigatePage, pageEventHandler, recoverPage } from "./lib/pageEvents";
@@ -17,21 +17,25 @@
   import PanelHeader from "./lib/PanelHeader.svelte";
   import SessionInfo from "./lib/SessionInfo.svelte";
   import SidePane from "./lib/SidePane.svelte";
+  import TerminalView from "./lib/TerminalView.svelte";
+  import FilesBrowser from "./lib/FilesBrowser.svelte";
+  import LauncherActions from "./lib/LauncherActions.svelte";
   import QuoteSelection from "./lib/QuoteSelection.svelte";
-  import DotNav from "./lib/DotNav.svelte";
-  import { activeHeadingIndex } from "./lib/headings";
+  import { bindMainComposer } from "./lib/composerQuotes";
+  import { addQuote } from "./lib/quotes";
   import PaneStrip from "./lib/PaneStrip.svelte";
-  import { EMPTY_PANE, INFO_TAB, keepsPane, paneMode, savePanes } from "./lib/sidePane";
+  import { EMPTY_PANE, INFO_TAB, keepsPane, paneMode, savePanes, sessionPaneItem, type PaneItem } from "./lib/sidePane";
   import {
-    bindComposerFocus, infoDefault, infoWidth, narrow, notePaneView, paneAdd, paneClose,
-    paneSubagent, paneContext, paneDocs, paneForgetTerminals, paneMeetsInfo, paneNewTab, paneOpenFile, panes,
+    bindComposerFocus, infoDefault, infoWidth, narrow, notePaneView, openPane, paneAdd, paneClose,
+    paneDetach, paneDoc, paneFile, panePage, paneReorder, paneSession,
+    panePut, paneSubagent, paneContext, paneDocs, paneForgetTerminals, paneMeetsInfo, paneNewTab, paneOpenFile, panes,
     paneShell, paneTerminal, showTerminal,
     paneWidth, pickPane, resizePane, setPaneMode, togglePane, DRAWER_ROOM, INFO_MAX, INFO_MIN, PANE_MAX, PANE_MIN,
   } from "./lib/paneStore";
   import { nextOf, terminalNotice } from "./lib/noticeRules";
   import { forget, showWaiting, watchNotices } from "./lib/notices";
   import { homeless, paneIdOf, waitingFor, wants } from "./lib/terminalRules";
-  import { focusOn, terminalList, terminalsKnown, watchTerminals } from "./lib/terminals";
+  import { focusOn, opened as terminalOpened, terminalList, terminalsById, terminalsKnown, watchTerminals } from "./lib/terminals";
   import FileReader from "./lib/FileReader.svelte";
   import FindBar from "./lib/FindBar.svelte";
   import ImageViewer from "./lib/ImageViewer.svelte";
@@ -42,7 +46,7 @@
   import BackCorner from "./lib/BackCorner.svelte";
   import ArtifactCard from "./lib/widgets/ArtifactCard.svelte";
   import { onboarded } from "./lib/browserData";
-  import { activeId, bindTabHooks, closeTab, moveStripTab, patchTab, selectTab, tabs, tabsKey } from "./lib/tabStore";
+  import { activeId, addTab, bindTabHooks, closeTab, moveStripTab, patchTab, selectTab, tabs, tabsKey } from "./lib/tabStore";
   import StageCover from "./lib/StageCover.svelte";
   import { board, ensureBoard } from "./lib/providerStore";
   import { isRemote, loadRemoteInfo, refreshRemoteBoard, remote, remoteBoard, remoteInfo } from "./lib/remote";
@@ -51,7 +55,7 @@
   import { applyThemeCss } from "./lib/theme";
 
   import { checkForUpdatesSoon } from "./lib/updateStore";
-  import { ensureComposer, hostOf, placeTab, sessionTab, type Tab, type TabComposerState } from "./lib/tabs";
+  import { artifactTab, ensureComposer, filesTab, hostOf, pageTab, placeTab, sessionTab, terminalTab, type Tab, type TabComposerState } from "./lib/tabs";
   import { subagentsOf } from "./lib/timeline";
 
   import { sessionWaits, waitsOf, watchWaits } from "./lib/waits";
@@ -115,7 +119,7 @@
 
   $: keepDraft(
     $tabs.find((t) => t.id === compFor && t.composer === comp),
-    { input: comp.input, attachments: comp.attachments },
+    { input: comp.input, attachments: comp.attachments, quotes: comp.quotes ?? [] },
   );
 
   $: familyActive = familyActiveOf(threads, shown, working);
@@ -302,8 +306,11 @@
   // An open file reads like a session with the composer away: the same card, the same pane.
   $: fileTab = tab.kind === "artifact" && !!tab.file;
   $: fileFolder = fileTab ? (threads.find((t) => t.id === tab.group)?.cwd ?? tab.cwd ?? (tab.filePath ?? "").replace(/[\/][^\/]*$/, "")) : "";
-  // Sessions, Home and files have a pane of tabs; a page's tab has none.
-  $: paneHere = tab.kind === "session" || fileTab;
+  $: filesStage = tab.kind === "files";
+  $: termStage = tab.kind === "terminal";
+  $: tabTermInfo = termStage ? ($terminalsById[tab.terminalId ?? ""] ?? null) : null;
+  // Sessions, Home, files and terminals have a pane of tabs; a page's tab has none.
+  $: paneHere = tab.kind === "session" || fileTab || filesStage || termStage;
   $: pageStage = tab.kind === "page";
   $: sessionHasInfo = tab.kind === "session" && (hasSession || coverOn);
   // Home has the info too (where a new session would run), but its pane
@@ -462,6 +469,221 @@
     focusOn.set(pane.items.find((i) => i.id === id)?.terminal ?? "");
   }
 
+  // Cross-strip moves (Main <-> Side) and the fast swap: state moves by reference, never by
+  // closing a tab the destructive way, so webviews, sessions and drafts survive.
+  $: canSwapWorkspace =
+    paneShown && !paneShowingInfo && !!paneActive &&
+    ((paneActive.kind === "session" && !!paneActive.session) ||
+      (paneActive.kind === "chat" && !!paneActive.session) ||
+      paneActive.kind === "browser" || paneActive.kind === "files" ||
+      (paneActive.kind === "terminal" && !!paneActive.terminal) ||
+      (paneActive.kind === "file" && !!paneActive.path));
+
+  function canHostPane(t: Tab | undefined): boolean {
+    return !!t && (t.kind === "session" || t.kind === "files" || t.kind === "terminal" || (t.kind === "artifact" && !!t.file));
+  }
+
+  /** Removes a tab from the main strip (and its own unused pane record) without closing anything it held. */
+  function dropMainRecord(id: string) {
+    tabs.update((list) => list.filter((t) => t.id !== id));
+    panes.update((all) => {
+      if (!(id in all)) return all;
+      const { [id]: _, ...rest } = all;
+      return rest;
+    });
+  }
+
+  function dockMainToSide(tabId: string) {
+    const t = stripTabs.find((x) => x.id === tabId);
+    if (!t) return;
+    if (stripTabs.length <= 1) {
+      toast("Keep at least one tab in the main bar.");
+      return;
+    }
+    let hostId = "";
+    if (t.id !== $activeId) {
+      hostId = canHostPane(tab) ? tab.id : (stripTabs.find((x) => x.id !== t.id && canHostPane(x))?.id ?? "");
+      if (hostId && hostId !== tab.id) selectTab(hostId);
+    } else {
+      const idx = stripTabs.findIndex((x) => x.id === t.id);
+      const nb = stripTabs.slice(idx + 1).find(canHostPane) ?? stripTabs.slice(0, idx).reverse().find(canHostPane) ?? stripTabs[idx + 1] ?? stripTabs[idx - 1];
+      hostId = nb?.id ?? "";
+      if (hostId) selectTab(hostId);
+    }
+    if (!hostId || hostId === t.id) return;
+
+    if (t.kind === "session" && t.sessionId) {
+      paneSession(t.sessionId, t.title, hostId);
+      dropMainRecord(t.id);
+    } else if ((t.kind === "session" || t.kind === "artifact") && (t.filePath || t.doc)) {
+      const path = t.filePath ?? t.doc!.id;
+      const doc = $paneDocs[`file:${path}`] ?? t.doc;
+      if (!doc) {
+        toast("Couldn't read that file into the side pane.", true);
+        return;
+      }
+      paneFile(hostId, doc, path, !ABS_PATH.test(path));
+      openPane(hostId);
+      dropMainRecord(t.id);
+    } else if (t.kind === "page") {
+      patchTab(t.id, { pane: true, group: hostId });
+      panePage(hostId, t.url ?? "", t.id, t.owner ?? null);
+      openPane(hostId);
+    } else if (t.kind === "files") {
+      panePut(hostId, { id: `files-${t.id}`, kind: "files" });
+      dropMainRecord(t.id);
+    } else if (t.kind === "terminal" && t.terminalId) {
+      panePut(hostId, { id: `term-${t.terminalId}`, kind: "terminal", terminal: t.terminalId, title: t.title });
+      dropMainRecord(t.id);
+    } else {
+      toast("Only a session, file, or page tab can move to the side pane.");
+      return;
+    }
+  }
+
+  function moveSideToMain(itemId: string) {
+    const item = pane.items.find((i) => i.id === itemId);
+    const key = paneKey;
+    if (!item || !key) return;
+    if ((item.kind === "session" || item.kind === "chat") && item.session) {
+      paneDetach(item.id, key);
+      openSession(item.session);
+    } else if (item.kind === "browser") {
+      paneDetach(item.id, key);
+      patchTab(item.id, { pane: false, group: null });
+      selectTab(item.id);
+    } else if (item.kind === "file" && item.path) {
+      const doc = $paneDocs[item.id];
+      paneDetach(item.id, key);
+      if (doc) addTab(artifactTab(doc, null, true));
+      else void openFile(item.path, { standalone: true });
+    } else if (item.kind === "files") {
+      const have = stripTabs.find((x) => x.kind === "files");
+      paneDetach(item.id, key);
+      if (have) selectTab(have.id);
+      else addTab(filesTab(folder || undefined));
+    } else if (item.kind === "terminal" && item.terminal) {
+      const tid = item.terminal;
+      const have = stripTabs.find((x) => x.kind === "terminal" && x.terminalId === tid);
+      paneDetach(item.id, key);
+      if (have) selectTab(have.id);
+      else addTab(terminalTab(tid, item.title || "Terminal", folder || undefined));
+      focusOn.set(tid);
+    }
+  }
+
+  function replaceHomeOrAdd(t: Tab) {
+    t.composer = ensureComposer(t.composer);
+    const bareHome = tab.kind === "session" && !tab.sessionId && !hasSession && !coverOn;
+    if (bareHome) {
+      const next: Tab = { ...t, id: tab.id, group: undefined, owner: undefined };
+      tabs.set($tabs.map((x) => (x.id === tab.id ? next : x)));
+      selectTab(next.id);
+    } else {
+      $tabs = placeTab($tabs, t, $activeId, null);
+      selectTab(t.id);
+    }
+  }
+
+  function openMainPage(url: string) {
+    if (!url) return;
+    comp.input = "";
+    comp = comp;
+    const t = pageTab(url);
+    t.composer = ensureComposer(t.composer);
+    $tabs = placeTab($tabs, t, $activeId, null);
+    selectTab(t.id);
+  }
+
+  async function onHomeLaunch(kind: string) {
+    const cwd = folder || tab.cwd || recentFolder() || "";
+    if (kind === "browser") replaceHomeOrAdd(pageTab(""));
+    else if (kind === "files") replaceHomeOrAdd(filesTab(cwd || undefined));
+    else if (kind === "terminal") {
+      try {
+        const info = terminalOpened(await terminal.open(cwd));
+        replaceHomeOrAdd(terminalTab(info.id, info.title || "Terminal", cwd || undefined));
+        focusOn.set(info.id);
+      } catch (e) {
+        toastError(e);
+      }
+    }
+  }
+
+  function swapMainAndSide() {
+    const M = tab;
+    const S = paneActive;
+    const hostKey = paneKey;
+    const mainPath = M.filePath ?? M.doc?.id ?? "";
+    const mainDoc = mainPath ? ($paneDocs[`file:${mainPath}`] ?? M.doc) : undefined;
+    const mainKindOk =
+      (M.kind === "session" && (!!M.sessionId || !!mainDoc)) || M.kind === "page" || (M.kind === "artifact" && !!M.doc) ||
+      M.kind === "files" || (M.kind === "terminal" && !!M.terminalId);
+    if (!paneShown || paneShowingInfo || !canSwapWorkspace || !S || !hostKey || !mainKindOk) {
+      toast("Open a session, file, or page in the side pane to swap");
+      return;
+    }
+    const oldItems = pane.items.filter((i) => i.id !== S.id);
+
+    // Old main tab becomes a pane item.
+    let mItem: PaneItem;
+    if (M.kind === "session" && M.sessionId) {
+      mItem = sessionPaneItem(M.sessionId, M.title);
+    } else if (M.kind === "page") {
+      mItem = { id: M.id, kind: "browser" };
+    } else if (M.kind === "files") {
+      mItem = { id: "files-side", kind: "files" };
+    } else if (M.kind === "terminal" && M.terminalId) {
+      mItem = { id: `term-${M.terminalId}`, kind: "terminal", terminal: M.terminalId, title: M.title };
+    } else if (mainDoc && mainPath) {
+      paneDoc(`file:${mainPath}`, mainDoc);
+      mItem = { id: `file:${mainPath}`, kind: "file", path: mainPath, note: !ABS_PATH.test(mainPath) };
+    } else {
+      toast("Open a session, file, or page in the side pane to swap");
+      return;
+    }
+    const cleanOld = oldItems.filter((i) => i.id !== mItem.id);
+    const at = Math.min(pane.items.findIndex((i) => i.id === S.id), cleanOld.length);
+    const nextItems = [...cleanOld.slice(0, Math.max(0, at)), mItem, ...cleanOld.slice(Math.max(0, at))];
+    const nextPane = { ...pane, items: nextItems, active: mItem.id };
+
+    // Side item becomes the active Main tab.
+    let incoming: Tab;
+    if ((S.kind === "session" || S.kind === "chat") && S.session) {
+      const sid = S.session;
+      incoming = sessionTab(sid, threads.find((x) => x.id === sid)?.title || S.title || "Session");
+    } else if (S.kind === "browser") {
+      const pt = $tabs.find((x) => x.id === S.id);
+      if (!pt) return;
+      incoming = { ...pt, pane: false, group: null };
+    } else if (S.kind === "file" && S.path && $paneDocs[S.id]) {
+      incoming = artifactTab($paneDocs[S.id], null, true);
+    } else if (S.kind === "files") {
+      incoming = filesTab(folder || undefined);
+    } else if (S.kind === "terminal" && S.terminal) {
+      incoming = terminalTab(S.terminal, S.title || "Terminal", folder || undefined);
+    } else {
+      toast("Open a session, file, or page in the side pane to swap");
+      return;
+    }
+    const newMainId = incoming.id;
+
+    tabs.update((list) => {
+      const mi = Math.max(0, list.findIndex((t) => t.id === M.id));
+      const rest = list
+        .filter((t) => t.id !== M.id && t.id !== S.id)
+        .map((t) => (t.pane && t.group === hostKey ? { ...t, group: newMainId } : t));
+      const extra: Tab[] = M.kind === "page" ? [{ ...M, pane: true, group: newMainId }] : [];
+      const next = [...rest.slice(0, mi), incoming, ...extra, ...rest.slice(mi)];
+      return next;
+    });
+    panes.update((all) => {
+      const { [hostKey]: _, ...rest } = all;
+      return { ...rest, [newMainId]: nextPane };
+    });
+    selectTab(newMainId);
+  }
+
   // The subagents the shown session started, for the pane's Subagents card.
   $: subagents = subagentsOf(live.events.length ? [...events, ...live.events] : events, streaming);
   // Session info, as the pane shows it on a session or a page.
@@ -529,14 +751,11 @@
   let moreBelow = false;
   const follow = follower((below) => (moreBelow = below));
 
-  // The dot column beside the thread: one dot per message you sent.
   const KEEP = 3;
-  type Mark = { key: string; label: string; tone: "" | "wait" | "bad" };
   let keptIds: string[] = [];
   let kept: Record<string, ComponentProps<Thread>> = {};
   let scrollEls: Record<string, HTMLElement | null> = {};
   let threadRefs: Record<string, KeptThread | null> = {};
-  let marksOf: Record<string, Mark[]> = {};
   $: threadUp = hasSession && !coverOn && !fileTab;
   $: threadProps = {
     sessions: threads,
@@ -582,32 +801,7 @@
   $: if (keptIds.some((k) => !threads.some((t) => t.id === k)) && threads.length) {
     keptIds = keptIds.filter((k) => k === shown || threads.some((t) => t.id === k));
   }
-  $: threadMarks = shown ? (marksOf[shown] ?? []) : [];
   $: if (scrollEl) follow.focus(scrollEl);
-  let threadActive = -1;
-  let markFrame = 0;
-  /** Lights the dot of the message at the top of the view. Turns not shown yet sit above it. */
-  function updateThreadActive() {
-    cancelAnimationFrame(markFrame);
-    markFrame = requestAnimationFrame(() => {
-      const el = scrollEl;
-      if (!el || !threadMarks.length) return void (threadActive = -1);
-      const box = el.getBoundingClientRect();
-      const tops = threadMarks.map((m) => {
-        const n = el.querySelector(`[data-mark="${CSS.escape(m.key)}"]`);
-        return n ? n.getBoundingClientRect().top - box.top + el.scrollTop : -Infinity;
-      });
-      threadActive = activeHeadingIndex(tops, el.scrollTop, el.clientHeight, el.scrollHeight, 96);
-    });
-  }
-  $: threadMarks, updateThreadActive();
-  function jumpToMark(index: number) {
-    const m = threadMarks[index];
-    if (!m || !threadRef) return;
-    follow.release();
-    threadActive = index;
-    void threadRef.jumpTo(m.key);
-  }
 
   async function scrollToBottom(smooth = false) {
     await tick();
@@ -750,6 +944,7 @@
     toggleSettings: () => toggleSettings(),
     newSession: () => newSession(),
     nextWaiting,
+    swapMainAndSide: () => swapMainAndSide(),
     hasSession: () => hasSession,
     infoShown: () => infoShown,
     openPage: (url) => openPage(url),
@@ -793,6 +988,11 @@
   }
 
   onMount(() => {
+    const unMainComposer = bindMainComposer((qs) => {
+      comp.quotes = qs.reduce(addQuote, comp.quotes ?? []);
+      comp = comp;
+      void tick().then(() => omnibar?.focus());
+    });
     // The backend's, the browser's and the document's events (lib/windowEvents).
     const unListen = listenWindow({
       desk: (cmd) => {
@@ -850,6 +1050,7 @@
     void ensureBoard().catch((e) => toast(`Couldn't load the agents: ${e}`, true));
     checkForUpdatesSoon();
     return () => {
+      unMainComposer();
       unActivity();
       unWaits();
       unNotices();
@@ -881,6 +1082,7 @@
       on:newTab={newSession}
       on:manager={toggleManager}
       on:settings={toggleSettings}
+      on:dockSide={(e) => dockMainToSide(e.detail.id)}
       paneSpan={paneShown ? paneSpan : 0}
       {paneKey}
     >
@@ -890,11 +1092,11 @@
         pages={panePages}
         hasInfo={paneHasInfo}
         infoCount={familyActive}
-        maximized={paneMax}
         on:pick={(e) => pickTab(e.detail.id)}
         on:close={(e) => paneClose(e.detail.id)}
         on:launcher={() => paneNewTab()}
-        on:maximize={() => setPaneMode(paneMax ? "docked" : "maximized")}
+        on:reorder={(e) => paneReorder(e.detail.id, e.detail.to)}
+        on:moveToMain={(e) => moveSideToMain(e.detail.id)}
       />
     </TopBar>
   {/if}
@@ -932,9 +1134,18 @@
               {/key}
             </div>
             {/if}
+            {#if filesStage}
+              <div class="page-host">
+                <FilesBrowser root={tab.cwd || folder} on:open={(e) => void openFile(e.detail.path, { standalone: true })} />
+              </div>
+            {:else if termStage && tabTermInfo}
+              <div class="page-host">
+                {#key tab.id}<TerminalView info={tabTermInfo} />{/key}
+              </div>
+            {/if}
             <!-- Stays mounted on a page or a maximized pane, hidden, so the
                  threads kept in it come back as they were. -->
-            <section class="session" class:away={pageStage || paneMax}>
+            <section class="session" class:away={pageStage || paneMax || filesStage || termStage}>
               {#if !fileTab && (coverOn || parent)}
                 <BackCorner
                   label={coverOn ? "Back" : `Back to ${parent?.title || "Untitled"}`}
@@ -968,9 +1179,7 @@
                   doc={tab.doc}
                   folder={fileFolder}
                   anchor={tab.anchor ?? null}
-                  full
                   on:update={(e) => updateDocContent(tab.id, e.detail.id, e.detail.content)}
-                  on:close={() => closeTab($activeId)}
                 />
               {/key}
             {/if}
@@ -978,14 +1187,6 @@
             <!-- The last few sessions stay laid out but hidden, so going back to one is a
                  reveal, not a rebuild. -->
             <div class="workarea" class:away={!threadUp} style:--dock="{dockHeight}px" style:--stack="{dockHeight}px" bind:this={workareaEl}>
-              {#if threadUp && threadMarks.length >= 2}
-                <DotNav
-                  label="Your messages"
-                  items={threadMarks}
-                  active={threadActive}
-                  on:jump={(e) => jumpToMark(e.detail.index)}
-                />
-              {/if}
               <!-- In a fixed order: moving a long thread in the page takes a second. -->
               {#each [...keptIds].sort() as id (id)}
                 {#if kept[id]}
@@ -996,11 +1197,9 @@
                 inert={id !== shown || undefined}
                 bind:this={scrollEls[id]}
                 use:follow.attach
-                on:scroll={() => id === shown && updateThreadActive()}
               >
                 <KeptThread
                   bind:this={threadRefs[id]}
-                  bind:marks={marksOf[id]}
                   props={kept[id]}
                   on:startDraft={startDraft}
                   on:removeDraft={() => shown && void remove(shown)}
@@ -1014,6 +1213,7 @@
                   on:edited={(e) => {
                     comp.input = e.detail.text;
                     comp.attachments = e.detail.files;
+                    comp.quotes = e.detail.quotes;
                     comp = comp;
                     omnibar?.focus();
                     toast("Loaded into composer. Edit and send.");
@@ -1024,6 +1224,8 @@
                 on:rewind={(e) => void rewindTo(e.detail.nth, e.detail.text, e.detail.files)}
                 on:pickModel={pickAndRetry}
                   on:openSession={(e) => openSession(e.detail.id)}
+                  on:peekSession={(e) => paneSession(e.detail.id, e.detail.title)}
+                  on:peekSubagent={(e) => paneSubagent(e.detail.id, e.detail.title)}
                   on:showTerminal={(e) => showTerminal(e.detail.id)}
                 />
               </div>
@@ -1056,11 +1258,11 @@
                 e.detail.kind === "terminal"
                   ? void paneShell(folder || (tab.cwd ?? ""), e.detail.from).catch(toastError)
                   : paneAdd(e.detail.kind, e.detail.url, e.detail.from)}
-              on:openSubagent={(e) => paneSubagent(e.detail.id, e.detail.title)}
               on:pick={(e) => pickPane(e.detail.id)}
               on:close={(e) => paneClose(e.detail.id)}
               on:launcher={() => paneNewTab()}
               on:maximize={() => setPaneMode(paneMax ? "docked" : "maximized")}
+              on:swap={() => swapMainAndSide()}
               on:dismiss={() => togglePane(false)}
               on:resize={(e) => resizePane(e.detail.width, paneShowingInfo)}
               on:openFile={(e) => paneOpenFile(e.detail.path)}
@@ -1078,6 +1280,7 @@
                 <SessionInfo
                   {...infoProps}
                   on:openSession={(e) => openSession(e.detail.id)}
+                  on:peekSession={(e) => paneSession(e.detail.id, e.detail.title)}
                   on:compact={() => void compact()}
                   on:moved={(e) => relocated(e.detail.meta)}
                   on:branchChanged={(e) => branchChanged(e.detail.branch)}
@@ -1094,7 +1297,7 @@
         </div>
       {/if}
 
-      {#if !pageStage && !coverOn && !paneMax && !fileTab}
+      {#if !pageStage && !coverOn && !paneMax && !fileTab && !filesStage && !termStage}
       <div
         class="composer"
         class:docked={hasSession || coverOn}
@@ -1109,6 +1312,11 @@
           bind:permission={$permissionMode}
           {policy}
           bind:attachments={comp.attachments}
+          quotes={comp.quotes ?? []}
+          on:dropQuote={(e) => {
+            comp.quotes = (comp.quotes ?? []).filter((q) => q.text !== e.detail.text);
+            comp = comp;
+          }}
           context={contextFile}
           on:dropContext={() => (contextOff = contextFile)}
           bind:worktree={comp.worktree}
@@ -1134,6 +1342,7 @@
           queue={heldRows}
           queuePaused={queueIsPaused}
           on:send={() => void send()}
+          on:openUrl={(e) => openMainPage(e.detail.url)}
           on:unhold={(e) => shown && unhold(shown, e.detail.id)}
           on:dropHeld={(e) => shown && dropQueued(shown, e.detail.id)}
           on:moveHeld={(e) => shown && moveQueued(shown, e.detail.id, e.detail.to)}
@@ -1149,6 +1358,11 @@
           on:project={(e) => loadProject(e.detail.path ?? tab.cwd ?? folder)}
         />
       </div>
+      {/if}
+      {#if tab.kind === "session" && !hasSession && !coverOn && !paneMax && !tab.filePath}
+        <div class="home-launch" style:--shift="{shift}px" style:--dock="{dockHeight}px">
+          <LauncherActions variant="home" on:pick={(e) => void onHomeLaunch(e.detail.kind)} />
+        </div>
       {/if}
     {/if}
     </main>
@@ -1344,6 +1558,19 @@
 
     width: min(var(--read), calc(100% - 64px - 2 * var(--shift, 0px)));
     transform: translate(calc(-50% - var(--shift, 0px)), 0);
+  }
+  /* Quiet row below the centred Home composer: pills and Continue sit on the wallpaper. */
+  .home-launch {
+    position: absolute;
+    left: 50%;
+    top: calc(50% + var(--dock, 110px) / 2 + var(--space) * 4);
+    z-index: 19;
+    width: min(var(--read), calc(100% - 64px - 2 * var(--shift, 0px)));
+    transform: translateX(calc(-50% - var(--shift, 0px)));
+    transition:
+      width var(--dur-move) var(--ease-out),
+      top var(--dur-move) var(--ease-out),
+      transform var(--dur-move) var(--ease-out);
   }
   @keyframes dock-in {
     from {

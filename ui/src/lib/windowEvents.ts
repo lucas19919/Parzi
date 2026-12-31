@@ -105,13 +105,19 @@ export function listenWindow(h: WindowHandlers): () => void {
   };
 }
 
-/** Plan limits for the composer's ring: read now, then every 5 minutes while the window shows. */
+/** Plan limits for the composer's ring: read now, after each turn ends, and every 5 minutes. */
 export function pollUsage(): () => void {
   void refreshUsage();
+  const un = onRunEvent((e) => {
+    if (e.kind === "done" || e.kind === "error" || e.kind === "paused") void refreshUsage(true);
+  });
   const every = setInterval(() => {
     if (!document.hidden) void refreshUsage();
   }, 5 * 60_000);
-  return () => clearInterval(every);
+  return () => {
+    clearInterval(every);
+    drop(un);
+  };
 }
 
 /** Follows the remote machine: says what it is doing, and reloads what it changed. */

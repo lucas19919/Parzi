@@ -20,7 +20,16 @@
 </script>
 
 <figure class="quote-card" class:open class:long aria-label={quoteSource(quote)}>
+  {#if quote.from === "file"}
+    <div class="q-source" use:tooltip={quoteSource(quote)}>
+      <Icon name="file" size={12} />
+      <span class="truncate">{quoteSource(quote)}</span>
+    </div>
+  {/if}
   <div class="body msg" bind:this={body}>{@html html}</div>
+  {#if quote.note}
+    <div class="q-note">{quote.note}</div>
+  {/if}
   {#if long}
     <button class="more" on:click={() => (open = !open)}>{open ? "Less" : "More"}</button>
   {/if}
@@ -44,6 +53,20 @@
     border-radius: var(--radius);
     color: var(--muted);
     font-size: var(--fs-sm);
+  }
+  .q-source {
+    display: flex;
+    align-items: center;
+    gap: calc(var(--space) * 2);
+    min-width: 0;
+    color: var(--muted);
+    font-size: var(--fs-xs);
+  }
+  .q-note {
+    color: var(--text);
+    font-size: var(--fs-xs);
+    line-height: var(--lh);
+    overflow-wrap: anywhere;
   }
   /* Three lines, then a fade; More shows the rest. */
   .body {

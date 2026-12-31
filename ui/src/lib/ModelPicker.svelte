@@ -3,11 +3,12 @@
   import { createEventDispatcher, tick } from "svelte";
   import { fly } from "svelte/transition";
   import Icon from "./Icon.svelte";
+  import type { IconName } from "./icons";
   import ProviderLogo from "./ProviderLogo.svelte";
   import { hasMark } from "./providerMarks";
   import type { ProviderStatus } from "./api";
   import { ageOf, checking, refreshBoard } from "./providerStore";
-  import { PROVIDER_ORDER, allRows, chipOf, isUsable, nameOf, shownOf, type PickRow } from "./providerRows";
+  import { PROVIDER_ORDER, allRows, chipOf, isUsable, nameOf, shownOf, sourceNameOf, type ModelInfo, type PickRow } from "./providerRows";
   import { recentModels } from "./tabs";
   import { favoriteModels, toggleFavorite } from "./favorites";
   import { popover, placeAbove } from "./popover";
@@ -46,6 +47,59 @@
   $: if (index >= flat.length) index = 0;
   $: idle = board.filter((b) => !isUsable(b) && PROVIDER_ORDER.includes(b.provider));
   $: busy = $checking.size > 0;
+
+  type CapItem = { label: string; icon: IconName; on: boolean };
+  function hasCapabilities(m: ModelInfo | undefined): m is ModelInfo {
+    return !!m && (m.context_limit != null || [m.images, m.pdf, m.audio, m.video, m.reasoning, m.tools].some((v) => v !== undefined));
+  }
+  function capsOf(m: ModelInfo): CapItem[] {
+    return [
+      { label: "Image", icon: "image", on: m.images === true },
+      { label: "PDF", icon: "file", on: m.pdf === true },
+      { label: "Audio", icon: "spark", on: m.audio === true },
+      { label: "Video", icon: "camera", on: m.video === true },
+      { label: "Reasoning", icon: "brain", on: m.reasoning === true },
+      { label: "Tools", icon: "wrench", on: m.tools === true },
+    ];
+  }
+  const hasCapFlags = (m: ModelInfo) => [m.images, m.pdf, m.audio, m.video, m.reasoning, m.tools].some((v) => v !== undefined);
+
+  let pickerEl: HTMLDivElement | null = null;
+  let cardEl: HTMLDivElement | null = null;
+  let cardStyle = "";
+  let cardVisible = false;
+  $: activeRow = open ? flat[index] : undefined;
+  $: capModel = hasCapabilities(activeRow?.model) ? activeRow.model : undefined;
+  $: cardKey = open && activeRow ? `${index}:${activeRow.value}` : "";
+  $: if (cardKey) void tick().then(placeCard);
+
+  function portal(node: HTMLElement) {
+    document.body.appendChild(node);
+    return { destroy: () => node.remove() };
+  }
+
+  function placeCard() {
+    if (!open || !pickerEl || !capModel) {
+      cardVisible = false;
+      return;
+    }
+    const rect = pickerEl.getBoundingClientRect();
+    const width = 220;
+    const rightLeft = rect.right + 8;
+    const leftLeft = rect.left - width - 8;
+    const fitsRight = rightLeft + width <= window.innerWidth - 8;
+    const fitsLeft = leftLeft >= 8;
+    if (!fitsRight && !fitsLeft) {
+      cardVisible = false;
+      return;
+    }
+    const left = fitsRight ? rightLeft : leftLeft;
+    const rowRect = pickerEl.querySelector(".opt.at")?.getBoundingClientRect();
+    const height = cardEl?.offsetHeight || 300;
+    const top = Math.max(8, Math.min(rowRect?.top ?? rect.top, window.innerHeight - height - 8));
+    cardStyle = `left:${Math.round(left)}px;top:${Math.round(top)}px;`;
+    cardVisible = true;
+  }
 
   function matches(row: PickRow, q: string) {
     return !q || `${row.label} ${row.value} ${nameOf(row.provider)}`.toLowerCase().includes(q);
@@ -166,6 +220,7 @@
   <div
     class="picker"
     class:above
+    bind:this={pickerEl}
     role="dialog"
     aria-label="Model"
     {style}
@@ -227,7 +282,113 @@
   </div>
 {/if}
 
+{#if open && activeRow && capModel && cardVisible}
+  <div class="cap-card" style={cardStyle} use:portal bind:this={cardEl} aria-hidden="true">
+    <div class="cap-head">
+      {#if hasMark(activeRow.provider)}<ProviderLogo provider={activeRow.provider} size={14} mono />{/if}
+      <span class="cap-name t-label">{labelOf(activeRow)}</span>
+    </div>
+    <div class="rule"></div>
+    <div class="cap-meta">
+      <div class="kv"><span class="k">Provider</span><span class="v">{sourceNameOf(activeRow)}</span></div>
+      {#if capModel.context_limit != null}
+        <div class="kv"><span class="k">Context</span><span class="v num">{capModel.context_limit.toLocaleString("en-US")}</span></div>
+      {/if}
+    </div>
+    {#if hasCapFlags(capModel)}
+      <div class="rule"></div>
+      <div class="cap-list">
+        {#each capsOf(capModel) as c (c.label)}
+          <div class="cap-row" class:on={c.on}>
+            <span class="cap-l"><span class="cap-ico"><Icon name={c.icon} /></span><span>{c.label}</span></span>
+            {#if c.on}
+              <span class="cap-check"><Icon name="check" size={12} /></span>
+            {:else}
+              <span class="cap-dash">–</span>
+            {/if}
+          </div>
+        {/each}
+      </div>
+    {/if}
+  </div>
+{/if}
+
 <style>
+  .cap-card {
+    position: fixed;
+    z-index: var(--z-pop);
+    width: 220px;
+    padding: calc(var(--space) * 3);
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--space) * 2);
+    background: var(--surface-raised);
+    border: 1px solid var(--edge);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-float);
+    pointer-events: none;
+  }
+  .cap-head {
+    display: flex;
+    align-items: center;
+    gap: calc(var(--space) * 2);
+    min-width: 0;
+  }
+  .cap-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 600;
+  }
+  .rule {
+    border-top: 1px solid var(--edge);
+  }
+  .cap-meta,
+  .cap-list {
+    display: flex;
+    flex-direction: column;
+  }
+  .kv,
+  .cap-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: var(--h-sm);
+    font-size: var(--fs-sm);
+  }
+  .k {
+    color: var(--muted);
+  }
+  .v {
+    color: var(--text);
+  }
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+  .cap-l {
+    display: inline-flex;
+    align-items: center;
+    gap: calc(var(--space) * 2);
+    min-width: 0;
+    color: var(--muted);
+  }
+  .cap-row.on .cap-l {
+    color: var(--text);
+  }
+  .cap-ico,
+  .cap-check {
+    display: inline-flex;
+    flex: none;
+    color: var(--muted);
+  }
+  .cap-check {
+    color: var(--text);
+  }
+  .cap-dash {
+    color: var(--faint);
+  }
   .model {
     flex: none;
     min-width: 0;

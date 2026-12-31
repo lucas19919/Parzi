@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addressKind, artifactTab, ensureComposer, folderName, hostOf, isRestorableFilePath, placeTab, sessionTab, pageTab, toAddress, restoreTab } from "../src/lib/tabs.ts";
+import { addressKind, artifactTab, ensureComposer, filesTab, folderName, hostOf, isRestorableFilePath, placeTab, sessionTab, pageTab, terminalTab, toAddress, restoreTab } from "../src/lib/tabs.ts";
 
 test("hostOf strips protocol and path", () => {
   assert.equal(hostOf("https://github.com/lucas/parzi"), "github.com");
@@ -30,15 +30,29 @@ test("folderName takes the leaf", () => {
 test("a composer always has an attachment list", () => {
   const fresh = ensureComposer();
   assert.deepEqual(fresh.attachments, []);
-  const saved = { input: "hi", mode: "work" as unknown as "build", model: "", effort: "medium", attachments: ["a.png"] };
+  const saved = { input: "hi", model: "", effort: "medium", attachments: ["a.png"] };
   const partial = ensureComposer(saved);
   assert.equal(partial, saved);
   assert.equal(partial.input, "hi");
-  assert.equal(partial.mode, "build");
   assert.deepEqual(partial.attachments, ["a.png"]);
-  const ready = ensureComposer({ input: "", mode: "build", model: "", effort: "medium", attachments: [] });
+  const ready = ensureComposer({ input: "", model: "", effort: "medium", attachments: [] });
   assert.equal(ensureComposer(ready), ready);
   assert.deepEqual(sessionTab().composer.attachments, []);
+});
+
+test("filesTab and terminalTab make clean Main utility tabs", () => {
+  const f = filesTab("C:/code/parzi");
+  assert.equal(f.kind, "files");
+  assert.equal(f.title, "Files");
+  assert.equal(f.cwd, "C:/code/parzi");
+  assert.deepEqual(f.composer.attachments, []);
+  const t = terminalTab("tm-7", "Build shell", "C:/code/parzi");
+  assert.equal(t.kind, "terminal");
+  assert.equal(t.terminalId, "tm-7");
+  assert.equal(t.title, "Build shell");
+  assert.equal(t.cwd, "C:/code/parzi");
+  assert.notEqual(f.id, t.id);
+  assert.equal(terminalTab("tm-8").title, "Terminal");
 });
 
 test("saved Work, Tasks, Brain, Projects and History tabs don't come back", () => {

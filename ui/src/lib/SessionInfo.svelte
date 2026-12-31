@@ -35,6 +35,7 @@
 
   const dispatch = createEventDispatcher<{
     openSession: { id: string };
+    peekSession: { id: string; title: string };
     compact: void;
     moved: { meta: SessionMeta };
     branchChanged: { branch: string };
@@ -254,7 +255,7 @@
   {/if}
 
   <SubagentsCard {subagents} on:openSubagent />
-  <RunningCard {session} {helpers} {running} {waiting} on:openSession />
+  <RunningCard {session} {helpers} {running} {waiting} on:peekSession />
   </div>
 </aside>
 

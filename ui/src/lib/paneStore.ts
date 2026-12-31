@@ -10,8 +10,8 @@ import { bindPaneHooks, tabs } from "./tabStore";
 import { paneIdOf } from "./terminalRules";
 import { focusOn, opened as terminalOpened, terminalOf } from "./terminals";
 import {
-  EMPTY_PANE, INFO_TAB, gainedInfo, loadPanes, opened, paneMode, toggledHome, toggledInfo, toggledPane,
-  withItem, withNewTab, withoutItem, withoutTerminals, type PaneItem, type PaneMode, type PaneState,
+  EMPTY_PANE, INFO_TAB, gainedInfo, loadPanes, opened, paneMode, reordered, sessionPaneItem, toggledHome, toggledInfo, toggledPane,
+  withFront, withItem, withNewTab, withoutItem, withoutTerminals, type PaneItem, type PaneMode, type PaneState,
 } from "./sidePane";
 
 /** The one owner of every tab's side pane: what each holds, how it shows (closed, docked or
@@ -139,7 +139,7 @@ export function paneLaunch() {
 }
 
 export function setPaneMode(mode: PaneMode) {
-  change((p) => ({ ...p, mode }));
+  change((p) => (mode === "maximized" ? { ...withFront(p), mode } : { ...p, mode }));
 }
 
 /** Opens tab `key`'s pane without moving focus (something was put in it). */
@@ -151,7 +151,9 @@ export function openPane(key: string) {
  *  later only reaches sessions not yet shown. */
 export function paneMeetsInfo(key: string, became: boolean) {
   if (!key) return;
-  const p = became ? gainedInfo(at(key)) : at(key);
+  const cur = at(key);
+  if (cur.items.length) return;
+  const p = became ? gainedInfo(cur) : cur;
   if (p.mode) {
     if (p !== at(key)) setPane(key, p);
     return;
@@ -175,11 +177,11 @@ function newPanePage(key: string, url: string, id?: string, owner: string | null
   return t;
 }
 
-/** Opens a page, the files list, the plan or the subagents in the pane; picked from a New tab
- *  (from), it takes that tab's place. There is one files list, one plan and one subagents list. */
-export function paneAdd(kind: "browser" | "files" | "plan" | "chat" | "agents", url = "", from = "", key = ctx().key) {
+/** Opens a page, the files list or the plan in the pane; picked from a New tab
+ *  (from), it takes that tab's place. There is one files list and one plan. */
+export function paneAdd(kind: "browser" | "files" | "plan" | "chat", url = "", from = "", key = ctx().key) {
   if (!key) return;
-  if (kind === "files" || kind === "plan" || kind === "agents") {
+  if (kind === "files" || kind === "plan") {
     const have = at(key).items.find((i) => i.kind === kind);
     update(key, (p) => withItem(p, have ?? { id: `${kind}-${Date.now().toString(36)}`, kind }, { from }));
     return;
@@ -205,6 +207,34 @@ export function paneQuote(quote: Quote, key = ctx().key) {
   const item = chats.find((i) => i.id === p.active) ?? chats[chats.length - 1] ?? { id: `chat-${Date.now().toString(36)}`, kind: "chat" as const };
   sideQuotes.update((q) => ({ ...q, [item.id]: addQuote(q[item.id] ?? [], { ...quote, text: said }) }));
   update(key, (s) => opened(withItem(s, item)));
+}
+
+/** A session docked in tab `key`'s pane: one already docked comes to the front, and the pane opens docked. */
+export function paneSession(sessionId: string, title: string, key = ctx().key) {
+  if (!key || !sessionId) return;
+  const item = sessionPaneItem(sessionId, title);
+  update(key, (p) => {
+    const have = p.items.find((i) => i.kind === "session" && i.session === sessionId);
+    return opened(withItem(p, have ? { ...item, id: have.id, session: sessionId } : item, { from: "" }));
+  });
+}
+
+/** Puts a ready pane item into tab `key`'s pane in front and opens the pane docked. */
+export function panePut(key: string, item: PaneItem) {
+  if (!key) return;
+  update(key, (p) => opened(withItem(p, item)));
+}
+
+/** Takes item `id` out of tab `key`'s pane without touching its browser view, session, or draft. */
+export function paneDetach(id: string, key = ctx().key, hasInfo = ctx().hasInfo) {
+  const p = at(key);
+  if (!p.items.some((i) => i.id === id)) return;
+  setPane(key, withoutItem(p, id, hasInfo));
+}
+
+/** Moves item `id` to position `to` among tab `key`'s pane tabs. */
+export function paneReorder(id: string, to: number, key = ctx().key) {
+  update(key, (p) => reordered(p, id, to));
 }
 
 /** A subagent in its own pane tab, drawn as a side chat; one already open comes to the front. */

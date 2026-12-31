@@ -11,6 +11,7 @@
   import { fade } from "svelte/transition";
   import { DUR, MOVE, easeOut } from "./motion";
   import { width as widthOf } from "./width";
+  import { crossDragOver } from "./gestures";
 
   export let tabs: Tab[] = [];
   export let activeTabId = "";
@@ -42,6 +43,7 @@
     newTab: void;
     manager: void;
     settings: void;
+    dockSide: { id: string };
   }>();
 </script>
 
@@ -70,16 +72,26 @@
         {activeTabId}
         {threads}
         {liveModel}
+        paneOpen={paneSpan > 0}
         on:select={(e) => dispatch("select", e.detail)}
         on:close={(e) => dispatch("close", e.detail)}
         on:move={(e) => dispatch("move", e.detail)}
         on:newTab={() => dispatch("newTab")}
+        on:dockSide={(e) => dispatch("dockSide", e.detail)}
       />
   </div>
+
+  {#if paneSpan === 0 && $crossDragOver === "side"}
+    <div class="drop-pill" aria-hidden="true">
+      <Icon name="panelRight" size={12} />
+      <span>Dock to side pane</span>
+    </div>
+  {/if}
 
   {#if paneSpan > 0}
     <div
       class="pane-strip"
+      class:drop-over={$crossDragOver === "side"}
       style:width="{stripWidth}px"
       in:fade={{ duration: fadeStrip ? MOVE : 0, easing: easeOut }}
       out:fade={{ duration: fadeStrip ? DUR : 0, easing: easeOut }}
@@ -149,6 +161,27 @@
     height: var(--h);
     transform: translateY(-50%);
     background: var(--edge);
+    transition: background-color var(--dur) ease;
+  }
+  .pane-strip.drop-over {
+    background: var(--mark);
+  }
+  .pane-strip.drop-over::before {
+    width: 2px;
+    background: var(--accent);
+  }
+  .drop-pill {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space);
+    height: var(--h);
+    padding: 0 calc(var(--space) * 2);
+    margin-right: var(--space);
+    background: var(--mark);
+    border-radius: var(--radius-ctl);
+    color: var(--text);
+    font-size: var(--fs-sm);
   }
   .end {
     display: flex;

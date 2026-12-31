@@ -12,6 +12,7 @@ import { forget, ring, sawSession, tell, type Told } from "./notices";
 import { isWaiting } from "./waits";
 import { freshNotice } from "./notifyPrefs";
 import { splitQuotes } from "./oldQuotes";
+import { withQuotes, type Quote } from "./quotes";
 import { sideBrief } from "./sideBrief";
 import { takeSessionModel } from "./composerModel";
 import { permissionFor } from "./permission";
@@ -228,14 +229,15 @@ function persistDrafts() {
 
 function fillDraft(t: Tab) {
   const c = t.composer;
-  if (t.kind !== "session" || c.input.trim() || c.attachments.length) return;
+  if (t.kind !== "session" || c.input.trim() || c.attachments.length || c.quotes?.length) return;
   const d = draftAt(draftKey(t));
   if (!d) return;
   c.input = d.input;
   c.attachments = [...d.attachments];
+  c.quotes = [...(d.quotes ?? [])];
 }
 
-function keepDraft(t: Tab | undefined, d: { input: string; attachments: string[] }) {
+function keepDraft(t: Tab | undefined, d: { input: string; attachments: string[]; quotes?: Quote[] }) {
   if (t?.kind === "session") keepDraftAt(draftKey(t), d);
 }
 
@@ -501,7 +503,9 @@ async function send(given?: { target: Tab; text: string; files: string[]; resend
   const target = given?.target ?? tab();
   target.composer = ensureComposer(target.composer);
   const draft = target.composer;
-  const prompt = (given ? given.text : draft.input).trim();
+  const typed = (given ? given.text : draft.input).trim();
+  const quotes = given ? [] : [...(draft.quotes ?? [])];
+  const prompt = quotes.length ? withQuotes(typed, quotes) : typed;
   const files = given ? given.files : [...draft.attachments];
   if (!given && host.contextFile() && target.id === get(activeId)) files.push(host.contextFile());
   // The file open beside the chat is no message of its own.
@@ -512,6 +516,7 @@ async function send(given?: { target: Tab; text: string; files: string[]; resend
     dropDraftAt(draftKey(target));
     draft.input = "";
     draft.attachments = [];
+    draft.quotes = [];
     host.composerChanged();
   };
   if (!draft.model) {
@@ -538,7 +543,7 @@ async function send(given?: { target: Tab; text: string; files: string[]; resend
   const wasDraft = get(threadList).find((t) => t.id === target.sessionId)?.status === "draft";
   if (!busy && target.sessionId && otherAgent && !wasDraft) toast(`${nameOf(agentOf(draft.model))} takes over this thread, with the conversation so far`);
   const landed = (sid: string) => {
-    if (fresh) patchTab(target.id, { sessionId: sid, title: (prompt || "Picture").slice(0, 40) });
+    if (fresh) patchTab(target.id, { sessionId: sid, title: (typed || quotes[0]?.text || "Picture").slice(0, 40) });
     else if (sid !== target.sessionId) patchTab(target.id, { sessionId: sid });
     if (get(activeId) === target.id) s.shown = sid;
   };
@@ -554,9 +559,10 @@ async function send(given?: { target: Tab; text: string; files: string[]; resend
   }
   // What failed goes back to the composer, unless the person is already
   // typing something else there. The open file goes along by itself again.
-  if (!draft.input.trim() && !draft.attachments.length) {
-    draft.input = prompt;
+  if (!draft.input.trim() && !draft.attachments.length && !(draft.quotes?.length)) {
+    draft.input = typed;
     draft.attachments = files.filter((f) => given || f !== host.contextFile());
+    draft.quotes = quotes;
     host.composerChanged();
   }
   if (sent.went === "full") toast(QUEUE_FULL);

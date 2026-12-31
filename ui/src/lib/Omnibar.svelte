@@ -1,14 +1,3 @@
-<script context="module" lang="ts">
-  import { writable } from "svelte/store";
-  import { readJSON, writeJSON } from "./storage.ts";
-
-  /** Fold the composer to one line while reading a session (Settings-free:
-   *  the chevron in its tools turns it on and off, for every composer). */
-  const FOLD = "parzi.composerFold.v1";
-  export const folding = writable<boolean>(readJSON(FOLD, false, (v) => typeof v === "boolean"));
-  folding.subscribe((v) => writeJSON(FOLD, v));
-</script>
-
 <script lang="ts">
   import { SLIDE, easeOut } from "./motion";
   import { createEventDispatcher, onDestroy, onMount, tick } from "svelte";
@@ -27,6 +16,7 @@
   import { dropBox, taking, type DropBox } from "./dropFiles";
   import { limitsFor, ringWindow } from "./limits";
   import { shortAttachment } from "./paths";
+  import { addressKind, toAddress } from "./tabs";
   import { setOverlay } from "./overlay";
   import QueueCard from "./omnibar/QueueCard.svelte";
   import WaitCard from "./omnibar/WaitCard.svelte";
@@ -100,11 +90,14 @@
     remote: { on: boolean };
     remoteFolder: { path: string };
     dropContext: void;
+    openUrl: { url: string };
   }>();
 
   // The plan limits of the model in use: the ring shows the session window,
   // the tooltip every window that applies (weekly, monthly, model-only).
-  $: usageWindows = limitsFor(board.find((b) => b.provider === (model.split("/")[0] || ""))?.usage ?? [], model);
+  $: providerStatus = board.find((b) => b.provider === (model.split("/")[0] || ""));
+  $: defaultModelId = providerStatus?.models.find((m) => m.is_default)?.id ?? providerStatus?.models[0]?.id ?? "";
+  $: usageWindows = limitsFor(providerStatus?.usage ?? [], model, defaultModelId);
   $: ring = ringWindow(usageWindows);
   $: usageRows = usageWindows.map((w) => usageRow(w));
 
@@ -115,34 +108,7 @@
   let permStyle = "";
   let effortBtn: HTMLButtonElement | null = null;
   let effortOpen = false;
-  // Folded: one line with the send button, while nothing is going on in it.
-  // Pointing at it, clicking into it or typing opens it again.
-  let pointing = false;
-  let leaveTimer = 0;
   let pickerOpen = false;
-  let within = false;
-  /** Just folded with the pointer still on it: stays folded until the
-   *  pointer leaves or presses. */
-  let hushed = false;
-
-  /** Focus that keeps the composer open: a control reached by keyboard. The message field
-   *  doesn't count, as it has focus nearly all the time, and nor does a button just clicked. */
-  function steering(t: EventTarget | null): t is HTMLElement {
-    return t instanceof HTMLElement && t.tagName !== "TEXTAREA" && t.matches(":focus-visible");
-  }
-
-  function toggleFold() {
-    folding.update((v) => !v);
-    if ($folding) {
-      hushed = true;
-      pointing = false;
-      within = false;
-    }
-    // The chevron fades out under the pointer: typing goes on in the field.
-    textarea?.focus();
-  }
-  $: busy = !!input?.trim() || !!attachments?.length || !!quotes.length || pickerOpen || permOpen || effortOpen || projOpen || branchOpen || !!slashItems.length || !!atItems.length;
-  $: folded = $folding && started && !hero && !pointing && !within && !busy;
   let effortStyle = "";
   let projBtn: HTMLButtonElement | null = null;
   export let worktree = "";
@@ -219,6 +185,14 @@
   $: placeholder = placeholderFor({ hint, quotes: quotes.length, streaming, where: !!(folder || remoteCwd) });
   $: blind = !!model && (attachments ?? []).some((a) => IMAGE.test(a)) && !seesImages(model, board);
   $: canSubmit = !!input.trim() || attachments.length > 0;
+  $: urlTarget = hero && ["full", "local", "domain"].includes(addressKind(input)) ? toAddress(input) : "";
+
+  function openUrl() {
+    if (!urlTarget) return;
+    const url = urlTarget;
+    input = "";
+    dispatch("openUrl", { url });
+  }
 
   function submit() {
     if (!canSubmit) return;
@@ -244,6 +218,9 @@
     } else if (atItems.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
       e.preventDefault();
       atIndex = stepIndex(atItems.length, atIndex, e.key === "ArrowDown" ? 1 : -1);
+    } else if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && urlTarget) {
+      e.preventDefault();
+      openUrl();
     } else if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && canSide) {
       e.preventDefault();
       if (canSubmit) dispatch("side");
@@ -407,27 +384,7 @@
   }
 </script>
 
-<div
-  class="ob"
-  class:hero
-  data-pop-frame
-  role="presentation"
-  on:pointerenter={() => {
-    clearTimeout(leaveTimer);
-    if (!hushed) pointing = true;
-  }}
-  on:pointerleave={() => {
-    clearTimeout(leaveTimer);
-    hushed = false;
-    leaveTimer = window.setTimeout(() => (pointing = false), 450);
-  }}
-  on:pointerdown={() => {
-    hushed = false;
-    pointing = true;
-  }}
-  on:focusin={(e) => (within = steering(e.target))}
-  on:focusout={(e) => (within = steering(e.relatedTarget) && e.currentTarget.contains(e.relatedTarget))}
->
+<div class="ob" class:hero data-pop-frame>
   <WaitCard {waits} />
   <QueueCard {queue} paused={queuePaused} {canSide} on:unhold on:sideHeld on:sendHeldNow on:dropHeld on:moveHeld on:resumeQueue />
 
@@ -449,7 +406,7 @@
     on:branchMenu={toggleBranch}
   />
 
-  <div class="box glass" class:folded class:taking={!!mine && $taking === mine} role="group" aria-label="Composer" bind:this={boxEl}>
+  <div class="box glass" class:taking={!!mine && $taking === mine} role="group" aria-label="Composer" bind:this={boxEl}>
     <SuggestPop {slashItems} bind:slashIndex {atItems} {atIndex} on:run={(e) => runSlash(e.detail.name)} on:mention={(e) => pickMention(e.detail.item)} />
 
     <BlindNotice show={blind} name={blind ? shownOf(model, board).name : ""} on:change={() => picker?.show()} />
@@ -509,15 +466,8 @@
         </button>
       {/if}
       <div class="acts">
-        {#if started && !hero}
-          <button
-            class="icon fold"
-            class:on={$folding}
-            aria-pressed={$folding}
-            aria-label={$folding ? "Keep the composer open" : "Fold the composer while reading"}
-            use:tooltip={$folding ? "Keep the composer open" : "Fold the composer while reading"}
-            on:click={toggleFold}
-          ><Icon name="chevDown" /></button>
+        {#if urlTarget}
+          <button class="open-page" use:tooltip={"Open in Browser (Ctrl+Enter)"} on:click={openUrl}><Icon name="globe" /><span>Open page</span></button>
         {/if}
         {#if ring}
           <span
@@ -529,7 +479,7 @@
           >
             <svg class="ring" viewBox="0 0 16 16" aria-hidden="true">
               <circle class="track" cx="8" cy="8" r="6" pathLength="100" />
-              <circle class="fill" cx="8" cy="8" r="6" pathLength="100" stroke-dasharray="{Math.min(100, ring.used_percent)} 100" transform="rotate(-90 8 8)" />
+              <circle class="fill" cx="8" cy="8" r="6" pathLength="100" stroke-linecap={ring.used_percent > 0 ? "round" : undefined} stroke-dasharray="{Math.min(100, ring.used_percent)} 100" transform="rotate(-90 8 8)" />
             </svg>
             <span class="usage-n">{Math.round(Math.min(100, ring.used_percent))}%</span>
           </span>
@@ -619,62 +569,6 @@
   .box.taking {
     box-shadow: inset 0 0 0 1.5px var(--accent);
   }
-  /* Folding shrinks the tool row away; the send button stays in the box's corner. */
-  .tools {
-    height: calc(var(--space) * 6);
-    overflow: clip;
-    overflow-clip-margin: calc(var(--space) * 2);
-    transition:
-      height var(--dur-move) var(--ease-out),
-      margin var(--dur-move) var(--ease-out);
-  }
-  /* Everything on the tool row but the arrow fades as it goes. */
-  .tools > :global(:not(.acts)),
-  .acts > :not(.go) {
-    transition: opacity var(--dur) ease;
-  }
-  .box.folded .tools > :global(:not(.acts)),
-  .box.folded .acts > :not(.go) {
-    opacity: 0;
-  }
-  .acts {
-    padding-right: calc(var(--space) * 6);
-  }
-  .go {
-    position: absolute;
-    right: calc(var(--space) * 3);
-    /* Centred on the tool row; folded, the message line comes down onto
-       that same centre, so the arrow stays where it is. */
-    bottom: calc(var(--space) * 3 - 0.5px);
-  }
-  .box.folded .tools {
-    height: 0;
-    /* Lifts the one line's text onto the arrow's centre. */
-    margin-top: calc(1.45 * var(--fs-base) / 2 - var(--space) * 6);
-  }
-  .box.folded .tools > :global(:not(.acts)),
-  .box.folded .acts > :not(.go) {
-    pointer-events: none;
-    visibility: hidden;
-    transition: opacity var(--dur) ease, visibility 0s var(--dur);
-  }
-  .box.folded .quoted,
-  .box.folded :global(.attachments),
-  .box.folded :global(.held) {
-    display: none;
-  }
-  /* One line when folded, whatever blank lines were left in it. */
-  .box.folded textarea {
-    height: calc(var(--space) * 6) !important;
-    overflow: hidden;
-    padding-right: calc(var(--space) * 8);
-  }
-  .fold :global(svg) {
-    transition: transform var(--dur) ease;
-  }
-  .fold.on :global(svg) {
-    transform: rotate(180deg);
-  }
   textarea {
     width: 100%;
     min-width: 0;
@@ -702,16 +596,14 @@
     text-overflow: ellipsis;
   }
 
-  /* One pixel over 24, so the arrow's line (pixel 8 of its 16) and the stop square sit in the
-     exact middle: an even button can't centre a one-pixel line. */
   .go {
-    width: calc(var(--space) * 6 + 1px);
-    height: calc(var(--space) * 6 + 1px);
+    width: calc(var(--space) * 6);
+    height: calc(var(--space) * 6);
     flex: none;
     display: inline-flex;
-    align-items: flex-start;
-    justify-content: flex-start;
-    padding: var(--space);
+    align-items: center;
+    justify-content: center;
+    padding: 0;
     background: none;
     color: var(--muted);
     cursor: pointer;
@@ -743,7 +635,6 @@
      which would round 9px into a dot. */
   .square {
     flex: none;
-    margin: var(--space);
     fill: currentColor;
   }
 
@@ -751,6 +642,7 @@
     display: flex;
     align-items: center;
     gap: calc(var(--space) * 3);
+    height: calc(var(--space) * 6);
     min-width: 0;
     container: tools / inline-size;
   }
@@ -805,6 +697,29 @@
   }
   .icon:hover {
     color: var(--text);
+  }
+  .open-page {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space);
+    height: calc(var(--space) * 6);
+    padding: 0 calc(var(--space) * 2);
+    background: var(--top);
+    border-radius: var(--radius-ctl);
+    color: var(--text);
+    font: inherit;
+    font-size: var(--fs-sm);
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color var(--dur) ease;
+  }
+  .open-page :global(svg) {
+    color: var(--muted);
+  }
+  .open-page:hover {
+    background: var(--press);
   }
   /* The plan limit: a ring and its figure, so it reads at a glance. */
   .usage {

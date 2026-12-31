@@ -16,7 +16,6 @@
 <script lang="ts">
   import { createEventDispatcher, onMount, tick } from "svelte";
   import { get } from "svelte/store";
-  import Icon from "./Icon.svelte";
   import Omnibar from "./Omnibar.svelte";
   import { sessionWaits, waitsOf } from "./waits";
   import { board } from "./providerStore";
@@ -43,7 +42,6 @@
   import type { PaneItem } from "./sidePane";
   import { terminalList } from "./terminals";
   import { toastError } from "./toast";
-  import { tooltip } from "./tooltip";
 
   /** A side chat in the pane: a second conversation beside the session, for a quick question
    *  that should not go into the main thread. */
@@ -347,16 +345,6 @@
 <!-- The pane's tab already says Side chat: no heading, no blurb. The thread
      scrolls under the composer, which sits where the session's does. -->
 <div class="chat" data-drop-zone bind:this={root} style:--ask="{askHeight}px" style:--stack="{askHeight}px">
-  {#if session}
-    <div class="top">
-      <button class="icon-btn" aria-label="Clear context" use:tooltip={"Clear context"} on:click={clear}>
-        <Icon name="eraser" />
-      </button>
-      <button class="icon-btn" aria-label="Open as its own tab" use:tooltip={"Open as its own tab"} on:click={() => dispatch("open", { session })}>
-        <Icon name="external" />
-      </button>
-    </div>
-  {/if}
   <div class="scroll" class:under-cards={queue.length > 0 || waitsOf($sessionWaits, session).length > 0} bind:this={scroller} use:follow.attach>
     {#if events.length || live.events.length}
       <Thread
@@ -423,23 +411,11 @@
 <style>
   .chat {
     --foot: calc(var(--ask) + var(--space) * 8);
-    /* Messages start, and a new one stops, under the buttons at the top, not behind them. */
-    --head: calc(var(--space) * 12);
     position: relative;
     flex: 1;
     min-height: 0;
     display: flex;
     flex-direction: column;
-  }
-  .top {
-    display: flex;
-    position: absolute;
-    top: calc(var(--space) * 2);
-    right: calc(var(--space) * 2);
-    z-index: 2;
-    /* Solid, so text scrolling under the buttons does not show through. */
-    background: var(--card);
-    border-radius: var(--radius-ctl);
   }
   /* The thread and its composer are a session's: the same reading column, centred, so a side
      chat filling the window reads like a session. */

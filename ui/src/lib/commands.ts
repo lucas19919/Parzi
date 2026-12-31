@@ -38,6 +38,7 @@ export interface CommandHost {
   newSession(): void;
   /** Goes to the next session that waits for the person, or ended unseen; false when none does. */
   nextWaiting(): boolean;
+  swapMainAndSide(): void;
   // For the named actions:
   hasSession(): boolean;
   infoShown(): boolean;
@@ -63,6 +64,7 @@ export function shortcut(name: string, h: CommandHost): boolean {
   else if (name === "ctrl+b" && h.paneKey()) togglePane(undefined, { focus: true });
   else if (name === "ctrl+shift+t") reopenClosed();
   else if (name === "ctrl+shift+n") h.nextWaiting();
+  else if (name === "ctrl+shift+x") h.swapMainAndSide();
   else if (name === "f11") void h.setImmersive(!h.immersive());
   else if (name === "ctrl+l") {
     if (h.tab().kind === "page") {
@@ -180,6 +182,14 @@ export function appActions(h: CommandHost): AppAction[] {
         const open = onOff(a.open, h.infoShown());
         toggleInfo(open);
         return open ? "The side column is open." : "The side column is hidden.";
+      },
+    },
+    {
+      id: "pane.swap",
+      title: "Swap the main tab with the tab in front in the side pane",
+      run: () => {
+        h.swapMainAndSide();
+        return "Swapped the main and side tabs.";
       },
     },
     {

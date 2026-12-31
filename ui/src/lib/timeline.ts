@@ -29,7 +29,24 @@ export type Block =
   | { key: string; kind: "stop"; at?: number }
   | { key: string; kind: "error"; class: string; message: string; at?: number }
   | { key: string; kind: "widget"; fence: string; payload: unknown }
-  | { key: string; kind: "artifact"; id: string; title: string; artifact_kind: string; version: number; payload: unknown; at?: number };
+  | { key: string; kind: "artifact"; id: string; title: string; artifact_kind: string; version: number; payload: unknown; at?: number }
+  | {
+      key: string;
+      kind: "delegate";
+      /** Spawned Parzi subsession id (from session_spawn tool_result), if any. */
+      sessionId?: string;
+      /** Tool call id (for native subagent fallback / opening as agent tab). */
+      callId: string;
+      title: string;
+      role?: string;
+      model?: string;
+      prompt: string;
+      answer: string;
+      running: boolean;
+      ok?: boolean;
+      ms?: number;
+      at?: number;
+    };
 
 export interface Letter {
   key: string;
@@ -187,6 +204,44 @@ export function buildTurns(events: ChatEvent[], base = 0): Turn[] {
           return;
         }
         const words = describeTool(e.name, e.args);
+        const spawn = /session[._]spawn$/i.test(e.name) || (words.kind === "session" && words.done === "Started session");
+        if (spawn || (words.kind === "subagent" && !words.done.startsWith("Messaged"))) {
+          const rawArgs = e.args && typeof e.args === "object" && !Array.isArray(e.args) ? (e.args as Record<string, unknown>) : {};
+          const args = rawArgs.arguments && typeof rawArgs.arguments === "object" && !Array.isArray(rawArgs.arguments)
+            ? { ...rawArgs, ...(rawArgs.arguments as Record<string, unknown>) }
+            : rawArgs;
+          let parsed: Record<string, unknown> | null = null;
+          if (r) {
+            try {
+              const body: unknown = JSON.parse(r.output);
+              if (body && typeof body === "object" && !Array.isArray(body)) parsed = body as Record<string, unknown>;
+            } catch {
+              // Plain-text subagent reports and launch lines are not JSON.
+            }
+          }
+          const str = (...vals: unknown[]) => vals.find((v): v is string => typeof v === "string" && v.trim().length > 0)?.trim() ?? "";
+          const sid = str(parsed?.session_id, args.session_id, args.sessionId) || /"session_id"\s*:\s*"([^"]+)"/.exec(r?.output ?? "")?.[1] || "";
+          const away = spawn ? parsed?.status === "running" : !!r?.ok && LAUNCHED.test(r.output);
+          const role = str(args.subagent_type, args.role);
+          t.steps++;
+          t.blocks.push({
+            key,
+            kind: "delegate",
+            ...(sid ? { sessionId: sid } : {}),
+            callId: e.id,
+            title: spawn ? str(args.title, parsed?.title) || words.target || "Helper session" : words.target || "Subagent",
+            ...(role && role !== "general-purpose" ? { role } : {}),
+            ...(str(args.model, parsed?.model) ? { model: str(args.model, parsed?.model) } : {}),
+            prompt: str(args.prompt, args.task, args.brief, args.message),
+            answer: spawn ? str(parsed?.answer, parsed?.summary) : r && !away ? subagentAnswer(r.output) : "",
+            running: !r || away,
+            ok: r?.ok,
+            ...(r && !away && !awayRunning(parsed, spawn) ? { ms: r.ms } : {}),
+            at: r?.at ?? at,
+          });
+          items.set(e.id, { id: e.id, ...words, running: false });
+          return;
+        }
         const item: ToolItem = { id: e.id, ...words, running: !r, ok: r?.ok, ms: r?.ms, output: r?.output };
         items.set(e.id, item);
         t.steps++;
@@ -330,6 +385,7 @@ export function gist(text: string, max = 200): string {
 
 /** Claude's reply to starting a subagent in the background: not an answer. */
 const LAUNCHED = /^Async agent launched/;
+const awayRunning = (parsed: Record<string, unknown> | null, spawn: boolean): boolean => spawn && parsed?.status === "running";
 
 /** Every subagent the agent started, oldest first. One of this turn still without an answer runs
  *  while the session streams; once the turn stopped, it was cut off. */

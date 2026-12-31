@@ -77,7 +77,7 @@ const sessions = [
   }),
   session("s1", "Fix the composer freeze", 70 * MIN, { last_run: outcome({ summary: "Autosize measures once per key now.", ended: now - 70 * MIN }), plan: params.get("plan") === "none" ? null : { items: [{ title: "Find where typing stalls", state: "done" }, { title: "Cache the markdown head", state: "done" }, { title: "Measure autosize once per key", state: "done" }, { title: "Run the UI tests", state: "active" }], doc: "C:\\Users\\dev\\.parzi\\sessions\\s1\\plan.md" } }),
   session("s2", "Lets test something", 3 * MIN, { status: "active", model: "codex/gpt-5" }),
-  session("s1a", "Time autosize on long drafts", 2 * MIN, { parent_id: "s1", model: "codex/gpt-5" }),
+  session("s1a", "Time autosize on long drafts", 2 * MIN, { parent_id: "s1", model: "codex/gpt-5", status: "active", plan: { items: [{ title: "Measure a 2 KB draft", state: "done" }, { title: "Measure 2,000 pasted lines", state: "active" }, { title: "Report timings", state: "pending" }] } }),
   session("s1b", "Check the other textareas", 5 * MIN, { parent_id: "s1", last_run: outcome({ summary: "Both other textareas measure once per frame already; nothing to change.", ended: now - 4 * MIN }) }),
   session("s6", "Trim the old panel tabs", 4 * MIN, { status: "active", parent_id: "s3", model: "codex/gpt-5" }),
   session("s5", "Badges from gh pr list", 90 * MIN, {
@@ -222,7 +222,9 @@ function transcript() {
     out.push({ kind: "tool_result", id: `t${i}`, name: "fs.read", ok: true, output: "ok", ms: 12 });
     if (last) {
       const failing = params.get("tests") === "fail";
-      // Subagents: the side pane's Subagents card lists them.
+      // A spawned Parzi helper plus native subagents render as inline delegate cards.
+      out.push({ kind: "tool_call", id: "spawn1", name: "mcp__parzi__session_spawn", args: { title: "Time autosize on long drafts", prompt: "Measure autosize on a 2 KB draft and on 2,000 pasted lines, then report the timings.", model: "codex/gpt-5" }, at: now / 1000 - 80 });
+      out.push({ kind: "tool_result", id: "spawn1", name: "mcp__parzi__session_spawn", ok: true, ms: 240, output: JSON.stringify({ session_id: "s1a", status: "running", title: "Time autosize on long drafts" }), at: now / 1000 - 79 });
       out.push({ kind: "tool_call", id: "sub1", name: "Agent", args: { description: "Trace the composer stall", prompt: "Find where typing stalls." } });
       out.push({ kind: "tool_result", id: "sub1", name: "Agent", ok: true, output: "The thread re-renders on every key.", ms: 41000 });
       out.push({ kind: "tool_call", id: "sub2", name: "Agent", args: { description: "Check the thread renderer", prompt: "Profile Thread.svelte." } });
@@ -358,7 +360,20 @@ function transcript() {
   return out;
 }
 
-const models = (ids: string[]) => ids.map((id, i) => ({ id, name: "", is_default: i === 0, efforts: ["low", "medium", "high", "xhigh", "max"] }));
+const models = (ids: string[]) =>
+  ids.map((id, i) => ({
+    id,
+    name: "",
+    is_default: i === 0,
+    efforts: ["low", "medium", "high", "xhigh", "max"],
+    context_limit: i === 0 ? 200_000 : 1_000_000,
+    images: true,
+    pdf: i === 0,
+    audio: i !== 0,
+    video: false,
+    reasoning: true,
+    tools: true,
+  }));
 const board = [
   { provider: "claude", state: "ready", version: "2.4.0", account: "dev@example.com", hint: "", usage: [{ label: "Session", used_percent: 22, resets_at: Math.round(now / 1000) + 2.5 * 3600 }, { label: "Weekly", used_percent: 61, resets_at: Math.round(now / 1000) + 4 * 86400 }], models: models(["claude-opus-5-5", "claude-sonnet-5-5"]), gated: false, checked_at: now / 1000 },
   { provider: "codex", state: "ready", version: "0.9.1", hint: "", usage: [], models: models(["gpt-5", "gpt-5-mini"]), gated: false, checked_at: now / 1000 },
@@ -415,7 +430,26 @@ const themeCss = () =>
   `:root{--accent:${theme.colors.accent};--bg:${theme.colors.stage};--text:${theme.colors.text};${["card", "raised", "outline"].map((k) => (theme.colors[k as "card"] ? `--${k}:${theme.colors[k as "card"]};` : "")).join("")}--art-fill:${theme.background.fill};--vignette:${theme.background.vignette};--dither:${(theme.background.dither * 0.22).toFixed(3)};--dither-size:${theme.background.dither_size}px;}`;
 
 const project = { slug: "parzi", title: "Parzi", folder: "D:\\Repos\\Parzi", note: "projects/parzi.md", notes: ["notes/style.md", "notes/release.conflict-laptop-macos.md", "notes/release.md"] };
+const mockFiles: Record<string, string> = {};
+const sampleMarkdown = (path: string) =>
+  [
+    `# ${String(path).split(/[\\/]/).pop()}`,
+    "",
+    "Notes for the mock backend. Select any sentence in a section to highlight it, add a note, or ask the agent about it.",
+    "",
+    ...[1, 2, 3, 4, 5].flatMap((n) => [
+      `## Problem ${n}`,
+      "",
+      `Pure superheated steam at state ${n} carries energy $W = -p\\,\\Delta V$ across the boundary. **Check the units** before you simplify.`,
+      "",
+      "1. Pure superheated steam, in a sentence long enough to fill the column and wrap onto a second line of the page.",
+      "2. A closed pot of boiling water.",
+      "",
+    ]),
+  ].join("\n");
+
 const widgetNotes: Record<string, string> = {
+  "notes/highlight-demo.md": sampleMarkdown("highlight-demo.md"),
   "widgets/open-prs.md": [
     "---",
     "title: Open pull requests",
@@ -883,8 +917,20 @@ const handlers: Record<string, (a: Record<string, unknown>) => unknown> = {
     { slug: "thesis", title: "Thesis", folder: "D:\\Uni\\thesis", note: "projects/thesis.md", notes: ["notes/style.md"] },
   ].map((p) => ({ ...p, folders: mockFolders[p.slug] ?? [p.folder] })),
   brain_read: (a) => widgetNotes[String(a.path)] ?? `# ${String(a.path)}\n\nA note for the mock backend.\n`,
+  brain_write: (a) => {
+    const path = String(a.path);
+    const content = String(a.content ?? "");
+    widgetNotes[path] = content;
+    return { path, title: path.split("/").pop() ?? path, projects: [], tags: [], pinned: false, links: [], modified: Date.now() / 1000, bytes: content.length, summary: content.slice(0, 120) };
+  },
   brain_dir: () => "C:\\Users\\dev\\.parzi\\brain",
-  read_text_file: (a) => `# ${String(a.path).split(/[\\/]/).pop()}\n\nA file for the mock backend. See [the sibling](./sibling.md), main.rs and github.com/parzi.\n${[1, 2, 3, 4, 5, 6].map((n) => `\n## Problem ${n}\n\nWhat it asks:\n\n1. Pure superheated steam, in a sentence long enough to fill the column and wrap onto a second line of the page.\n2. A closed pot of boiling water.\n`).join("")}`,
+  read_text_file: (a) => {
+    const path = String(a.path);
+    return mockFiles[path] ?? sampleMarkdown(path);
+  },
+  write_text_file: (a) => {
+    mockFiles[String(a.path)] = String(a.content ?? "");
+  },
   file_stamp: () => "1:100",
   take_pending_files: () => [],
   resolve_local_link: (a) => {
