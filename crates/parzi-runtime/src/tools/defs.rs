@@ -484,7 +484,7 @@ fn plan_defs() -> Vec<ToolDef> {
                 "state": {"type": "string", "enum": ["pending", "active", "done"]},
                 "detail": {"type": "string", "description": "what the step involves and why, a line or two (shown when proposing)"},
             },
-            "required": ["title"],
+            "required": ["title", "state"],
         },
     });
     vec![

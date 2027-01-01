@@ -712,6 +712,9 @@ export function htmlBlocks(node: HTMLElement, blocks: string[]) {
       if (shown[i]?.html === next[i]) continue;
       const nodes = parse(next[i]);
       const old = shown[i]?.nodes ?? [];
+      if (!old.length) {
+        for (const n of nodes) if (n instanceof Element) n.classList.add("stream-in");
+      }
       const before = old[0] ?? shown[i + 1]?.nodes[0] ?? null;
       for (const n of nodes) node.insertBefore(n, before && before.parentNode === node ? before : null);
       for (const n of old) n.parentNode?.removeChild(n);
