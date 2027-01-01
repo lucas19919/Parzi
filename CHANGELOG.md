@@ -6,6 +6,7 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+- Refreshed the Parzi app icon, favicons, and site mark to the new Split Frame Minimal Block logo (warm ivory main bar and terracotta side-pane bowl on matte obsidian).
 - Fixed inline subagent rows for Antigravity and native subagents: read PascalCase `Role`/`Prompt`/`TypeName`/`Model` fields (falling back to a short prompt summary) and inherit the parent session's provider logo and model when the subagent uses the default/inherited model.
 - Kept the docked composer and side-chat composer as true frosted glass in sessions so they match the session card's wallpaper tint instead of rendering as an opaque solid box.
 
