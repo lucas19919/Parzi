@@ -20,13 +20,12 @@
   import { sessionWaits, waitsOf } from "./waits";
   import { board } from "./providerStore";
   import Thread from "./Thread.svelte";
-  import ToEnd from "./ToEnd.svelte";
   import { api, type ChatEvent, type UiEvent } from "./api";
   import { heldRowsOf } from "./appRules";
   import { draftAt, keepDraftAt, sideDraftKey } from "./drafts";
   import { follower } from "./follow";
   import { attachedPaths, saidIn } from "./format";
-  import { asksOf, waits } from "./live";
+  import { asksOf } from "./live";
   import { applyRun, emptyLive, pacer, reconcile, sameEvents, type Live } from "./liveEvents";
   import { DUR, EASE_OUT } from "./motion";
   import { paneChatModel, paneChatStarted, showTerminal, sideQuotes } from "./paneStore";
@@ -83,8 +82,7 @@
   let error = "";
   let root: HTMLElement;
   let scroller: HTMLElement | null = null;
-  let moreBelow = false;
-  const follow = follower((below) => (moreBelow = below));
+  const follow = follower(() => {});
   let omnibar: Omnibar;
 
   const draftKey = sideDraftKey(id);
@@ -373,7 +371,6 @@
       />
     {/if}
   </div>
-  <ToEnd show={moreBelow} waits={waits(asks)} on:click={() => follow.toBottom(true)} />
   <!-- The same composer as the session's, so the two read as one kind of thing. -->
   <div class="ask" use:settledHeight={{ set: (h) => (askHeight = h) }}>
     {#if error}<p class="error" role="alert">{error}</p>{/if}

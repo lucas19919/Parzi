@@ -64,8 +64,7 @@
   import { keyedToast, toast, toastError } from "./lib/toast";
   import { nameOf } from "./lib/providerRows";
   import { follower, type Place } from "./lib/follow";
-  import { asksOf, waits } from "./lib/live";
-  import ToEnd from "./lib/ToEnd.svelte";
+  import { asksOf } from "./lib/live";
 
   import { echoOf, isPaused, phaseOf, tabKey, workingSet } from "./lib/sendState";
   import { covered, setOverlay } from "./lib/overlay";
@@ -797,8 +796,7 @@
     if (dir === folder) branch = name;
   }
 
-  let moreBelow = false;
-  const follow = follower((below) => (moreBelow = below));
+  const follow = follower(() => {});
 
   const KEEP = 3;
   let keptIds: string[] = [];
@@ -1291,7 +1289,6 @@
               </div>
                 {/if}
               {/each}
-              <ToEnd show={threadUp && moreBelow} waits={waits(openAsks)} on:click={() => follow.toBottom(true)} />
             </div>
             {/if}
             </section>

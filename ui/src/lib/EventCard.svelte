@@ -32,7 +32,7 @@
 <style>
   .event {
     min-width: 0;
-    background: var(--hover);
+    background: var(--well);
     border-radius: var(--radius);
     font-size: var(--fs-sm);
   }

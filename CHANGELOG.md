@@ -6,6 +6,8 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+- Simplified inline subagent rows to a single thin full-width bar (provider logo and title on the left, model name and arrow on the right, click anywhere to open in the side pane), unified in-thread widget fills and margins (`--well`, full column width), and removed the scroll-to-bottom button above the composer.
+
 ## 2.2.1 (2027-01-01)
 
 - Stripped the floating swap button and tooltip from the side pane notch so only the quiet handle stays (swap remains on `Ctrl+Shift+X` and tab right-click).

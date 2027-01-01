@@ -548,16 +548,14 @@
             {/if}
           </div>
         {:else if b.kind === "delegate"}
-          <div class="work">
-            <SubagentWidget
-              block={b}
-              streaming={streaming && turn === liveTurn}
-              on:peek={(e) =>
-                e.detail.sessionId
-                  ? dispatch("peekSession", { id: e.detail.sessionId, title: e.detail.title })
-                  : dispatch("peekSubagent", { id: e.detail.callId, title: e.detail.title })}
-            />
-          </div>
+          <SubagentWidget
+            block={b}
+            streaming={streaming && turn === liveTurn}
+            on:peek={(e) =>
+              e.detail.sessionId
+                ? dispatch("peekSession", { id: e.detail.sessionId, title: e.detail.title })
+                : dispatch("peekSubagent", { id: e.detail.callId, title: e.detail.title })}
+          />
         {:else if b.kind === "widget"}
           {#if b.fence === "parzi-widget"}
             <Widget data={b.payload} />
