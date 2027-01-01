@@ -6,6 +6,8 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+- Kept the docked composer and side-chat composer as true frosted glass in sessions so they match the session card's wallpaper tint instead of rendering as an opaque solid box.
+
 ## 2.2.2 (2027-01-01)
 
 - Removed the outer outline from the model capability hover card (matching Parzi's borderless glass popups) and added spacing between rows in the model picker and popup menus.

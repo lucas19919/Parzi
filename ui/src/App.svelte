@@ -1538,13 +1538,14 @@
     container-type: size;
   }
 
-  /* In a session the composers sit on the session's card, over a picture that is blurred
-     already: solid there, not frosted. */
+  /* In a session the composers stay frosted glass and inherit the card's wallpaper tint. */
   .composer.docked :global(:is(.ob .box, .over-bar)),
   .stagerow :global(aside.pane :is(.ob .box, .over-bar)) {
-    background: var(--raised);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
+    background: var(--well);
+  }
+  :global(html[data-wallpaper]:not([data-tone="light"])) .composer.docked :global(:is(.ob .box, .over-bar)),
+  :global(html[data-wallpaper]:not([data-tone="light"])) .stagerow :global(aside.pane :is(.ob .box, .over-bar)) {
+    background: var(--top);
   }
   /* Kept but not in front: out of the flow and hidden without display-locking the scroller. */
   .session.away,
