@@ -137,7 +137,7 @@
   async function focusSearch() {
     await tick();
     searchEl?.focus();
-    listEl?.querySelector(".row.picked")?.scrollIntoView({ block: "nearest" });
+    listEl?.querySelector(".opt.on")?.scrollIntoView({ block: "nearest" });
   }
 
   export function show() {
@@ -187,7 +187,7 @@
       e.preventDefault();
       const step = e.key === "ArrowDown" ? 1 : -1;
       index = (index + step + flat.length) % Math.max(1, flat.length);
-      void tick().then(() => listEl?.querySelector(".row.active")?.scrollIntoView({ block: "nearest" }));
+      void tick().then(() => listEl?.querySelector(".opt.at")?.scrollIntoView({ block: "nearest" }));
     } else if (e.key === "Enter") {
       e.preventDefault();
       e.stopPropagation();
@@ -283,7 +283,7 @@
 {/if}
 
 {#if open && activeRow && capModel && cardVisible}
-  <div class="cap-card" style={cardStyle} use:portal bind:this={cardEl} aria-hidden="true">
+  <div class="cap-card float" style={cardStyle} use:portal bind:this={cardEl} aria-hidden="true">
     <div class="cap-head">
       {#if hasMark(activeRow.provider)}<ProviderLogo provider={activeRow.provider} size={14} mono />{/if}
       <span class="cap-name t-label">{labelOf(activeRow)}</span>
@@ -322,10 +322,6 @@
     display: flex;
     flex-direction: column;
     gap: calc(var(--space) * 2);
-    background: var(--surface-raised);
-    border: 1px solid var(--edge);
-    border-radius: var(--radius);
-    box-shadow: var(--shadow-float);
     pointer-events: none;
   }
   .cap-head {
@@ -442,10 +438,16 @@
     flex: 1;
     min-height: 0;
     max-height: 360px;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space);
     overflow-y: auto;
   }
   .head {
-    padding: calc(var(--space) * 2) calc(var(--space) * 2) var(--space);
+    padding: calc(var(--space) * 2) calc(var(--space) * 2) 0;
+  }
+  .head:first-child {
+    padding-top: var(--space);
   }
   /* The star sits in the row, left of the tick: shown on the row in
      focus, and always once starred. */
