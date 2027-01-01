@@ -316,6 +316,7 @@
     }
     return null;
   })();
+  $: sessionModel = sessions.find((s) => s.id === session)?.model ?? "";
   $: lastError = lastBlocks.length && lastBlocks[lastBlocks.length - 1].kind === "error" ? lastBlocks[lastBlocks.length - 1].key : undefined;
   $: fix = provider ? nextStep($board.find((b) => b.provider === provider)) : null;
   $: fixWait = provider ? $setupWaits.get(provider) : undefined;
@@ -554,6 +555,8 @@
         {:else if b.kind === "delegate"}
           <SubagentWidget
             block={b}
+            parentModel={sessionModel}
+            parentProvider={provider}
             streaming={streaming && turn === liveTurn}
             on:peek={(e) =>
               e.detail.sessionId

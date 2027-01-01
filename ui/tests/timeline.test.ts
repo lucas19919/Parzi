@@ -285,6 +285,34 @@ test("an unfinished session_spawn without a parsed session id keeps its tool res
   assert.equal(b.answer, "");
 });
 
+test("Antigravity PascalCase invoke_subagent reads Role, TypeName, Prompt, and Model", () => {
+  const [t] = buildTurns([
+    { kind: "user", text: "Make logos" },
+    call("ag1", "Run invoke_subagent", {
+      Role: "Logo Concept 1 Designer",
+      TypeName: "image-generator",
+      Prompt: "Create a clean logo board for Parzi.",
+      Model: "inherit",
+    }),
+    call("ag2", "Run invoke_subagent", {
+      TypeName: "research",
+      Prompt: "Inspect the scroll container layout and report findings.",
+      Model: "flash",
+    }),
+    { kind: "tool_result", id: "ag1", name: "Run invoke_subagent", ok: true, ms: 54, output: "" },
+    { kind: "tool_result", id: "ag2", name: "Run invoke_subagent", ok: true, ms: 80, output: "Found it." },
+  ]);
+  const [b1, b2] = t.blocks;
+  assert.ok(b1.kind === "delegate" && b2.kind === "delegate");
+  assert.equal(b1.title, "Logo Concept 1 Designer");
+  assert.equal(b1.role, "image-generator");
+  assert.equal(b1.prompt, "Create a clean logo board for Parzi.");
+  assert.equal(b1.model, undefined);
+  assert.equal(b2.title, "Inspect the scroll container layout and");
+  assert.equal(b2.role, "research");
+  assert.equal(b2.model, "flash");
+});
+
 test("a subagent's answer reads without what Claude wraps it in", () => {
   const wrapped = [
     "[Subagent hand-back] The text below is the final report of a subagent. The report follows:",

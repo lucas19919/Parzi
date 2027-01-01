@@ -222,17 +222,19 @@ export function buildTurns(events: ChatEvent[], base = 0): Turn[] {
           const str = (...vals: unknown[]) => vals.find((v): v is string => typeof v === "string" && v.trim().length > 0)?.trim() ?? "";
           const sid = str(parsed?.session_id, args.session_id, args.sessionId) || /"session_id"\s*:\s*"([^"]+)"/.exec(r?.output ?? "")?.[1] || "";
           const away = spawn ? parsed?.status === "running" : !!r?.ok && LAUNCHED.test(r.output);
-          const role = str(args.subagent_type, args.role);
+          const role = str(args.subagent_type, args.TypeName, args.type_name, args.role, args.Role);
+          const rawModel = str(args.model, args.Model, parsed?.model);
+          const model = rawModel && !/^inherit$/i.test(rawModel) ? rawModel : "";
           t.steps++;
           t.blocks.push({
             key,
             kind: "delegate",
             ...(sid ? { sessionId: sid } : {}),
             callId: e.id,
-            title: spawn ? str(args.title, parsed?.title) || words.target || "Helper session" : words.target || "Subagent",
+            title: spawn ? str(args.title, args.Title, parsed?.title) || words.target || "Helper session" : words.target || "Subagent",
             ...(role && role !== "general-purpose" ? { role } : {}),
-            ...(str(args.model, parsed?.model) ? { model: str(args.model, parsed?.model) } : {}),
-            prompt: str(args.prompt, args.task, args.brief, args.message),
+            ...(model ? { model } : {}),
+            prompt: str(args.prompt, args.Prompt, args.task, args.Task, args.brief, args.Brief, args.message),
             answer: spawn ? str(parsed?.answer, parsed?.summary) : r && !away ? subagentAnswer(r.output) : "",
             running: !r || away,
             ok: r?.ok,
@@ -407,8 +409,9 @@ export function subagentsOf(events: ChatEvent[], streaming: boolean): SubagentRo
     const title = w.target || (many ? `${many[1]} subagents` : "Subagent");
     const r = results.get(e.id);
     const args = (e.args && typeof e.args === "object" ? e.args : {}) as Record<string, unknown>;
-    const said = [args.prompt, args.Prompt, args.task, args.Task, args.message].find((v) => typeof v === "string") as string | undefined;
-    const role = typeof args.subagent_type === "string" && args.subagent_type !== "general-purpose" ? args.subagent_type : "";
+    const said = [args.prompt, args.Prompt, args.task, args.Task, args.brief, args.Brief, args.message].find((v) => typeof v === "string") as string | undefined;
+    const rawRole = [args.subagent_type, args.TypeName, args.type_name, args.role, args.Role].find((v) => typeof v === "string" && v.trim()) as string | undefined;
+    const role = rawRole && rawRole !== "general-purpose" ? rawRole.trim() : "";
     const away = !!r?.ok && LAUNCHED.test(r.output);
     out.push({
       id: e.id,

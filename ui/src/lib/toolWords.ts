@@ -105,11 +105,21 @@ function sessionStep(done: string, active: string, name: string, id = ""): ToolW
   return id ? { ...w, session: id } : w;
 }
 
+function shortGoal(text: string): string {
+  const plain = text.split("\n")[0].replace(/[*_`#>]+/g, "").replace(/\s+/g, " ").trim();
+  const parts = plain.split(" ").filter(Boolean);
+  if (!parts.length) return "";
+  const head = parts.slice(0, 6).join(" ");
+  return head.length > 48 ? `${head.slice(0, 47).trimEnd()}…` : head;
+}
+
 /** Work the agent hands to its own subagents, by what it asked for. */
 function subagent(args: Args): ToolWords {
   const many = Array.isArray(args.Subagents) ? args.Subagents.length : 0;
   if (many > 1) return words("subagent", `Asked ${many} subagents`, `Asking ${many} subagents`);
-  const what = str(args, "description", "Description");
+  const what =
+    str(args, "description", "Description", "title", "Title", "role", "Role", "name", "Name") ||
+    shortGoal(str(args, "prompt", "Prompt", "task", "Task", "brief", "Brief"));
   return what ? words("subagent", "Asked a subagent", "Asking a subagent", what, what) : words("subagent", "Asked a subagent", "Asking a subagent");
 }
 

@@ -14,11 +14,21 @@
   type DelegateBlock = Extract<Block, { kind: "delegate" }>;
 
   export let block: DelegateBlock;
+  export let parentModel = "";
+  export let parentProvider = "";
   export let streaming = false;
 
   const dispatch = createEventDispatcher<{
     peek: { sessionId?: string; callId: string; title: string };
   }>();
+
+  function resolveModel(explicit: string, sessionModel: string, inherited: string, fallbackProv: string): string {
+    const picked = explicit && !/^inherit$/i.test(explicit) ? explicit : sessionModel || inherited;
+    if (!picked) return fallbackProv ? `${fallbackProv}/` : "";
+    if (picked.includes("/")) return picked;
+    const prov = inherited.split("/")[0] || fallbackProv;
+    return prov ? `${prov}/${picked}` : picked;
+  }
 
   $: sessionId = block.sessionId ?? "";
   $: meta = $threadList.find((t: SessionMeta) => t.id === sessionId);
@@ -29,7 +39,7 @@
   $: tone = toneOf(meta, mark, runningIds, waitingIds, block, streaming);
   $: live = tone === "live";
   $: need = tone === "need";
-  $: rawModel = block.model || meta?.model || "";
+  $: rawModel = resolveModel(block.model ?? "", meta?.model ?? "", parentModel, parentProvider);
   $: modelShown = rawModel ? shownOf(rawModel, $board) : null;
   $: modelChip = modelShown ? chipOf(modelShown.name) : null;
   $: modelLabel = modelChip ? [modelChip.title, modelChip.version].filter(Boolean).join(" ") : modelShown?.name ?? "";
