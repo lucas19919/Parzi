@@ -23,6 +23,8 @@
   export let attach = false;
   /** In the side pane: the bar sits at the top and the page runs edge to edge. */
   export let flush = false;
+  /** Main tab: allow Back at the start of history to return to New session. */
+  export let canBackHome = false;
 
   const dispatch = createEventDispatcher<{
     navigate: { url: string };
@@ -32,6 +34,7 @@
     recover: void;
     resume: void;
     attach: void;
+    backHome: void;
   }>();
 
   let slot: HTMLDivElement | null = null;
@@ -246,7 +249,12 @@
 <div class="page" class:flush>
   {#if !immersive}
     <div class="toolbar">
-      <button class="nav" use:tooltip={"Back (Alt+Left)"} disabled={!tab.canGoBack} on:click={() => nav("back")}>
+      <button
+        class="nav"
+        use:tooltip={tab.canGoBack ? "Back (Alt+Left)" : "Back to New session"}
+        disabled={!tab.canGoBack && !canBackHome}
+        on:click={() => (tab.canGoBack ? nav("back") : dispatch("backHome"))}
+      >
         <Icon name="arrowLeft" />
       </button>
       <button class="nav" use:tooltip={"Forward (Alt+Right)"} disabled={!tab.canGoForward} on:click={() => nav("forward")}>

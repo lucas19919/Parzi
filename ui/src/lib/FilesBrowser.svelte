@@ -4,11 +4,13 @@
   import FileTree from "./FileTree.svelte";
   import { api } from "./api";
   import { leafName, underFolder } from "./sidePane";
+  import { tooltip } from "./tooltip";
 
   /** Folder browser and search, shared by the pane's Files tab and a Main Files tab. */
   export let root = "";
+  export let showBack = false;
 
-  const dispatch = createEventDispatcher<{ open: { path: string } }>();
+  const dispatch = createEventDispatcher<{ open: { path: string }; back: void }>();
 
   let query = "";
   let found: string[] = [];
@@ -28,11 +30,18 @@
 </script>
 
 <div class="files">
-  <label class="find">
-    <Icon name="search" />
-    <!-- svelte-ignore a11y-autofocus -->
-    <input bind:value={query} placeholder={root ? "Search files" : "No folder for this session"} disabled={!root} autofocus spellcheck="false" />
-  </label>
+  <div class="bar">
+    <label class="find">
+      <Icon name="search" />
+      <!-- svelte-ignore a11y-autofocus -->
+      <input bind:value={query} placeholder={root ? "Search files" : "No folder for this session"} disabled={!root} autofocus spellcheck="false" />
+    </label>
+    {#if showBack}
+      <button class="icon-btn back" aria-label="Back to New session" use:tooltip={"Back to New session"} on:click={() => dispatch("back")}>
+        <Icon name="arrowLeft" />
+      </button>
+    {/if}
+  </div>
   <div class="list">
     {#if !query.trim()}
       {#if root}
@@ -59,17 +68,30 @@
     display: flex;
     flex-direction: column;
   }
-  .find {
+  .bar {
     flex: none;
     display: flex;
     align-items: center;
     gap: calc(var(--space) * 2);
     margin: calc(var(--space) * 2);
+  }
+  .find {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: calc(var(--space) * 2);
     padding: 0 calc(var(--space) * 3);
     height: var(--h);
     border-radius: var(--radius-ctl);
     background: var(--top);
     color: var(--muted);
+  }
+  .back {
+    width: var(--h);
+    height: var(--h);
+    flex: none;
+    border-radius: var(--radius-ctl);
   }
   .find:focus-within {
     background: var(--top);

@@ -572,6 +572,24 @@
     }
   }
 
+  function returnToHome(tabId: string) {
+    const cur = $tabs.find((x) => x.id === tabId);
+    if (!cur) return;
+    if (cur.kind === "terminal" && cur.terminalId) {
+      const tid = cur.terminalId;
+      const inPane = Object.values($panes).some((p) => p.items.some((i) => i.terminal === tid));
+      if (!inPane) void terminal.stop(tid).catch(() => {});
+    } else if (cur.kind === "page") {
+      void api.browserClose(cur.id).catch(() => {});
+    }
+    const home = sessionTab();
+    home.composer = ensureComposer(home.composer);
+    const next: Tab = { ...home, id: cur.id, cwd: cur.cwd };
+    tabs.set($tabs.map((x) => (x.id === cur.id ? next : x)));
+    selectTab(next.id);
+    void tick().then(() => omnibar?.focus());
+  }
+
   function replaceHomeOrAdd(t: Tab) {
     t.composer = ensureComposer(t.composer);
     const bareHome = tab.kind === "session" && !tab.sessionId && !hasSession && !coverOn;
@@ -1162,6 +1180,8 @@
                   {tab}
                   flush
                   {immersive}
+                  canBackHome
+                  on:backHome={() => returnToHome(tab.id)}
                   on:navigate={(e) => navigatePage(tab.id, e.detail.url)}
                   on:error={(e) => toast(e.detail.text, true)}
                   on:openTab={(e) => openPage(e.detail.url)}
@@ -1173,11 +1193,14 @@
             {/if}
             {#if filesStage}
               <div class="page-host">
-                <FilesBrowser root={tab.cwd || folder} on:open={(e) => void openFile(e.detail.path, { standalone: true })} />
+                <FilesBrowser root={tab.cwd || folder} showBack on:back={() => returnToHome(tab.id)} on:open={(e) => void openFile(e.detail.path, { standalone: true })} />
               </div>
-            {:else if termStage && tabTermInfo}
+            {:else if termStage}
               <div class="page-host">
-                {#key tab.id}<TerminalView info={tabTermInfo} />{/key}
+                <BackCorner label="Back to New session" {motion} on:back={() => returnToHome(tab.id)} />
+                {#if tabTermInfo}
+                  {#key tab.id}<TerminalView info={tabTermInfo} />{/key}
+                {/if}
               </div>
             {/if}
             <!-- Stays mounted on a page or a maximized pane, hidden, so the
@@ -1523,6 +1546,7 @@
     overflow: hidden;
   }
   .page-host {
+    position: relative;
     min-width: 0;
     flex: 1;
     min-height: 0;

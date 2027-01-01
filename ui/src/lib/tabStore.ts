@@ -25,7 +25,7 @@ export function oneEmptyDraft(list: Tab[]): Tab[] {
 
 function restoredList(): { list: Tab[]; active: string } {
   const restored = loadTabs();
-  const saved = restored?.tabs ?? [];
+  const saved = (restored?.tabs ?? []).filter((t) => t.kind !== "terminal");
   const list = oneEmptyDraft(
     (saved.length ? saved : [sessionTab()]).map((t) => {
       const c = ensureComposer((t as Partial<Tab>).composer);
