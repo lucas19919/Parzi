@@ -87,8 +87,10 @@
   export let anchor: { hash: string; seq: number } | null = null;
   /** Open in the Side Pane: highlights go to the Main composer (otherwise the side chat). */
   export let inPane = false;
+  export let showBack = false;
+  export let backLabel = "Back";
 
-  const dispatch = createEventDispatcher<{ update: { id: string; content: string } }>();
+  const dispatch = createEventDispatcher<{ update: { id: string; content: string }; back: void }>();
 
   let copied = false;
   let docEl: HTMLElement | null = null;
@@ -668,6 +670,9 @@
         {/if}
         {#if revealable}
           <button class="icon-btn" aria-label="Open in file explorer" use:tooltip={"Open in file explorer"} on:click={reveal}><Icon name="folder" /></button>
+        {/if}
+        {#if showBack}
+          <button class="icon-btn" aria-label={backLabel} use:tooltip={backLabel} on:click={() => dispatch("back")}><Icon name="arrowLeft" /></button>
         {/if}
       </span>
     </div>

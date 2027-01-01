@@ -1219,6 +1219,9 @@
                   doc={tab.doc}
                   folder={fileFolder}
                   anchor={tab.anchor ?? null}
+                  showBack
+                  backLabel={stripTabs.length > 1 ? "Back" : "Back to New session"}
+                  on:back={() => (stripTabs.length > 1 ? closeTab(tab.id) : returnToHome(tab.id))}
                   on:update={(e) => updateDocContent(tab.id, e.detail.id, e.detail.content)}
                 />
               {/key}

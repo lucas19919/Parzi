@@ -239,6 +239,9 @@
               doc={docs[item.id]}
               {folder}
               inPane
+              showBack
+              backLabel="Back"
+              on:back={() => dispatch("close", { id: item.id })}
               on:update={(e) => {
                 const d = docs[item.id];
                 if (d) paneDoc(item.id, { ...d, content: e.detail.content, version: d.version + 1 });
