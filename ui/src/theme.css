@@ -135,6 +135,12 @@ html[data-wallpaper] {
   --well: color-mix(in srgb, var(--text) 5%, transparent);
   --blur: blur(18px) saturate(1.2);
 }
+html[data-wallpaper] .shell.on-home .stage-card.sheet {
+  background: color-mix(in srgb, var(--card) 42%, transparent);
+}
+html[data-wallpaper][data-tone="light"] .shell.on-home .stage-card.sheet {
+  background: color-mix(in srgb, var(--card) 52%, transparent);
+}
 /* On a light theme the glass is a shower door: smooth and milky, blurred past any shape, so the
    picture behind it is only a tint. */
 html[data-wallpaper][data-tone="light"] {

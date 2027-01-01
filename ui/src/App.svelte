@@ -1116,7 +1116,7 @@
            pane stay mounted as tabs change and the pane opens or closes. -->
       {#if paneKey || pageStage}
         <div class="stagerow">
-          <div class="stage-card sheet" class:home-open={overArt}>
+          <div class="stage-card sheet">
             {#if pageStage}
             <div class="page-host">
               {#key tab.id}
@@ -1459,10 +1459,6 @@
     transition:
       background-color var(--dur-slow) var(--ease-even),
       border-color var(--dur-slow) var(--ease-even);
-  }
-  /* On Home over a wallpaper, let the crisp picture show through the card frame until focus dims it. */
-  .stage-card.home-open {
-    background: transparent;
   }
   .session {
     position: relative;
