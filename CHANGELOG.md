@@ -6,6 +6,13 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+- Dynamic Main and Side workspace: drag tabs between Main and Side, swap panes with `Ctrl+Shift+X` or the side handle, right-click any tab to move, swap, or close others, and double-click the side handle to maximize or restore.
+- Launch Browser, Files, or Terminal directly from the Home screen as full Main tabs, and collapse narrow tab icons cleanly until hovered.
+- Model capability hover cards in the model picker showing provider, context size, and Image, PDF, Audio, Video, Reasoning, and Tools support.
+- Inline subagent progress widgets inside the thread with one-click side-pane peek, and collapsible helper subsessions in the Sessions manager (`Ctrl+P`) that surface automatically when searching.
+- Markdown passage highlighting with inline notes and quick Edit/Preview in the file reader, plus cleaner Plan view, minimal Queued prompt cards, and shorter, quieter desktop notifications (10-word cap, silent on quick runs and child helpers).
+- Fixed Antigravity Omnibar plan limit rings, rewind resetting session status cleanly so the next message sends immediately, side-by-side image alignment, and OpenCode parallel sessions using ephemeral ports (`--port 0`).
+
 ## 2.1.6 (2026-12-31)
 
 - Agents can wait for a pull request to merge, for CI, or for any command to succeed. Parzi does the watching and wakes the agent, so a long wait no longer breaks off, and waits for GitHub go on after a restart.

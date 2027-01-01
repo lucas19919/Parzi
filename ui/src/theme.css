@@ -291,7 +291,7 @@ input[type="color"] { background: transparent; border-radius: var(--radius-ctl);
 /* The small icon button at the end of a row. */
 .mini-btn {
   flex: none; width: var(--h-sm); height: var(--h-sm); display: inline-flex; align-items: center; justify-content: center;
-  padding: 0; background: none; border-radius: var(--radius-sm); color: var(--muted); cursor: pointer;
+  padding: 0; background: none; border-radius: var(--radius-ctl); color: var(--muted); cursor: pointer;
 }
 .mini-btn:hover { background: var(--press); color: var(--text); }
 /* A small menu in a popup: one row per choice, the current one marked. */

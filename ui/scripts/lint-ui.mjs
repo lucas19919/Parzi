@@ -1,5 +1,6 @@
 import { readFile, writeFile } from "node:fs/promises";
-import { checkUrl } from "lintapple";
+import { checkInteractions, checkPage, validatePolicy } from "lintapple";
+import { launchBrowser } from "./browser.mjs";
 
 const BASE = process.env.PARZI_UI_URL ?? "http://localhost:1420/mock.html";
 const VIEWS = ["home", "session", "request", "question", "approval", "manager", "settings", "setup", "page"];
@@ -47,22 +48,59 @@ const jsonAt = args.indexOf("--json");
 const jsonPath = jsonAt >= 0 ? args.splice(jsonAt, 2)[1] : "";
 const views = args.length ? args : VIEWS;
 
-const policy = JSON.parse(await readFile(new URL("../ui-policy.json", import.meta.url), "utf8"));
+const rawPolicy = JSON.parse(await readFile(new URL("../ui-policy.json", import.meta.url), "utf8"));
+const policy = validatePolicy(rawPolicy);
 const all = [];
 let failed = false;
-for (const view of views) {
-  const interactions = STATES[view] ? { states: STATES[view] } : undefined;
-  let report;
-  try {
-    report = await checkUrl(`${BASE}?${QUERY[view] ?? `view=${view}`}`, policy, { ready: "html[data-app-ready]", interactions });
-  } catch (e) {
-    failed = true;
-    console.log(`${view}: check did not finish: ${e.message}`);
-    continue;
+
+async function checkView(browser, url, interactions) {
+  const timeout = 15000;
+  const findings = [];
+  let stateNames = [];
+  for (const viewport of policy.viewports) {
+    for (const colorScheme of policy.colorSchemes) {
+      const context = await browser.newContext({ viewport, colorScheme, reducedMotion: "reduce", locale: "en-US", timezoneId: "UTC", deviceScaleFactor: 1 });
+      try {
+        const page = await context.newPage();
+        page.setDefaultTimeout(timeout);
+        const response = await page.goto(url, { waitUntil: "load", timeout });
+        if (response && !response.ok()) throw new Error(`Page returned HTTP ${response.status()} at ${response.url()}.`);
+        await page.locator("html[data-app-ready]").waitFor({ state: "visible" });
+        const result = await checkPage(page, policy);
+        const states = [{ name: "initial" }];
+        const viewFindings = result.findings.map((f) => ({ ...f, state: "initial" }));
+        if (interactions !== undefined) {
+          const interaction = await checkInteractions(page, interactions, policy, { timeout });
+          viewFindings.push(...interaction.findings);
+          states.push(...interaction.states);
+        }
+        if (!stateNames.length) stateNames = states.map((s) => s.name);
+        findings.push(...viewFindings.map((f) => ({ ...f, viewport, colorScheme })));
+      } finally {
+        await context.close();
+      }
+    }
   }
-  for (const f of report.findings) all.push({ view, ...f });
-  const states = report.runs[0]?.states.map((s) => s.name).join(", ");
-  console.log(`${view}: ${report.findings.length} findings (${states})`);
+  return { findings, stateNames };
+}
+
+const browser = await launchBrowser();
+try {
+  for (const view of views) {
+    const interactions = STATES[view] ? { states: STATES[view] } : undefined;
+    let report;
+    try {
+      report = await checkView(browser, `${BASE}?${QUERY[view] ?? `view=${view}`}`, interactions);
+    } catch (e) {
+      failed = true;
+      console.log(`${view}: check did not finish: ${e.message}`);
+      continue;
+    }
+    for (const f of report.findings) all.push({ view, ...f });
+    console.log(`${view}: ${report.findings.length} findings (${report.stateNames.join(", ")})`);
+  }
+} finally {
+  await browser.close();
 }
 
 const byRule = new Map();

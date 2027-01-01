@@ -610,6 +610,37 @@
     }
   }
 
+  function closeOtherMainTabs(id: string) {
+    const others = stripTabs.filter((t) => t.id !== id).map((t) => t.id);
+    selectTab(id);
+    for (const other of others) closeTab(other);
+    selectTab(id);
+  }
+
+  async function closeOtherSideItems(id: string) {
+    pickTab(id);
+    await tick();
+    const others = pane.items.filter((i) => i.id !== id).map((i) => i.id);
+    for (const other of others) paneClose(other);
+    pickPane(id);
+  }
+
+  async function swapMainTab(id: string) {
+    if ($activeId !== id) {
+      selectTab(id);
+      await tick();
+    }
+    swapMainAndSide();
+  }
+
+  async function swapSideItem(id: string) {
+    if (pane.active !== id) {
+      pickTab(id);
+      await tick();
+    }
+    swapMainAndSide();
+  }
+
   function swapMainAndSide() {
     const M = tab;
     const S = paneActive;
@@ -1076,6 +1107,7 @@
       activeTabId={$activeId}
       {threads}
       {liveModel}
+      canSwap={canSwapWorkspace}
       on:select={(e) => selectTab(e.detail.id)}
       on:close={(e) => closeTab(e.detail.id)}
       on:move={(e) => moveStripTab(e.detail.id, e.detail.to)}
@@ -1083,6 +1115,8 @@
       on:manager={toggleManager}
       on:settings={toggleSettings}
       on:dockSide={(e) => dockMainToSide(e.detail.id)}
+      on:swap={(e) => void swapMainTab(e.detail.id)}
+      on:closeOthers={(e) => closeOtherMainTabs(e.detail.id)}
       paneSpan={paneShown ? paneSpan : 0}
       {paneKey}
     >
@@ -1092,11 +1126,14 @@
         pages={panePages}
         hasInfo={paneHasInfo}
         infoCount={familyActive}
+        canSwap={canSwapWorkspace}
         on:pick={(e) => pickTab(e.detail.id)}
         on:close={(e) => paneClose(e.detail.id)}
         on:launcher={() => paneNewTab()}
         on:reorder={(e) => paneReorder(e.detail.id, e.detail.to)}
         on:moveToMain={(e) => moveSideToMain(e.detail.id)}
+        on:swap={(e) => void swapSideItem(e.detail.id)}
+        on:closeOthers={(e) => void closeOtherSideItems(e.detail.id)}
       />
     </TopBar>
   {/if}

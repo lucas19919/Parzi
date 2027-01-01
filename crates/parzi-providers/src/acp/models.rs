@@ -159,11 +159,21 @@ fn listed_models(session: &Value) -> Vec<ModelInfo> {
             name: name.unwrap_or(id).to_string(),
             is_default: current == Some(id),
             efforts: default_efforts(),
-            context_limit: if is_gemini { Some(1_000_000) } else if is_claude { Some(200_000) } else { None },
+            context_limit: if is_gemini {
+                Some(1_000_000)
+            } else if is_claude {
+                Some(200_000)
+            } else {
+                None
+            },
             images: (is_gemini || is_claude).then_some(true),
             pdf: (is_gemini || is_claude).then_some(true),
-            audio: is_gemini.then_some(true).or_else(|| is_claude.then_some(false)),
-            video: is_gemini.then_some(true).or_else(|| is_claude.then_some(false)),
+            audio: is_gemini
+                .then_some(true)
+                .or_else(|| is_claude.then_some(false)),
+            video: is_gemini
+                .then_some(true)
+                .or_else(|| is_claude.then_some(false)),
             reasoning: (is_gemini || is_claude).then_some(true),
             tools: Some(true),
             ..Default::default()

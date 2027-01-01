@@ -8,12 +8,14 @@
   import { crossDragOver, overSideDrop, pressDrag, tabDragStarted, tabRelease, type PressDrag } from "./gestures";
   import { sessionMarks } from "./activity";
   import { tooltip } from "./tooltip";
+  import { popover } from "./popover";
 
   export let tabs: Tab[] = [];
   export let activeTabId = "";
   export let threads: { id: string; model: string }[] = [];
   export let liveModel = "";
   export let paneOpen = false;
+  export let canSwap = false;
 
   function sessionMark(tab: Tab, activeId: string, live: string, list: { id: string; model: string }[]) {
     if (tab.kind !== "session") return "";
@@ -29,7 +31,59 @@
     move: { id: string; to: number };
     newTab: void;
     dockSide: { id: string };
+    swap: { id: string };
+    closeOthers: { id: string };
   }>();
+
+  let menu: { id: string; left: number; top: number } | null = null;
+  let menuEl: HTMLDivElement | null = null;
+
+  const blankHome = (t: Tab) => t.kind === "session" && !t.sessionId && !t.filePath;
+  const swappable = (t: Tab) =>
+    (t.kind === "session" && (!!t.sessionId || !!t.filePath || !!t.doc)) ||
+    t.kind === "page" ||
+    (t.kind === "artifact" && !!t.doc) ||
+    t.kind === "files" ||
+    (t.kind === "terminal" && !!t.terminalId);
+
+  function menuActions(t: Tab): { id: string; label: string }[] {
+    const out: { id: string; label: string }[] = [];
+    if (tabs.length > 1 && !blankHome(t)) out.push({ id: "dock", label: "Move to side pane" });
+    if (canSwap && swappable(t)) out.push({ id: "swap", label: "Swap with side pane" });
+    out.push({ id: "close", label: "Close" });
+    if (tabs.length > 1) out.push({ id: "others", label: "Close other tabs" });
+    return out;
+  }
+
+  function runMenu(action: string, id: string) {
+    menu = null;
+    if (action === "dock") dispatch("dockSide", { id });
+    else if (action === "swap") dispatch("swap", { id });
+    else if (action === "close") dispatch("close", { id });
+    else if (action === "others") dispatch("closeOthers", { id });
+  }
+
+  function openMenu(e: MouseEvent, t: Tab) {
+    const count = menuActions(t).length;
+    const width = 200;
+    const height = count * 24 + 10;
+    menu = {
+      id: t.id,
+      left: Math.max(8, Math.min(e.clientX, window.innerWidth - width - 8)),
+      top: Math.max(8, Math.min(e.clientY, window.innerHeight - height - 8)),
+    };
+    void tick().then(() => menuEl?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus());
+  }
+
+  function onMenuKey(e: KeyboardEvent) {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault();
+    const items = Array.from(menuEl?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []);
+    if (!items.length) return;
+    const at = items.indexOf(document.activeElement as HTMLButtonElement);
+    const next = (at + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+    items[next]?.focus();
+  }
 
   let strip: HTMLElement;
   let availW = 0;
@@ -196,6 +250,7 @@
       <div
         class="pick"
         role="tab"
+        on:contextmenu|preventDefault={(e) => openMenu(e, tab)}
         tabindex="0"
         aria-selected={tab.id === activeTabId}
         title={tab.kind === "page" ? tab.url || tab.title : markTitle(tab.title, tab.sessionId)}
@@ -240,7 +295,63 @@
   <Icon name="plus" />
 </button>
 
+{#if menu}
+  {@const target = tabs.find((t) => t.id === menu?.id)}
+  {@const items = target ? menuActions(target) : []}
+  {#if target && items.length}
+    <div
+      class="ctx-menu menu-pop"
+      bind:this={menuEl}
+      style="left:{menu.left}px;top:{menu.top}px;"
+      role="menu"
+      tabindex="-1"
+      aria-label="Tab menu"
+      use:popover={{ anchor: null, close: () => (menu = null) }}
+      on:keydown={onMenuKey}
+    >
+      {#each items as item (item.id)}
+        <button class="ctx-item" class:danger={item.id === "close"} role="menuitem" on:click={() => runMenu(item.id, target.id)}>{item.label}</button>
+      {/each}
+    </div>
+  {/if}
+{/if}
+
 <style>
+  .ctx-menu {
+    position: fixed;
+    z-index: var(--z-pop);
+    width: auto;
+    min-width: 180px;
+    padding: var(--space);
+    background: var(--surface-raised);
+    border: 1px solid var(--edge);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-float);
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+  .ctx-item {
+    height: var(--h-sm);
+    padding: 0 calc(var(--space) * 2);
+    border-radius: var(--radius-ctl);
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-size: var(--fs-sm);
+    font-weight: 400;
+    display: flex;
+    align-items: center;
+    gap: calc(var(--space) * 2);
+    text-align: left;
+    cursor: pointer;
+  }
+  .ctx-item:hover {
+    background: var(--hover);
+  }
+  .ctx-item.danger:hover {
+    color: var(--bad);
+  }
   .tabs {
     position: relative;
     display: flex;

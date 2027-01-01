@@ -46,9 +46,17 @@ test("a file needs Parzi, text does not", () => {
   assert.equal(requestNotice("The name", "text").reply, "Your answer");
 });
 
-test("an end says how, and the reply's start without its marks", () => {
+test("an end says how, and the reply's start without its marks, capped to 10 words", () => {
   assert.deepEqual(endedNotice("done", "**Fixed** the [test](x.ts)\nand `more`").lines, ["Finished", "Fixed the test and more"]);
   assert.deepEqual(endedNotice("done", "").lines, ["Finished"]);
+  assert.deepEqual(
+    endedNotice("done", "One two three four five six seven eight nine ten eleven twelve.").lines,
+    ["Finished", "One two three four five six seven eight nine ten…"],
+  );
+  assert.deepEqual(
+    endedNotice("done", "Built the sidebar. Here is a huge second paragraph with lots of detail.").lines,
+    ["Finished", "Built the sidebar."],
+  );
   assert.equal(clip("a".repeat(10), 5), "aaaa…");
 });
 

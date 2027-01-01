@@ -10,7 +10,8 @@
     "test": "node --test tests/*.test.ts",
     "lint:ui": "node scripts/lint-ui.mjs",
     "lint:tokens": "node scripts/lint-tokens.mjs",
-    "lint:radii": "node scripts/lint-radii.mjs"
+    "lint:radii": "node scripts/lint-radii.mjs",
+    "snap": "node scripts/snap.mjs"
   },
   "dependencies": {
     "@fontsource/inter": "^5.3.0",

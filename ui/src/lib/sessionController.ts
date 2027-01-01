@@ -910,6 +910,9 @@ async function announce(session: string, what: string, n: News) {
   if (needs) ring(false);
 }
 
+/** Minimum run duration (ms) before a normal "Finished" desktop notification fires. */
+const QUIET_DONE_MS = 10_000;
+
 /** A run ended for good: no queued message follows it, and no helper of
  *  this session works on, whose end will wake it again. */
 async function announceEnd(session: string, end: "done" | "failed" | "paused", error: string) {
@@ -919,7 +922,12 @@ async function announceEnd(session: string, end: "done" | "failed" | "paused", e
   // Its last words are on the session once the list is read again.
   await refreshThreads();
   if (isWorking(s.sends, session)) return;
-  const said = get(threadList).find((t) => t.id === session)?.last_run?.summary ?? "";
+  const meta = get(threadList).find((t) => t.id === session);
+  // Child subsessions report back to their parent; keep desktop notifications quiet on normal completion.
+  if (end === "done" && meta?.parent_id) return;
+  // Skip noisy "Finished" desktop notifications for quick turns under 10 seconds.
+  if (end === "done" && meta?.last_run?.ms && meta.last_run.ms < QUIET_DONE_MS) return;
+  const said = meta?.last_run?.summary ?? "";
   const what = end === "done" ? "finished" : end === "paused" ? "paused at its spending limit" : "stopped with an error";
   await announce(session, what, { news: end === "done" ? "done" : "problem", away: endedNotice(end, end === "failed" ? error || said : end === "done" ? said : "") });
 }

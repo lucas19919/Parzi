@@ -20,11 +20,7 @@ const CLICKS = {
   setup: [2, 3].map((i) => `header .page-tabs > :nth-child(${i})`),
 };
 
-const { chromium } = await import(process.env.PLAYWRIGHT ?? "playwright").catch(async () => {
-  const { execSync } = await import("node:child_process");
-  const root = execSync("npm root -g").toString().trim();
-  return import(`${root}/playwright/index.mjs`);
-});
+import { launchBrowser } from "./browser.mjs";
 
 function check() {
   const probe = document.createElement("i");
@@ -66,7 +62,7 @@ function check() {
       found.push(`${name(el)} ${Math.round(r.width)}x${Math.round(r.height)}: a control has a ${rounded.find((c) => c !== ctl)}px corner, use --radius-ctl`);
     }
     // The open tab in the title bar sits on the wallpaper like the card under it, with the card's edge.
-    if (control && r.height <= tall && !el.matches(".topbar :is(.tab, .info-tab).active")) {
+    if (control && r.height <= tall && !el.matches(".topbar :is(.tab, .info-tab, .info).active")) {
       const seen = (c) => c && c !== "transparent" && !/,\s*0\)$/.test(c) && !/\/\s*0\)$/.test(c);
       const all = ["Top", "Right", "Bottom", "Left"].every((s) => parseFloat(cs[`border${s}Width`]) > 0 && cs[`border${s}Style`] !== "none" && seen(cs[`border${s}Color`]));
       const ring = /(^|,\s*)(inset )?[^,]*0px 0px 0px 1px/.test(cs.boxShadow) && cs.boxShadow !== "none";
@@ -79,7 +75,7 @@ function check() {
   return found;
 }
 
-const browser = await chromium.launch();
+const browser = await launchBrowser();
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 const problems = new Set();
 for (const [view, query] of Object.entries(VIEWS)) {

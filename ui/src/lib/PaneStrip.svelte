@@ -13,6 +13,7 @@
   /** A session's pane has the pinned Session tab; Home's and a file's don't. */
   export let hasInfo = true;
   export let infoCount = 0;
+  export let canSwap = false;
 
   const dispatch = createEventDispatcher<{
     pick: { id: string };
@@ -20,6 +21,8 @@
     launcher: void;
     reorder: { id: string; to: number };
     moveToMain: { id: string };
+    swap: { id: string };
+    closeOthers: { id: string };
   }>();
 
   $: pageOf = (id: string) => pages.find((t) => t.id === id);
@@ -47,11 +50,14 @@
     {items}
     active={pane.active}
     {pages}
+    {canSwap}
     on:pick={(e) => dispatch("pick", e.detail)}
     on:close={(e) => dispatch("close", e.detail)}
     on:launcher={() => dispatch("launcher")}
     on:reorder={(e) => dispatch("reorder", e.detail)}
     on:moveToMain={(e) => dispatch("moveToMain", e.detail)}
+    on:swap={(e) => dispatch("swap", e.detail)}
+    on:closeOthers={(e) => dispatch("closeOthers", e.detail)}
   />
 </div>
 

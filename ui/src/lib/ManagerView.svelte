@@ -99,9 +99,43 @@
   })();
 
   $: q = query.trim().toLowerCase();
+  let expanded = new Set<string>();
+
+  $: childrenOf = (() => {
+    const m = new Map<string, SessionMeta[]>();
+    for (const t of threads) {
+      if (t.status === "draft" || !t.parent_id || !byId.has(t.parent_id)) continue;
+      const rootId = topOf(t).id;
+      if (rootId === t.id) continue;
+      const list = m.get(rootId) ?? [];
+      list.push(t);
+      m.set(rootId, list);
+    }
+    for (const list of m.values()) list.sort((a, b) => (Date.parse(b.updated) || 0) - (Date.parse(a.updated) || 0));
+    return m;
+  })();
+
+  const matchesQ = (t: SessionMeta, needle: string): boolean =>
+    !needle || t.title.toLowerCase().includes(needle) || placeOf(t).toLowerCase().includes(needle) || (t.cwd ?? "").toLowerCase().includes(needle);
+
+  $: kidsView = (parentId: string): { open: boolean; all: SessionMeta[]; vis: SessionMeta[] } => {
+    const all = childrenOf.get(parentId) ?? [];
+    const matching = q ? all.filter((k) => matchesQ(k, q)) : all;
+    const auto = q ? matching.length > 0 : false;
+    const open = expanded.has(parentId) || auto;
+    return { open, all, vis: open ? (q && auto ? matching : all) : [] };
+  };
+
+  function toggleKids(parentId: string) {
+    const next = new Set(expanded);
+    if (next.has(parentId)) next.delete(parentId);
+    else next.add(parentId);
+    expanded = next;
+  }
+
   $: shown = tops
     .filter((t) => !only || projectOf(t) === only)
-    .filter((t) => !q || t.title.toLowerCase().includes(q) || placeOf(t).toLowerCase().includes(q) || (t.cwd ?? "").toLowerCase().includes(q))
+    .filter((t) => !q || matchesQ(t, q) || (childrenOf.get(t.id) ?? []).some((k) => matchesQ(k, q)))
     .map((t) => ({ ...t, at: Date.parse(t.updated) || 0, mark: marks.get(t.id) ?? ("" as Mark) }))
     .sort((a, b) => b.at - a.at);
   // Pinned sessions stay together at the top, whatever they are doing:
@@ -113,8 +147,8 @@
     { label: "Working", items: loose.filter((t) => t.mark === "running") },
     ...byDay(loose.filter((t) => !t.mark)),
   ].filter((g) => g.items.length);
-  $: flat = groups.flatMap((g) => g.items);
-  $: if (pick >= flat.length) pick = Math.max(0, flat.length - 1);
+  $: flatIds = groups.flatMap((g) => g.items.flatMap((s) => [s.id, ...kidsView(s.id).vis.map((k) => k.id)]));
+  $: if (pick >= flatIds.length) pick = Math.max(0, flatIds.length - 1);
   // A new search starts at the top.
   $: q, only, (pick = 0);
 
@@ -142,12 +176,18 @@
   async function onKey(e: KeyboardEvent) {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
-      pick = Math.max(0, Math.min(flat.length - 1, pick + (e.key === "ArrowDown" ? 1 : -1)));
+      pick = Math.max(0, Math.min(flatIds.length - 1, pick + (e.key === "ArrowDown" ? 1 : -1)));
       await tick();
       list?.querySelector(".sess.on")?.scrollIntoView({ block: "nearest" });
-    } else if (e.key === "Enter" && flat[pick]) {
+    } else if (e.key === "ArrowRight" && flatIds[pick] && childrenOf.get(flatIds[pick])?.length) {
       e.preventDefault();
-      dispatch("openSession", { id: flat[pick].id });
+      if (!expanded.has(flatIds[pick])) toggleKids(flatIds[pick]);
+    } else if (e.key === "ArrowLeft" && flatIds[pick] && expanded.has(flatIds[pick])) {
+      e.preventDefault();
+      toggleKids(flatIds[pick]);
+    } else if (e.key === "Enter" && flatIds[pick]) {
+      e.preventDefault();
+      dispatch("openSession", { id: flatIds[pick] });
     }
   }
 </script>
@@ -205,55 +245,113 @@
             {@const prog = progressOf(s)}
             {@const place = !only ? placeOf(s) : ""}
             {@const when = whenOf(s)}
-            <div class="sess" class:on={flat[pick]?.id === s.id}>
-              <button
-                class="row-main"
-                title={s.title}
-                on:click={() => dispatch("openSession", { id: s.id })}
-                on:mouseenter={() => (pick = flat.indexOf(s))}
-              >
-                <span class="lead" use:tooltip={nameOf(agent)}>
-                  {#if s.mark === "running"}
-                    <span class="spinner" aria-label="Working" role="img" />
-                  {:else if s.mark === "waiting"}
-                    <span class="wait-dot" aria-label="Waiting for you" role="img" />
-                  {:else if hasMark(agent)}
-                    <ProviderLogo provider={agent} size={14} mono />
-                  {:else}
-                    <Icon name="chat" />
+            {@const kv = kidsView(s.id)}
+            <div class="sess" class:on={flatIds[pick] === s.id}>
+              <div class="row-wrap">
+                <button
+                  class="row-main"
+                  title={s.title}
+                  on:click={() => dispatch("openSession", { id: s.id })}
+                  on:mouseenter={() => (pick = flatIds.indexOf(s.id))}
+                >
+                  <span class="lead" use:tooltip={nameOf(agent)}>
+                    {#if s.mark === "running"}
+                      <span class="spinner" aria-label="Working" role="img" />
+                    {:else if s.mark === "waiting"}
+                      <span class="wait-dot" aria-label="Waiting for you" role="img" />
+                    {:else if hasMark(agent)}
+                      <ProviderLogo provider={agent} size={14} mono />
+                    {:else}
+                      <Icon name="chat" />
+                    {/if}
+                  </span>
+                  <span class="name">{s.title || "Untitled session"}</span>
+                  {#if detail}
+                    <span class="detail">{detail}</span>
                   {/if}
-                </span>
-                <span class="name">{s.title || "Untitled session"}</span>
-                {#if detail}
-                  <span class="detail">{detail}</span>
-                {/if}
-                <span class="meta">
-                  {#if prog}<span class="prog">{prog}</span>{/if}
-                  {#if place}<span class="place">{place}</span>{/if}
-                  {#if when}<span class="when">{when}</span>{/if}
-                </span>
-              </button>
-              <span class="acts">
-                <button
-                  class="icon-btn act pin"
-                  class:on={s.pinned}
-                  use:tooltip={s.pinned ? "Unpin" : "Pin to top"}
-                  aria-label={`${s.pinned ? "Unpin" : "Pin"} ${s.title || "session"}`}
-                  aria-pressed={s.pinned}
-                  on:click={() => dispatch("pinSession", { id: s.id, pinned: !s.pinned })}
-                >
-                  <Icon name="pin" size={12} />
+                  <span class="meta">
+                    {#if prog}<span class="prog">{prog}</span>{/if}
+                    {#if place}<span class="place">{place}</span>{/if}
+                    {#if when}<span class="when">{when}</span>{/if}
+                  </span>
                 </button>
+                <span class="acts">
+                  <button
+                    class="icon-btn act pin"
+                    class:on={s.pinned}
+                    use:tooltip={s.pinned ? "Unpin" : "Pin to top"}
+                    aria-label={`${s.pinned ? "Unpin" : "Pin"} ${s.title || "session"}`}
+                    aria-pressed={s.pinned}
+                    on:click={() => dispatch("pinSession", { id: s.id, pinned: !s.pinned })}
+                  >
+                    <Icon name="pin" size={12} />
+                  </button>
+                  <button
+                    class="icon-btn act x"
+                    use:tooltip={"Delete session"}
+                    aria-label={`Delete ${s.title || "session"}`}
+                    on:click={() => dispatch("deleteSession", { id: s.id })}
+                  >
+                    <Icon name="trash" size={12} />
+                  </button>
+                </span>
+              </div>
+              {#if kv.all.length}
                 <button
-                  class="icon-btn act x"
-                  use:tooltip={"Delete session"}
-                  aria-label={`Delete ${s.title || "session"}`}
-                  on:click={() => dispatch("deleteSession", { id: s.id })}
+                  class="kids-btn"
+                  aria-expanded={kv.open}
+                  aria-label={`${kv.open ? "Collapse" : "Expand"} ${kv.all.length} helper${kv.all.length === 1 ? "" : "s"} for ${s.title || "session"}`}
+                  on:click={() => toggleKids(s.id)}
                 >
-                  <Icon name="trash" size={12} />
+                  <Icon name={kv.open ? "chevDown" : "chevRight"} size={12} />
+                  <span>{kv.all.length} {kv.all.length === 1 ? "helper" : "helpers"}</span>
                 </button>
-              </span>
+              {/if}
             </div>
+            {#if kv.vis.length}
+              <div class="kids-list">
+                {#each kv.vis as kid (kid.id)}
+                  {@const ka = agentOf(kid)}
+                  {@const krow = { ...kid, at: Date.parse(kid.updated) || 0, mark: ownMark(kid, $sessionMarks) }}
+                  {@const kdetail = detailOf(krow)}
+                  <div class="sess child" class:on={flatIds[pick] === kid.id}>
+                    <div class="row-wrap">
+                      <button
+                        class="row-main child-row"
+                        title={kid.title}
+                        on:click={() => dispatch("openSession", { id: kid.id })}
+                        on:mouseenter={() => (pick = flatIds.indexOf(kid.id))}
+                      >
+                        <span class="lead" use:tooltip={nameOf(ka)}>
+                          {#if krow.mark === "running"}
+                            <span class="spinner" aria-label="Working" role="img" />
+                          {:else if krow.mark === "waiting"}
+                            <span class="wait-dot" aria-label="Waiting for you" role="img" />
+                          {:else if hasMark(ka)}
+                            <ProviderLogo provider={ka} size={14} mono />
+                          {:else}
+                            <Icon name="bot" size={12} />
+                          {/if}
+                        </span>
+                        <span class="name">{kid.title || "Untitled session"}</span>
+                        {#if kdetail}<span class="detail">{kdetail}</span>{/if}
+                        <span class="meta"><span class="when">{whenOf(krow)}</span></span>
+                      </button>
+                      <span class="acts">
+                        <button
+                          class="icon-btn act x"
+                          use:tooltip={"Delete session"}
+                          aria-label={`Delete ${kid.title || "helper"}`}
+                          on:click={() => dispatch("deleteSession", { id: kid.id })}
+                        >
+                          <Icon name="trash" size={12} />
+                        </button>
+                      </span>
+                    </div>
+                  </div>
+                {/each}
+              </div>
+            {/if}
           {/each}
         </div>
       </section>
@@ -383,6 +481,47 @@
   .sess.on {
     background: var(--hover);
   }
+  .row-wrap {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+  }
+  .kids-btn {
+    flex: none;
+    height: var(--h-sm);
+    margin-right: var(--space);
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space);
+    padding: 0 calc(var(--space) * 2);
+    border-radius: var(--radius-ctl);
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: var(--fs-xs);
+    cursor: pointer;
+  }
+  .kids-btn:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
+  .kids-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space);
+    margin-left: calc(var(--space) * 6);
+    padding-left: calc(var(--space) * 3);
+    border-left: 1px solid var(--edge);
+  }
+  .sess.child .child-row {
+    height: var(--h-sm);
+  }
+  .sess.child .name {
+    font-size: var(--fs-sm);
+    font-weight: 400;
+  }
   .row-main {
     flex: 1;
     min-width: 0;
@@ -471,12 +610,12 @@
   .act {
     transition: background var(--dur) ease, color var(--dur) ease;
   }
-  .sess:hover .meta,
-  .sess:focus-within .meta {
+  .row-wrap:hover .meta,
+  .row-wrap:focus-within .meta {
     opacity: 0;
   }
-  .sess:hover .acts,
-  .sess:focus-within .acts {
+  .row-wrap:hover .acts,
+  .row-wrap:focus-within .acts {
     opacity: 1;
     pointer-events: auto;
   }

@@ -206,7 +206,9 @@ fn antigravity() -> Vec<UsageWindow> {
     .unwrap_or_default();
     // The summary names only some groups; Gemini's own quota is per model in
     // the catalog the ACP server reads.
-    let has_gemini = out.iter().any(|w| w.models.iter().any(|m| m.contains("gemini")));
+    let has_gemini = out
+        .iter()
+        .any(|w| w.models.iter().any(|m| m.contains("gemini")));
     if !has_gemini {
         let mut gem = antigravity_post(
             "https://daily-cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels",
@@ -246,10 +248,8 @@ fn base_model_id(id: &str) -> String {
     lower
 }
 
-/// Gemini's 5-hour quota from the model catalog. When every Gemini model shares
-/// one pool, emits one `["gemini"]` window; when models carry distinct pools
-/// (for instance Neon vs Flash), emits one window per distinct pool scoped to
-/// the models in that pool.
+/// Gemini's 5-hour quota from the model catalog, grouped by distinct quota pool
+/// (single `["gemini"]` window when all Gemini models share one pool).
 fn gemini_windows(v: &Value) -> Vec<UsageWindow> {
     let Some(models) = v.get("models").and_then(Value::as_object) else {
         return vec![];
@@ -272,38 +272,52 @@ fn gemini_windows(v: &Value) -> Vec<UsageWindow> {
     if entries.is_empty() {
         return vec![];
     }
+    struct QuotaPool {
+        key: (i64, Option<u64>),
+        left: f64,
+        resets_at: Option<u64>,
+        ids: Vec<String>,
+    }
     // Group models that share the same quota state (rounded percent + reset minute).
-    let mut pools: Vec<((i64, Option<u64>), f64, Option<u64>, Vec<String>)> = Vec::new();
+    let mut pools: Vec<QuotaPool> = Vec::new();
     for (id, left, resets_at) in entries {
-        let key = (((1.0 - left) * 1000.0).round() as i64, resets_at.map(|t| t / 60));
-        if let Some(pool) = pools.iter_mut().find(|p| p.0 == key) {
-            pool.1 = pool.1.min(left);
-            pool.2 = match (pool.2, resets_at) {
+        let key = (
+            ((1.0 - left) * 1000.0).round() as i64,
+            resets_at.map(|t| t / 60),
+        );
+        if let Some(pool) = pools.iter_mut().find(|p| p.key == key) {
+            pool.left = pool.left.min(left);
+            pool.resets_at = match (pool.resets_at, resets_at) {
                 (Some(a), Some(b)) => Some(a.min(b)),
                 (a, b) => a.or(b),
             };
-            if !pool.3.contains(&id) {
-                pool.3.push(id);
+            if !pool.ids.contains(&id) {
+                pool.ids.push(id);
             }
         } else {
-            pools.push((key, left, resets_at, vec![id]));
+            pools.push(QuotaPool {
+                key,
+                left,
+                resets_at,
+                ids: vec![id],
+            });
         }
     }
     if pools.len() == 1 {
-        let (_, left, resets_at, _) = pools.remove(0);
-        let mut w = window("Session", (1.0 - left) * 100.0, resets_at);
+        let pool = pools.remove(0);
+        let mut w = window("Session", (1.0 - pool.left) * 100.0, pool.resets_at);
         w.models = vec!["gemini".into()];
         return vec![w];
     }
     // Multiple distinct Gemini pools: keep each pool scoped to its models (sorted
     // so output is deterministic), and emit the most-used first.
-    pools.sort_by(|a, b| a.1.total_cmp(&b.1).then_with(|| a.3.cmp(&b.3)));
+    pools.sort_by(|a, b| a.left.total_cmp(&b.left).then_with(|| a.ids.cmp(&b.ids)));
     pools
         .into_iter()
-        .map(|(_, left, resets_at, mut ids)| {
-            ids.sort();
-            let mut w = window("Session", (1.0 - left) * 100.0, resets_at);
-            w.models = ids;
+        .map(|mut pool| {
+            pool.ids.sort();
+            let mut w = window("Session", (1.0 - pool.left) * 100.0, pool.resets_at);
+            w.models = pool.ids;
             w
         })
         .collect()

@@ -26,6 +26,16 @@ export function clip(text: string, max: number): string {
   return t.length <= max ? t : `${t.slice(0, max - 1).trimEnd()}…`;
 }
 
+/** First sentence (or clause) capped to `maxWords` words so OS notifications stay crisp. */
+export function clipWords(text: string, maxWords = 10): string {
+  const cleaned = text.replace(/\s+/g, " ").trim();
+  if (!cleaned) return "";
+  const first = cleaned.split(/(?<=[.!?])\s+/)[0] ?? cleaned;
+  const words = first.split(" ").filter(Boolean);
+  if (words.length <= maxWords) return clip(first, 96);
+  return `${words.slice(0, maxWords).join(" ").replace(/[,;:\-]+$/, "")}…`;
+}
+
 export function approvalNotice(call: ApprovalCall): NoticeText {
   const label = call.label ? call.label.charAt(0).toLowerCase() + call.label.slice(1) : `use ${call.name}`;
   const first = `Wants to ${call.action || label}`;
@@ -61,7 +71,7 @@ export function terminalNotice(what: string): NoticeText {
 
 export function endedNotice(end: "done" | "failed" | "paused", about: string): NoticeText {
   const first = end === "done" ? "Finished" : end === "paused" ? "Paused at its spending limit" : "Stopped with an error";
-  return { lines: [first, clip(plain(about), 160)].filter(Boolean), buttons: [] };
+  return { lines: [first, clipWords(plain(about), 10)].filter(Boolean), buttons: [] };
 }
 
 /** Markdown's marks say nothing in a notification. */

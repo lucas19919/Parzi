@@ -23,6 +23,7 @@
   /** What the pane belongs to (a tab): its tabs fade in and out as the pane
    *  slides on the same tab, and come and go at once on a change of tab. */
   export let paneKey = "";
+  export let canSwap = false;
 
   let endWidth = 0;
   // Held while the strip fades out, so it keeps its place instead of folding.
@@ -44,6 +45,8 @@
     manager: void;
     settings: void;
     dockSide: { id: string };
+    swap: { id: string };
+    closeOthers: { id: string };
   }>();
 </script>
 
@@ -73,11 +76,14 @@
         {threads}
         {liveModel}
         paneOpen={paneSpan > 0}
+        {canSwap}
         on:select={(e) => dispatch("select", e.detail)}
         on:close={(e) => dispatch("close", e.detail)}
         on:move={(e) => dispatch("move", e.detail)}
         on:newTab={() => dispatch("newTab")}
         on:dockSide={(e) => dispatch("dockSide", e.detail)}
+        on:swap={(e) => dispatch("swap", e.detail)}
+        on:closeOthers={(e) => dispatch("closeOthers", e.detail)}
       />
   </div>
 

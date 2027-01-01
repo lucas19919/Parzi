@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { createEventDispatcher, onMount } from "svelte";
+  import { createEventDispatcher, onMount, tick } from "svelte";
   import Icon from "./Icon.svelte";
   import ProviderLogo from "./ProviderLogo.svelte";
   import { hasMark } from "./providerMarks";
@@ -12,11 +12,13 @@
   import { sessionMarks } from "./activity";
   import { threadList } from "./sessionController";
   import { tooltip } from "./tooltip";
+  import { popover } from "./popover";
 
   /** The side pane's tabs: its sessions, pages, files and New tabs, then + for a New tab. */
   export let items: PaneItem[] = [];
   export let active = "";
   export let pages: Tab[] = [];
+  export let canSwap = false;
 
   const dispatch = createEventDispatcher<{
     pick: { id: string };
@@ -24,7 +26,51 @@
     launcher: void;
     reorder: { id: string; to: number };
     moveToMain: { id: string };
+    swap: { id: string };
+    closeOthers: { id: string };
   }>();
+
+  let menu: { id: string; left: number; top: number } | null = null;
+  let menuEl: HTMLDivElement | null = null;
+
+  function menuActions(item: PaneItem): { id: string; label: string }[] {
+    const out: { id: string; label: string }[] = [];
+    if (item.kind !== "new") out.push({ id: "main", label: "Move to main" });
+    if (canSwap && item.kind !== "new" && item.kind !== "plan" && item.kind !== "agent") out.push({ id: "swap", label: "Swap with main" });
+    out.push({ id: "close", label: "Close" });
+    if (items.length > 1) out.push({ id: "others", label: "Close other tabs" });
+    return out;
+  }
+
+  function runMenu(action: string, id: string) {
+    menu = null;
+    if (action === "main") dispatch("moveToMain", { id });
+    else if (action === "swap") dispatch("swap", { id });
+    else if (action === "close") dispatch("close", { id });
+    else if (action === "others") dispatch("closeOthers", { id });
+  }
+
+  function openMenu(e: MouseEvent, item: PaneItem) {
+    const count = menuActions(item).length;
+    const width = 200;
+    const height = count * 24 + 10;
+    menu = {
+      id: item.id,
+      left: Math.max(8, Math.min(e.clientX, window.innerWidth - width - 8)),
+      top: Math.max(8, Math.min(e.clientY, window.innerHeight - height - 8)),
+    };
+    void tick().then(() => menuEl?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus());
+  }
+
+  function onMenuKey(e: KeyboardEvent) {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault();
+    const list = Array.from(menuEl?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []);
+    if (!list.length) return;
+    const at = list.indexOf(document.activeElement as HTMLButtonElement);
+    const next = (at + (e.key === "ArrowDown" ? 1 : -1) + list.length) % list.length;
+    list[next]?.focus();
+  }
 
   $: pageOf = (id: string) => pages.find((t) => t.id === id);
   $: metaById = new Map($threadList.map((t) => [t.id, t]));
@@ -155,7 +201,7 @@
     use:pressDrag={drag(item.id)}
     on:auxclick={(e) => e.button === 1 && dispatch("close", { id: item.id })}
   >
-    <button class="pick" role="tab" aria-selected={item.id === active} title={t?.url || item.path || (mark ? `${titleOf(item)} · ${MARK_WORDS[mark]}` : titleOf(item))} on:click={() => onPick(item.id)}>
+    <button class="pick" role="tab" aria-selected={item.id === active} title={t?.url || item.path || (mark ? `${titleOf(item)} · ${MARK_WORDS[mark]}` : titleOf(item))} on:click={() => onPick(item.id)} on:contextmenu|preventDefault={(e) => openMenu(e, item)}>
       <!-- A New tab is only its words: it is not anything yet. -->
       {#if item.kind !== "new"}
       <span class="kind" class:is-busy={busy}>
@@ -184,7 +230,63 @@
   <Icon name="plus" />
 </button>
 
+{#if menu}
+  {@const target = items.find((i) => i.id === menu?.id)}
+  {@const actions = target ? menuActions(target) : []}
+  {#if target && actions.length}
+    <div
+      class="ctx-menu menu-pop"
+      bind:this={menuEl}
+      style="left:{menu.left}px;top:{menu.top}px;"
+      role="menu"
+      tabindex="-1"
+      aria-label="Side pane tab menu"
+      use:popover={{ anchor: null, close: () => (menu = null) }}
+      on:keydown={onMenuKey}
+    >
+      {#each actions as action (action.id)}
+        <button class="ctx-item" class:danger={action.id === "close"} role="menuitem" on:click={() => runMenu(action.id, target.id)}>{action.label}</button>
+      {/each}
+    </div>
+  {/if}
+{/if}
+
 <style>
+  .ctx-menu {
+    position: fixed;
+    z-index: var(--z-pop);
+    width: auto;
+    min-width: 180px;
+    padding: var(--space);
+    background: var(--surface-raised);
+    border: 1px solid var(--edge);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-float);
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+  .ctx-item {
+    height: var(--h-sm);
+    padding: 0 calc(var(--space) * 2);
+    border-radius: var(--radius-ctl);
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-size: var(--fs-sm);
+    font-weight: 400;
+    display: flex;
+    align-items: center;
+    gap: calc(var(--space) * 2);
+    text-align: left;
+    cursor: pointer;
+  }
+  .ctx-item:hover {
+    background: var(--hover);
+  }
+  .ctx-item.danger:hover {
+    color: var(--bad);
+  }
   .tab {
     flex: 0 1 auto;
     min-width: 72px;

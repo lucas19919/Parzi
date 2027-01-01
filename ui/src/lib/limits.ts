@@ -12,10 +12,7 @@ function matchesModel(id: string, word: string): boolean {
   return parts.length > 1 && parts.every((p) => nId.includes(p));
 }
 
-/** The plan limits that apply to `model` ("antigravity/gemini-4-neon"): every
- *  window, less those scoped to other models (Opus-only, Claude/GPT-only).
- *  When `model` names only a provider ("antigravity"), pass `defaultId` so its
- *  default model's scoped windows still show. */
+/** The plan limits for `model` (falls back to `defaultId` when `model` is provider-only). */
 export function limitsFor(windows: UsageWindow[], model: string, defaultId = ""): UsageWindow[] {
   const raw = model.split("/").slice(1).join("/") || "";
   const id = (raw || defaultId).toLowerCase();

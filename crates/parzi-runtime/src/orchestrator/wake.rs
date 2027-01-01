@@ -69,18 +69,15 @@ pub(crate) fn report(child: &SessionMeta, stopped: bool, cap: usize) -> String {
             p.items.len()
         ));
     }
-    if let Some(sum) = o.map(|o| o.summary.trim()).filter(|s| !s.is_empty()) {
-        out.push('\n');
-        out.push_str(&one_line(sum, 600));
-    }
+    let mut tail = String::new();
     if let Some(o) = o.filter(|o| !o.files.is_empty()) {
         let names: Vec<&str> = o.files.iter().take(8).map(|f| f.path.as_str()).collect();
         let more = o.files.len() - names.len() + o.files_more;
-        out.push_str(&format!("\nFiles: {}", names.join(", ")));
+        tail.push_str(&format!("\nFiles: {}", names.join(", ")));
         if more > 0 {
-            out.push_str(&format!(" (+{more} more)"));
+            tail.push_str(&format!(" (+{more} more)"));
         }
-        out.push('.');
+        tail.push('.');
     }
     if let Some(o) = o.filter(|o| !o.checks.is_empty()) {
         let words: Vec<String> = o
@@ -91,12 +88,21 @@ pub(crate) fn report(child: &SessionMeta, stopped: bool, cap: usize) -> String {
                 format!("{} {how}", one_line(&c.cmd, 60))
             })
             .collect();
-        out.push_str(&format!("\nChecks: {}.", words.join(", ")));
+        tail.push_str(&format!("\nChecks: {}.", words.join(", ")));
     }
     if !child.branch.is_empty() {
-        out.push_str(&format!("\nBranch: {}.", child.branch));
+        tail.push_str(&format!("\nBranch: {}.", child.branch));
     }
     let more = format!("\nMore: session.read {}", child.id);
+    if let Some(sum) = o.map(|o| o.summary.trim()).filter(|s| !s.is_empty()) {
+        let fixed = out.chars().count() + tail.chars().count() + more.chars().count() + 1;
+        let sum_room = cap.saturating_sub(fixed).min(600);
+        if sum_room >= 24 {
+            out.push('\n');
+            out.push_str(&one_line(sum, sum_room));
+        }
+    }
+    out.push_str(&tail);
     let room = cap.saturating_sub(more.chars().count());
     format!("{}{more}", clip(&out, room))
 }
