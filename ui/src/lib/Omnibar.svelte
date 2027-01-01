@@ -564,7 +564,6 @@
     flex-direction: column;
     gap: calc(var(--space) * 3);
     padding: calc(var(--space) * 3) var(--inset);
-    box-shadow: var(--shadow-sheet);
   }
   /* What is dragged over the window lands here. */
   .box.taking {

@@ -4,11 +4,9 @@
   import { createEventDispatcher } from "svelte";
   import { fly } from "svelte/transition";
   import Icon from "./Icon.svelte";
-  import type { IconName } from "./icons";
   import { tooltip } from "./tooltip";
 
   export let label: string;
-  export let icon: IconName = "arrowLeft";
   /** The button's slide: none with reduced motion. */
   export let motion: { duration: number; easing?: (t: number) => number };
 
@@ -23,7 +21,7 @@
     transition:fly|global={{ x: 28, ...motion }}
     on:click={() => dispatch("back")}
   >
-    <Icon name={icon} />
+    <Icon name="arrowLeft" />
   </button>
 </div>
 

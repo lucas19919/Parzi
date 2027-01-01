@@ -1192,13 +1192,6 @@
                   {motion}
                   on:back={() => (coverOn ? clearCover() : parent && openSession(parent.id))}
                 />
-              {:else if !fileTab && !coverOn && hasSession}
-                <BackCorner
-                  label="Move to side pane (Ctrl+Shift+M)"
-                  icon="panelRight"
-                  {motion}
-                  on:back={() => dockMainToSide(tab.id, true)}
-                />
               {/if}
             {#if coverOn && cover}
               <StageCover

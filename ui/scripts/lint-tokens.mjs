@@ -37,7 +37,7 @@ const PALETTE = new Set([
   ...["text", "muted", "faint", "outline", "edge"], // inks and the line
   ...["accent", "on-accent", "mark", "link", "ok", "bad"], // the accent, links and the two states
   ...["auto-card", "auto-raised", "auto-outline"], // what a theme leaves empty
-  ...["surface", "surface-raised", "surface-hover", "well", "rim", "scrim", "shadow-float", "shadow-sheet", "shadow-knob"], // glass and depth
+  ...["surface", "surface-raised", "surface-hover", "well", "rim", "scrim", "shadow-float", "shadow-knob"], // glass and depth
 ]);
 // Colours that are data: the wallpaper's own, and the one a person picks for a project.
 const OWN_COLOURS = new Set(["lib/DefaultArt.svelte", "lib/ProjectIcon.svelte", "lib/settings/ProjectIconMenu.svelte"]);
@@ -96,7 +96,7 @@ for (const file of styled) {
     }
   }
   for (const m of css.matchAll(/(?:^|[;{\s])box-shadow\s*:\s*([^;]+);/g)) {
-    if (!/^(none( !important)?|var\(--shadow-(float|sheet|knob)\)|inset .*)$/s.test(m[1].trim())) problems.push(`${rel}: box-shadow: ${m[1].trim()}`);
+    if (!/^(none( !important)?|var\(--shadow-(float|knob)\)|inset .*)$/s.test(m[1].trim())) problems.push(`${rel}: box-shadow: ${m[1].trim()}`);
   }
   if (/[^-]backdrop-filter\s*:\s*var\(--blur\)/.test(css) && !BLURS.has(rel)) {
     problems.push(`${rel}: backdrop-filter by hand (use .glass or .float)`);
