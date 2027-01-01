@@ -2714,7 +2714,7 @@ dependencies = [
 
 [[package]]
 name = "parzi-app"
-version = "2.2.2"
+version = "2.2.3"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2743,7 +2743,7 @@ dependencies = [
 
 [[package]]
 name = "parzi-core"
-version = "2.2.2"
+version = "2.2.3"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -2759,7 +2759,7 @@ dependencies = [
 
 [[package]]
 name = "parzi-providers"
-version = "2.2.2"
+version = "2.2.3"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -2777,7 +2777,7 @@ dependencies = [
 
 [[package]]
 name = "parzi-runtime"
-version = "2.2.2"
+version = "2.2.3"
 dependencies = [
  "anyhow",
  "async-trait",

@@ -6,6 +6,8 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+## 2.2.3 (2027-01-01)
+
 - Added a Back button in the file viewer header (both Main file tabs and side-pane files) beside "Open in file explorer".
 - Refreshed the Parzi app icon, favicons, and site mark to the new Split Frame Minimal Block logo (warm ivory main bar and terracotta side-pane bowl on matte obsidian).
 - Fixed inline subagent rows for Antigravity and native subagents: read PascalCase `Role`/`Prompt`/`TypeName`/`Model` fields (falling back to a short prompt summary) and inherit the parent session's provider logo and model when the subagent uses the default/inherited model.
