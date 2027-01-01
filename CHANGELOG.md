@@ -6,6 +6,8 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+## 2.2.1 (2027-01-01)
+
 - Stripped the floating swap button and tooltip from the side pane notch so only the quiet handle stays (swap remains on `Ctrl+Shift+X` and tab right-click).
 - Added Back buttons on Main Terminal, Files, and Browser tabs so you can return cleanly to New session, and stopped stale terminal tabs from persisting across restarts.
 - Fixed Antigravity provider icons breaking across the window when tabs collapsed in the top bar (switched monochrome Antigravity mark to a clean single vector path and scoped SVG IDs per instance).
