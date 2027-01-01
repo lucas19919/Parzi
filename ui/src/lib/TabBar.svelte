@@ -48,7 +48,7 @@
 
   function menuActions(t: Tab): { id: string; label: string }[] {
     const out: { id: string; label: string }[] = [];
-    if (tabs.length > 1 && !blankHome(t)) out.push({ id: "dock", label: "Move to side pane" });
+    if (!blankHome(t)) out.push({ id: "dock", label: "Move to side pane" });
     if (canSwap && swappable(t)) out.push({ id: "swap", label: "Swap with side pane" });
     out.push({ id: "close", label: "Close" });
     if (tabs.length > 1) out.push({ id: "others", label: "Close other tabs" });

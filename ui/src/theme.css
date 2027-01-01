@@ -63,6 +63,7 @@
   /* Behind something that floats, and the two shadows: a menu or a toast, and a small knob. */
   --scrim: rgb(0 0 0 / 0.6);
   --shadow-float: 0 8px 24px color-mix(in srgb, var(--scrim) 60%, transparent);
+  --shadow-sheet: 0 4px 24px color-mix(in srgb, var(--scrim) 44%, transparent), 0 1px 3px color-mix(in srgb, var(--scrim) 28%, transparent);
   --shadow-knob: 0 1px 3px color-mix(in srgb, var(--scrim) 60%, transparent);
 
   --space: 4px;
@@ -134,12 +135,6 @@ html[data-wallpaper] {
   --rim: transparent;
   --well: color-mix(in srgb, var(--text) 5%, transparent);
   --blur: blur(18px) saturate(1.2);
-}
-html[data-wallpaper] .shell.on-home .stage-card.sheet {
-  background: color-mix(in srgb, var(--card) 42%, transparent);
-}
-html[data-wallpaper][data-tone="light"] .shell.on-home .stage-card.sheet {
-  background: color-mix(in srgb, var(--card) 52%, transparent);
 }
 /* On a light theme the glass is a shower door: smooth and milky, blurred past any shape, so the
    picture behind it is only a tint. */
@@ -268,6 +263,7 @@ input[type="color"] { background: transparent; border-radius: var(--radius-ctl);
 .sheet {
   background: var(--surface); border: 1px solid var(--rim); border-bottom: none;
   border-radius: var(--radius) var(--radius) 0 0;
+  box-shadow: var(--shadow-sheet);
 }
 /* A tab in the window's top bar. The open one is a piece of the sheet. */
 .top-tab {

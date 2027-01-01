@@ -69,6 +69,7 @@
   import { covered, setOverlay } from "./lib/overlay";
 
   import { deskRows } from "./lib/desk";
+  import { rise, sink } from "./lib/rise";
   import { appActions, onKey, shortcut, type CommandHost } from "./lib/commands";
   import { announce, answerProposal, bindSessionHost, clearFinishedSessions, compact, dropQueued, fillDraft, keepDraft, moveQueued, noteBranch, noteThreads, permissionMode, persistDrafts, pinSession, relocated, remove, resumeQueue, retryLast, rewindTo, send, sendHeldNow, sendReply, session, settle, showDraft, showSession, sideTask, startDraft, stop, threadList, unhold } from "./lib/sessionController";
 
@@ -327,6 +328,17 @@
   $: paneDrawer = isNarrow && mode === "docked";
   $: paneMax = mode === "maximized";
   $: infoShown = paneShown && paneShowingInfo;
+  // Home with the pane folded: no card, only the composer on the picture.
+  $: bareStage = tab.kind === "session" && !sessionHasInfo && (!paneShown || paneDrawer);
+  // Leaving a card for bare Home, the card slides back down.
+  let stageCard: HTMLElement | null = null;
+  let stageWas = { bare: bareStage, page: pageStage };
+  $: stageMoves(bareStage, pageStage);
+  function stageMoves(bare: boolean, page: boolean) {
+    const was = stageWas;
+    stageWas = { bare, page };
+    if (bare && !was.bare && !was.page && stageCard) sink(stageCard);
+  }
   $: activePaneWidth = paneShowingInfo ? $infoWidth : $paneWidth;
   // The pane's left edge, from the window's right: its width, the card's border and margin.
   $: paneSpan = (paneDrawer ? Math.min(activePaneWidth, innerWidth - DRAWER_ROOM) : activePaneWidth) + 1 + 8;
@@ -468,22 +480,46 @@
     });
   }
 
-  function dockMainToSide(tabId: string) {
+  function dockMainToSide(tabId: string, preferNew = false) {
     const t = stripTabs.find((x) => x.id === tabId);
     if (!t) return;
-    if (stripTabs.length <= 1) {
-      toast("Keep at least one tab in the main bar.");
+    const dockable =
+      (t.kind === "session" && !!t.sessionId) ||
+      ((t.kind === "session" || t.kind === "artifact") && !!(t.filePath || t.doc)) ||
+      t.kind === "page" ||
+      t.kind === "files" ||
+      (t.kind === "terminal" && !!t.terminalId);
+    if (!dockable) {
+      toast("Only a session, file, or page tab can move to the side pane.");
       return;
     }
+    const blankHome = (x: Tab) => x.id !== t.id && x.kind === "session" && !x.sessionId && !x.filePath;
     let hostId = "";
-    if (t.id !== $activeId) {
+    let focusNew = false;
+    if (t.id !== $activeId && !preferNew) {
       hostId = canHostPane(tab) ? tab.id : (stripTabs.find((x) => x.id !== t.id && canHostPane(x))?.id ?? "");
       if (hostId && hostId !== tab.id) selectTab(hostId);
     } else {
-      const idx = stripTabs.findIndex((x) => x.id === t.id);
-      const nb = stripTabs.slice(idx + 1).find(canHostPane) ?? stripTabs.slice(0, idx).reverse().find(canHostPane) ?? stripTabs[idx + 1] ?? stripTabs[idx - 1];
-      hostId = nb?.id ?? "";
-      if (hostId) selectTab(hostId);
+      const existingHome = stripTabs.find(blankHome);
+      if (preferNew || stripTabs.length <= 1 || existingHome) {
+        if (existingHome) {
+          hostId = existingHome.id;
+          selectTab(hostId);
+        } else {
+          const fresh = sessionTab();
+          fresh.cwd = t.cwd || folder || undefined;
+          fresh.composer = ensureComposer(fresh.composer);
+          $tabs = [...$tabs, fresh];
+          hostId = fresh.id;
+          selectTab(hostId);
+        }
+        focusNew = true;
+      } else {
+        const idx = stripTabs.findIndex((x) => x.id === t.id);
+        const nb = stripTabs.slice(idx + 1).find(canHostPane) ?? stripTabs.slice(0, idx).reverse().find(canHostPane) ?? stripTabs[idx + 1] ?? stripTabs[idx - 1];
+        hostId = nb?.id ?? "";
+        if (hostId) selectTab(hostId);
+      }
     }
     if (!hostId || hostId === t.id) return;
 
@@ -510,10 +546,8 @@
     } else if (t.kind === "terminal" && t.terminalId) {
       panePut(hostId, { id: `term-${t.terminalId}`, kind: "terminal", terminal: t.terminalId, title: t.title });
       dropMainRecord(t.id);
-    } else {
-      toast("Only a session, file, or page tab can move to the side pane.");
-      return;
     }
+    if (focusNew) void tick().then(() => omnibar?.focus());
   }
 
   function moveSideToMain(itemId: string) {
@@ -940,6 +974,7 @@
     newSession: () => newSession(),
     nextWaiting,
     swapMainAndSide: () => swapMainAndSide(),
+    dockToSide: () => dockMainToSide($activeId, true),
     hasSession: () => hasSession,
     infoShown: () => infoShown,
     openPage: (url) => openPage(url),
@@ -1116,7 +1151,7 @@
            pane stay mounted as tabs change and the pane opens or closes. -->
       {#if paneKey || pageStage}
         <div class="stagerow">
-          <div class="stage-card sheet">
+          <div class="stage-card" class:sheet={!bareStage} class:bare={bareStage} bind:this={stageCard} use:rise={{ bare: bareStage, page: pageStage }}>
             {#if pageStage}
             <div class="page-host">
               {#key tab.id}
@@ -1156,6 +1191,13 @@
                   label={coverOn ? "Back" : `Back to ${parent?.title || "Untitled"}`}
                   {motion}
                   on:back={() => (coverOn ? clearCover() : parent && openSession(parent.id))}
+                />
+              {:else if !fileTab && !coverOn && hasSession}
+                <BackCorner
+                  label="Move to side pane (Ctrl+Shift+M)"
+                  icon="panelRight"
+                  {motion}
+                  on:back={() => dockMainToSide(tab.id, true)}
                 />
               {/if}
             {#if coverOn && cover}
@@ -1253,7 +1295,7 @@
               maxWidth={paneShowingInfo ? INFO_MAX : PANE_MAX}
               open={paneShown}
               maximized={paneMax}
-              joined={true}
+              joined={!bareStage}
               handle={paneHere}
               drawer={isNarrow && !paneMax}
               key={paneKey}
@@ -1447,7 +1489,7 @@
     min-height: 0;
     display: flex;
   }
-  /* One steady card for Home, sessions, and side pane: never slides up or down, only shifts glass. */
+  /* One big card for the session and its side pane, split inside by a quiet hairline. */
   .stage-card {
     position: relative;
     flex: 1;
@@ -1456,9 +1498,24 @@
     display: flex;
     margin: 0 var(--gap);
     overflow: hidden;
-    transition:
-      background-color var(--dur-slow) var(--ease-even),
-      border-color var(--dur-slow) var(--ease-even);
+  }
+  /* Home: no card behind the composer, only the pane's own glass on the right. */
+  .stage-card.bare {
+    margin-left: 0;
+    margin-right: 0;
+  }
+  /* The copy that slides down as the card closes (rise.ts). */
+  .stagerow > :global(.stage-card.sinking) {
+    position: absolute;
+    z-index: 1;
+    margin: 0;
+    pointer-events: none;
+  }
+  .stagerow > :global(.stage-card.sinking *) {
+    animation: none !important;
+    transition: none !important;
+    /* Real heights at once, not estimates: it is scrolled to where the card was. */
+    content-visibility: visible !important;
   }
   .session {
     position: relative;

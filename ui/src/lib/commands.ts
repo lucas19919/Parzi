@@ -39,6 +39,7 @@ export interface CommandHost {
   /** Goes to the next session that waits for the person, or ended unseen; false when none does. */
   nextWaiting(): boolean;
   swapMainAndSide(): void;
+  dockToSide(): void;
   // For the named actions:
   hasSession(): boolean;
   infoShown(): boolean;
@@ -65,6 +66,7 @@ export function shortcut(name: string, h: CommandHost): boolean {
   else if (name === "ctrl+shift+t") reopenClosed();
   else if (name === "ctrl+shift+n") h.nextWaiting();
   else if (name === "ctrl+shift+x") h.swapMainAndSide();
+  else if (name === "ctrl+shift+m") h.dockToSide();
   else if (name === "f11") void h.setImmersive(!h.immersive());
   else if (name === "ctrl+l") {
     if (h.tab().kind === "page") {
