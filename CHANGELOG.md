@@ -6,6 +6,9 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+- Moved Session info out of the pinned sidebar tab into a regular closeable `Session` app in the side pane launcher (still opens with `Ctrl+J`), so sessions start clean and full-width with no forced sidebar.
+- Made chat text calmer and easier to scan: tighter editorial column width (`704px`), airier `1.7` line height, softer body ink with crisp headings and bold lead-ins, quieter list markers and `Worked` fold lines, and wider spacing between turns.
+- Smoothed scrolling and motion: throttled scroll follower measurement with `requestAnimationFrame` and cached footer padding, and tightened sheet/pane slide transitions.
 - Simplified inline subagent rows to a single thin full-width bar (provider logo and title on the left, model name and arrow on the right, click anywhere to open in the side pane), unified in-thread widget fills and margins (`--well`, full column width), and removed the scroll-to-bottom button above the composer.
 
 ## 2.2.1 (2027-01-01)

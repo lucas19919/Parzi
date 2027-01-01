@@ -1,7 +1,7 @@
 /** Transition lengths for Svelte transitions in script, matching the CSS tokens. */
 export const DUR = 140;
-export const MOVE = 280;
-export const SLOW = 480;
+export const MOVE = 220;
+export const SLOW = 340;
 /** A block sliding open: a move. */
 export const SLIDE = MOVE;
 

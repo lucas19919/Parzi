@@ -18,6 +18,7 @@
   export let items: PaneItem[] = [];
   export let active = "";
   export let pages: Tab[] = [];
+  export let infoCount = 0;
   export let canSwap = false;
 
   const dispatch = createEventDispatcher<{
@@ -35,8 +36,8 @@
 
   function menuActions(item: PaneItem): { id: string; label: string }[] {
     const out: { id: string; label: string }[] = [];
-    if (item.kind !== "new") out.push({ id: "main", label: "Move to main" });
-    if (canSwap && item.kind !== "new" && item.kind !== "plan" && item.kind !== "agent") out.push({ id: "swap", label: "Swap with main" });
+    if (item.kind !== "new" && item.kind !== "info") out.push({ id: "main", label: "Move to main" });
+    if (canSwap && item.kind !== "new" && item.kind !== "plan" && item.kind !== "agent" && item.kind !== "info") out.push({ id: "swap", label: "Swap with main" });
     out.push({ id: "close", label: "Close" });
     if (items.length > 1) out.push({ id: "others", label: "Close other tabs" });
     return out;
@@ -78,6 +79,7 @@
     if (item.kind === "session") return (item.session && metaById.get(item.session)?.title) || item.title || "Session";
     if (item.kind === "files") return "Files";
     if (item.kind === "plan") return "Plan";
+    if (item.kind === "info") return "Session";
     if (item.kind === "chat") return (item.session && metaById.get(item.session)?.title) || item.title || "Side chat";
     if (item.kind === "agent") return item.title || "Subagent";
     if (item.kind === "terminal") return item.title || "Terminal";
@@ -86,7 +88,7 @@
     return pageOf(item.id)?.title || "New page";
   }
   function iconOf(item: PaneItem): IconName {
-    return item.kind === "session" ? "chat" : item.kind === "files" ? "folder" : item.kind === "file" ? "file" : item.kind === "plan" ? "plan" : item.kind === "chat" ? "chat" : item.kind === "agent" ? "bot" : item.kind === "terminal" ? "terminal" : "globe";
+    return item.kind === "session" ? "chat" : item.kind === "files" ? "folder" : item.kind === "file" ? "file" : item.kind === "plan" ? "plan" : item.kind === "info" ? "panel" : item.kind === "chat" ? "chat" : item.kind === "agent" ? "bot" : item.kind === "terminal" ? "terminal" : "globe";
   }
   const MARK_WORDS: Record<string, string> = { waiting: "waiting for you", running: "working", done: "finished", failed: "failed" };
   let broken = new Set<string>();
@@ -234,7 +236,7 @@
       </span>
       {/if}
       <span class="title">{titleOf(item)}</span>
-      {#if mark && mark !== "running"}<span class="dot {mark}" aria-hidden="true" />{/if}
+      {#if mark && mark !== "running"}<span class="dot {mark}" aria-hidden="true" />{:else if item.kind === "info" && infoCount > 0 && item.id !== active}<span class="dot" aria-hidden="true" />{/if}
     </button>
     <button class="x" tabindex="-1" aria-label="Close {titleOf(item)}" on:click={() => dispatch("close", { id: item.id })}>
       <Icon name="close" size={12} />

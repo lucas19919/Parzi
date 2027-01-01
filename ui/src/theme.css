@@ -79,13 +79,13 @@
 
   /* Two line heights: labels and notes in the interface, and text to read. */
   --lh: 1.45;
-  --lh-read: 1.65;
+  --lh-read: 1.7;
 
   --font: "Inter";
   --font-size: 14px;
   --mono: "JetBrains Mono";
   --mono-size: 13px;
-  --read: 772px;
+  --read: 704px;
   /* A thread ends this far above the foot of its card, behind the composer, so no text shows
      under it. */
   --tuck: calc(var(--space) * 7);
@@ -99,8 +99,8 @@
   --icon-inset: calc(var(--space) * 0.75);
   --dur-fast: 60ms;
   --dur: 140ms;
-  --dur-move: 280ms;
-  --dur-slow: 480ms;
+  --dur-move: 220ms;
+  --dur-slow: 340ms;
   --disabled: 0.5;
 
   --h-sm: 24px;
@@ -569,8 +569,9 @@ button.info-line.row:hover { background: var(--hover); }
 
 .thread-col { line-height: var(--lh-read); font-size: var(--fs-base); }
 .msg { line-height: var(--lh-read); user-select: text; }
+.thread-col .msg:not(.bubble) { color: color-mix(in srgb, var(--text) 88%, var(--muted)); }
 .msg li::marker { font-variant-numeric: lining-nums tabular-nums; }
-.msg p { margin: 0 0 1em; }
+.msg p { margin: 0 0 1.05em; }
 .msg p:last-child { margin-bottom: 0; }
 /* Lays out only the visible blocks of a long turn. The clip margin lets tall inline math reach
    past its line. */
@@ -579,7 +580,7 @@ button.info-line.row:hover { background: var(--hover); }
   contain-intrinsic-size: auto 3em;
   overflow-clip-margin: 1em;
 }
-.msg h1, .msg h2, .msg h3, .msg h4, .msg h5, .msg h6 { font-weight: 600; letter-spacing: -0.01em; margin: 1.6em 0 0.5em; scroll-margin-top: calc(var(--space) * 3); border-radius: var(--radius-sm); }
+.msg h1, .msg h2, .msg h3, .msg h4, .msg h5, .msg h6 { color: var(--text); font-weight: 600; letter-spacing: -0.012em; margin: 1.75em 0 0.55em; scroll-margin-top: calc(var(--space) * 3); border-radius: var(--radius-sm); }
 .msg .heading-target { animation: heading-flash 1200ms ease-out; }
 @keyframes heading-flash {
   0% { background: var(--mark); }
@@ -594,10 +595,10 @@ button.info-line.row:hover { background: var(--hover); }
   color: var(--on-accent);
 }
 .msg > :is(h1, h2, h3, h4, h5, h6, figure):first-child { margin-top: 0; }
-.msg h1 { font-size: 1.35em; }
-.msg h2 { font-size: 1.18em; }
-.msg h3, .msg h4, .msg h5, .msg h6 { font-size: 1.04em; }
-.msg strong { font-weight: 600; }
+.msg h1 { font-size: 1.32em; }
+.msg h2 { font-size: 1.14em; }
+.msg h3, .msg h4, .msg h5, .msg h6 { font-size: 1.02em; }
+.msg strong { color: var(--text); font-weight: 600; }
 
 a, a:hover { color: var(--link); }
 .msg a { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, var(--link) 50%, transparent); }
@@ -620,7 +621,7 @@ a, a:hover { color: var(--link); }
 .msg a.file-ref:hover {
   background: var(--top);
 }
-.msg :not(pre) > code { background: var(--well); border-radius: var(--radius-sm); padding: 0.1em 0.35em; font-family: var(--mono); font-size: 0.88em; }
+.msg :not(pre) > code { background: var(--well); border-radius: var(--radius-sm); padding: 0.12em 0.4em; font-family: var(--mono); font-size: 0.86em; color: var(--text); }
 /* Math a touch larger than the text around it, and room for full-size
    fractions in a line (md.ts readableTex). */
 .msg .katex { font-size: 1.12em; color: var(--text); }
@@ -754,9 +755,9 @@ a, a:hover { color: var(--link); }
 }
 .msg a.cite:hover { background: var(--hover); color: var(--link); }
 .msg blockquote { margin: 1em 0; padding: 0 0 0 calc(var(--space) * 3); border-left: 2px solid var(--edge); color: var(--muted); }
-.msg ul, .msg ol { margin: 0.75em 0; padding-left: calc(var(--space) * 6); }
-.msg li { margin: 0.4em 0; }
-.msg li::marker { color: var(--muted); }
+.msg ul, .msg ol { margin: 0.75em 0 1.05em; padding-left: calc(var(--space) * 6); }
+.msg li { margin: 0.45em 0; }
+.msg li::marker { color: var(--faint); }
 .msg hr { border: none; border-top: 1px solid var(--edge); margin: 1em 0; }
 .msg img { max-width: 100%; border-radius: var(--radius); cursor: zoom-in; }
 .msg a img { cursor: pointer; }

@@ -82,7 +82,7 @@
   let error = "";
   let root: HTMLElement;
   let scroller: HTMLElement | null = null;
-  const follow = follower(() => {});
+  const follow = follower();
   let omnibar: Omnibar;
 
   const draftKey = sideDraftKey(id);

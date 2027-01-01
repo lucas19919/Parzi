@@ -94,17 +94,25 @@ export function follower(onBelow?: (below: boolean) => void): Follower {
 
   function attach(node: HTMLElement) {
     el = node;
-    const roomOf = (): Room => ({ width: node.clientWidth, foot: footOf(node) });
+    let cachedFoot = footOf(node);
+    const roomOf = (): Room => ({ width: node.clientWidth, foot: cachedFoot });
     let room = roomOf();
     let ended = false;
-    const seen = () => {
+    let scrollFrame = 0;
+    const measureScroll = () => {
+      scrollFrame = 0;
       if (el !== node) return;
       // Scrolled by the browser as the room changed: the observer, next, still has to know.
       if (!keepsEnd(true, room, roomOf())) ended = hidden(node) <= 2;
       look();
     };
+    const seen = () => {
+      if (el !== node || scrollFrame) return;
+      scrollFrame = requestAnimationFrame(measureScroll);
+    };
     const reach = () => el === node && release();
     const ro = new ResizeObserver(() => {
+      cachedFoot = footOf(node);
       const now = roomOf();
       const keep = keepsEnd(ended, room, now);
       room = now;
@@ -117,7 +125,7 @@ export function follower(onBelow?: (below: boolean) => void): Follower {
     ro.observe(node);
     const watchContent = () => {
       for (const child of Array.from(node.children)) ro.observe(child);
-      seen();
+      measureScroll();
     };
     watchContent();
     const mo = new MutationObserver(watchContent);
@@ -126,6 +134,7 @@ export function follower(onBelow?: (below: boolean) => void): Follower {
     for (const e of REACHES) node.addEventListener(e, reach, { passive: true });
     return {
       destroy() {
+        cancelAnimationFrame(scrollFrame);
         ro.disconnect();
         mo.disconnect();
         node.removeEventListener("scroll", seen);

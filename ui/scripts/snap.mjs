@@ -36,15 +36,9 @@ const SHOTS = {
   plan: {
     query: "view=session",
     async prepare(page) {
-      // Open the dedicated Plan view in the side pane when available.
-      const planBtn = page.locator('.pane .info-row, .pane button, .stage-card button').filter({ hasText: /^Plan$/ }).first();
-      if (await planBtn.isVisible().catch(() => false)) {
-        await planBtn.click();
-      } else {
-        await page.locator(".pane-strip .add").click().catch(() => {});
-        await page.waitForTimeout(200);
-        await page.locator(".pane .launch button").filter({ hasText: "Plan" }).first().click().catch(() => {});
-      }
+      await page.locator(".pane .edge").click();
+      await page.waitForTimeout(300);
+      await page.locator(".pane .launch button").filter({ hasText: "Plan" }).first().click();
       await page.waitForTimeout(350);
     },
   },

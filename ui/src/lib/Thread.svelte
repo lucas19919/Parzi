@@ -713,7 +713,7 @@
     height: calc(50cqh + var(--foot));
   }
   .turn + .turn {
-    margin-top: calc(var(--space) * 4);
+    margin-top: calc(var(--space) * 6);
   }
   /* Lines of text sit in from the composer's edges, as a reply's do (theme.css). */
   .work,

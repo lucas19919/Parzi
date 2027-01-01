@@ -10,7 +10,7 @@ import { bindPaneHooks, tabs } from "./tabStore";
 import { paneIdOf } from "./terminalRules";
 import { focusOn, opened as terminalOpened, terminalOf } from "./terminals";
 import {
-  EMPTY_PANE, INFO_TAB, gainedInfo, loadPanes, opened, paneMode, reordered, sessionPaneItem, toggledHome, toggledInfo, toggledPane,
+  EMPTY_PANE, INFO_TAB, loadPanes, opened, paneMode, reordered, sessionPaneItem, toggledInfo, toggledPane,
   withFront, withItem, withNewTab, withoutItem, withoutTerminals, type PaneItem, type PaneMode, type PaneState,
 } from "./sidePane";
 
@@ -21,13 +21,6 @@ export const panes = writable<Record<string, PaneState>>(loadPanes());
 /** Docs of the files open in panes, by item id. */
 export const paneDocs = writable<Record<string, ArtifactDoc>>({});
 
-function persistedFlag(key: string, fallback: boolean): Writable<boolean> {
-  const raw = readStore(key);
-  const s = writable(raw === null ? fallback : raw !== "0");
-  s.subscribe((v) => writeStore(key, v ? "1" : "0"));
-  return s;
-}
-
 function persistedWidth(key: string, fallback: number, min: number, max: number): Writable<number> {
   const n = parseInt(readStore(key) ?? "", 10);
   const s = writable(n >= min && n <= max ? n : fallback);
@@ -35,8 +28,6 @@ function persistedWidth(key: string, fallback: number, min: number, max: number)
   return s;
 }
 
-/** Whether Session info shows on a session that has not chosen for itself. */
-export const infoDefault = persistedFlag("parzi.info.open", true);
 export const paneWidth = persistedWidth("parzi.pane.width", 520, 300, 960);
 export const infoWidth = persistedWidth("parzi.info.width", 284, 220, 520);
 /** Room a drawer leaves at the stage's left, so the stage still shows beside it. */
@@ -78,25 +69,24 @@ function update(key: string, change: (p: PaneState) => PaneState) {
 }
 
 /** The pane's mode on tab `key`, as it shows now. */
-export function modeOf(key: string, hasInfo: boolean, quiet = false): PaneMode {
-  return paneMode(at(key), hasInfo, get(infoDefault) && !quiet);
+export function modeOf(key: string, hasInfo = false): PaneMode {
+  return paneMode(at(key), hasInfo, false);
 }
 
-function visible(key: string, hasInfo: boolean, quiet = key === ctx().key && !!ctx().quiet): boolean {
-  return modeOf(key, hasInfo, quiet) !== "closed";
+function visible(key: string, hasInfo = false): boolean {
+  return modeOf(key, hasInfo) !== "closed";
 }
 
 /** Runs a change to the pane in front and keeps focus where it can be used: into the pane when a
  *  shortcut opened it, back to the composer when the pane it was in folded away. */
 function change(next: (p: PaneState, shown: boolean) => PaneState, opts: { focus?: boolean } = {}) {
-  const { key, hasInfo, quiet } = ctx();
+  const { key, hasInfo } = ctx();
   if (!key) return;
   const was = visible(key, hasInfo);
   const before = at(key);
   const p = next(before, was);
   setPane(key, p);
   const now = visible(key, hasInfo);
-  if (hasInfo && !quiet && p.mode && p.mode !== "maximized" && p.mode !== before.mode) infoDefault.set(p.mode !== "closed");
   if (was && !now) void tick().then(restoreFocus);
   else if (now && opts.focus) void tick().then(focusPane);
 }
@@ -114,18 +104,17 @@ export function focusPane() {
   (field ?? card).focus();
 }
 
-/** Ctrl+B and the edge handle. A pane that only holds Session info (a page tab's) toggles that. */
+/** Ctrl+B and the edge handle: toggles the side pane. */
 export function togglePane(force?: boolean, opts: { focus?: boolean } = {}) {
   const c = ctx();
   if (!c.here) {
     if (c.hasInfo) change((p, shown) => toggledInfo(p, shown, force), opts);
     return;
   }
-  if (c.quiet) return change((p, shown) => toggledHome(p, shown, force), opts);
   change((p, shown) => toggledPane(p, shown, force), opts);
 }
 
-/** Ctrl+J: Session info where there is one, else the pane as Ctrl+B. */
+/** Ctrl+J: Session info sidebar app where available, else the pane as Ctrl+B. */
 export function toggleInfo(force?: boolean, opts: { focus?: boolean } = {}) {
   const c = ctx();
   if (!c.hasInfo) return togglePane(force, opts);
@@ -147,20 +136,6 @@ export function openPane(key: string) {
   update(key, opened);
 }
 
-/** A tab in front with Session info takes the info default as its own, so changing the default
- *  later only reaches sessions not yet shown. */
-export function paneMeetsInfo(key: string, became: boolean) {
-  if (!key) return;
-  const cur = at(key);
-  if (cur.items.length) return;
-  const p = became ? gainedInfo(cur) : cur;
-  if (p.mode) {
-    if (p !== at(key)) setPane(key, p);
-    return;
-  }
-  setPane(key, { ...p, mode: get(infoDefault) ? "docked" : "closed" });
-}
-
 export function pickPane(id: string, key = ctx().key) {
   update(key, (p) => ({ ...p, active: id }));
 }
@@ -177,10 +152,14 @@ function newPanePage(key: string, url: string, id?: string, owner: string | null
   return t;
 }
 
-/** Opens a page, the files list or the plan in the pane; picked from a New tab
- *  (from), it takes that tab's place. There is one files list and one plan. */
-export function paneAdd(kind: "browser" | "files" | "plan" | "chat", url = "", from = "", key = ctx().key) {
+/** Opens a page, files, plan, side chat, or Session info in the pane; picked from a New tab
+ *  (from), it takes that tab's place. */
+export function paneAdd(kind: "browser" | "files" | "plan" | "chat" | "info", url = "", from = "", key = ctx().key) {
   if (!key) return;
+  if (kind === "info") {
+    update(key, (p) => withItem(p, { id: INFO_TAB, kind: "info" }, { from }));
+    return;
+  }
   if (kind === "files" || kind === "plan") {
     const have = at(key).items.find((i) => i.kind === kind);
     update(key, (p) => withItem(p, have ?? { id: `${kind}-${Date.now().toString(36)}`, kind }, { from }));

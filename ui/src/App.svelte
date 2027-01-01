@@ -24,11 +24,11 @@
   import { bindMainComposer } from "./lib/composerQuotes";
   import { addQuote } from "./lib/quotes";
   import PaneStrip from "./lib/PaneStrip.svelte";
-  import { EMPTY_PANE, INFO_TAB, keepsPane, paneMode, savePanes, sessionPaneItem, type PaneItem } from "./lib/sidePane";
+  import { EMPTY_PANE, keepsPane, paneMode, savePanes, sessionPaneItem, type PaneItem } from "./lib/sidePane";
   import {
-    bindComposerFocus, infoDefault, infoWidth, narrow, notePaneView, openPane, paneAdd, paneClose,
+    bindComposerFocus, infoWidth, narrow, notePaneView, openPane, paneAdd, paneClose,
     paneDetach, paneDoc, paneFile, panePage, paneReorder, paneSession,
-    panePut, paneSubagent, paneContext, paneDocs, paneForgetTerminals, paneMeetsInfo, paneNewTab, paneOpenFile, panes,
+    panePut, paneSubagent, paneContext, paneDocs, paneForgetTerminals, paneNewTab, paneOpenFile, panes,
     paneShell, paneTerminal, showTerminal,
     paneWidth, pickPane, resizePane, setPaneMode, togglePane, DRAWER_ROOM, INFO_MAX, INFO_MIN, PANE_MAX, PANE_MIN,
   } from "./lib/paneStore";
@@ -318,22 +318,11 @@
   $: paneHasInfo = sessionHasInfo || homeInfo;
   $: paneKey = paneHere ? tab.id : "";
   $: paneContext.set({ key: paneKey, here: paneHere, hasInfo: paneHasInfo, quiet: homeInfo });
-  // A session shown takes the info default as its own choice; Home
-  // turning into a session drops a fold made on Home.
-  let infoMet = "";
-  $: meetInfo(tab.id, tab.kind === "session" && hasSession);
-  function meetInfo(key: string, has: boolean) {
-    const tag = has ? key : `bare:${key}`;
-    if (tag === infoMet) return;
-    const became = has && infoMet === `bare:${key}`;
-    infoMet = tag;
-    if (has) paneMeetsInfo(key, became);
-  }
   $: pane = $panes[paneKey] ?? EMPTY_PANE;
-  $: mode = paneKey ? paneMode(pane, paneHasInfo, $infoDefault && !homeInfo) : "closed";
+  $: mode = paneKey ? paneMode(pane, paneHasInfo, false) : "closed";
   $: panePages = $tabs.filter((t) => t.pane && t.group === paneKey);
-  $: paneActive = pane.active === INFO_TAB ? null : (pane.items.find((i) => i.id === pane.active) ?? null);
-  $: paneShowingInfo = paneHasInfo && pane.active === INFO_TAB;
+  $: paneActive = pane.items.find((i) => i.id === pane.active) ?? null;
+  $: paneShowingInfo = paneHasInfo && paneActive?.kind === "info";
   $: paneShown = mode !== "closed";
   // Too narrow to sit beside the stage, a docked pane floats over it as a
   // drawer.
@@ -796,7 +785,7 @@
     if (dir === folder) branch = name;
   }
 
-  const follow = follower(() => {});
+  const follow = follower();
 
   const KEEP = 3;
   let keptIds: string[] = [];
@@ -1140,7 +1129,6 @@
         slot="pane"
         {pane}
         pages={panePages}
-        hasInfo={paneHasInfo}
         infoCount={familyActive}
         canSwap={canSwapWorkspace}
         on:pick={(e) => pickTab(e.detail.id)}

@@ -12,7 +12,7 @@
   import { dragWidth } from "./dragWidth";
   import ResizeGrip from "./ResizeGrip.svelte";
   import type { SessionMeta } from "./api";
-  import { INFO_TAB, type PaneState } from "./sidePane";
+  import type { PaneState } from "./sidePane";
   import type { ArtifactDoc, Tab } from "./tabs";
   import { fade } from "svelte/transition";
   import { DUR, EASE_OUT, MOVE } from "./motion";
@@ -112,7 +112,7 @@
     (card?.firstElementChild as HTMLElement | null)?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: DUR, easing: EASE_OUT });
   }
 
-  type Launch = "browser" | "files" | "terminal" | "plan" | "chat";
+  type Launch = "browser" | "files" | "terminal" | "plan" | "chat" | "info";
   const dispatch = createEventDispatcher<{
     /** from: the New tab the pick fills, if any. */
     add: { kind: Launch; url?: string; from?: string };
@@ -136,8 +136,8 @@
 
   $: pageOf = (id: string) => pages.find((t) => t.id === id);
   $: items = pane.items.filter((i) => i.kind !== "browser" || pageOf(i.id));
-  $: showingInfo = hasInfo && pane.active === INFO_TAB;
-  $: current = showingInfo ? null : (items.find((i) => i.id === pane.active) ?? null);
+  $: current = items.find((i) => i.id === pane.active) ?? null;
+  $: showingInfo = hasInfo && current?.kind === "info";
   $: page = current?.kind === "browser" ? (pageOf(current.id) ?? null) : null;
   // A terminal in here waits for the person; shown on the handle of a shut pane.
   $: asked = items.some((i) => i.terminal && $terminalsById[i.terminal]?.waiting);
@@ -288,6 +288,7 @@
           <LauncherActions
             variant="pane"
             hasChat={!!chat}
+            {hasInfo}
             planCount={steps.length}
             on:openUrl={(e) => dispatch("add", { kind: "browser", url: e.detail.url, from: fills })}
             on:pick={(e) => dispatch("add", { kind: e.detail.kind, from: fills })}

@@ -6,9 +6,10 @@
 
   export let variant: "home" | "pane" = "pane";
   export let hasChat = false;
+  export let hasInfo = false;
   export let planCount = 0;
 
-  type PickKind = "browser" | "files" | "terminal" | "plan" | "chat";
+  type PickKind = "browser" | "files" | "terminal" | "plan" | "chat" | "info";
   const dispatch = createEventDispatcher<{
     openUrl: { url: string };
     pick: { kind: PickKind };
@@ -27,13 +28,14 @@
     { kind: "terminal", icon: "terminal", label: "Terminal", hint: "Run commands yourself" },
     { kind: "plan", icon: "plan", label: "Plan", hint: "View session checklist" },
     { kind: "chat", icon: "chat", label: "Side chat", hint: "Ask without leaving the session" },
+    { kind: "info", icon: "panel", label: "Session", hint: "Context, branch and activity" },
   ];
   const PILLS: { kind: "browser" | "files" | "terminal"; icon: IconName; label: string }[] = [
     { kind: "browser", icon: "globe", label: "Browser" },
     { kind: "files", icon: "folder", label: "Files" },
     { kind: "terminal", icon: "terminal", label: "Terminal" },
   ];
-  $: rows = ROWS.filter((r) => (r.kind === "chat" ? hasChat : r.kind === "plan" ? planCount > 0 : true));
+  $: rows = ROWS.filter((r) => (r.kind === "chat" ? hasChat : r.kind === "info" ? hasInfo : r.kind === "plan" ? planCount > 0 : true));
 </script>
 
 {#if variant === "pane"}

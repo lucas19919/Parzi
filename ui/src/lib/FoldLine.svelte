@@ -26,7 +26,7 @@
     background: none;
     color: var(--muted);
     font: inherit;
-    font-size: var(--fs-md);
+    font-size: var(--fs-sm);
     text-align: left;
     cursor: pointer;
   }

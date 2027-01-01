@@ -1,19 +1,21 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  EMPTY_PANE, INFO_TAB, gainedInfo, keepsPane, opened, paneMode, readPane, reordered, sessionPaneItem, settle, toggledInfo, toggledPane,
+  EMPTY_PANE, INFO_TAB, keepsPane, opened, paneMode, readPane, reordered, sessionPaneItem, settle, toggledInfo, toggledPane,
   withFront, withItem, withNewTab, withoutItem, withoutTerminals, type PaneState,
 } from "../src/lib/sidePane.ts";
 import { keyName } from "../src/lib/keys.ts";
 
 const page = { id: "p1", kind: "browser" as const };
 const files = { id: "files-1", kind: "files" as const };
+const info = { id: INFO_TAB, kind: "info" as const };
 const withPage: PaneState = { items: [page], active: "p1" };
 
-test("an old saved pane maps max and open onto one mode", () => {
+test("an old saved pane maps max and open onto one mode and migrates empty pinned info", () => {
   assert.equal(readPane({ items: [page], active: "p1", max: true, open: true })?.mode, "maximized");
   assert.equal(readPane({ items: [page], active: "p1", open: true })?.mode, "docked");
-  assert.equal(readPane({ items: [], active: INFO_TAB })?.mode, undefined);
+  assert.deepEqual(readPane({ items: [], active: INFO_TAB }), { items: [], active: "" });
+  assert.deepEqual(readPane({ items: [], active: INFO_TAB, mode: "docked" }), { items: [], active: "" });
   assert.equal(readPane({ items: [], active: INFO_TAB, mode: "closed" })?.mode, "closed");
   assert.equal(readPane("nope"), null);
   assert.deepEqual(readPane({ items: [null, { id: 3 }, page] })?.items, [page]);
@@ -25,32 +27,22 @@ test("a pane is kept across restarts once it holds something or chose", () => {
   assert.equal(keepsPane(withPage), true);
 });
 
-test("Home and file panes default closed, sessions follow the info default", () => {
-  assert.equal(paneMode(withPage, false, true), "closed");
-  assert.equal(paneMode(EMPTY_PANE, true, true), "docked");
-  assert.equal(paneMode(EMPTY_PANE, true, false), "closed");
-  assert.equal(paneMode({ ...EMPTY_PANE, mode: "closed" }, true, true), "closed");
-});
-
-test("a pane with no tabs and no info is never open", () => {
-  assert.equal(paneMode({ items: [], active: INFO_TAB, mode: "docked" }, false, true), "closed");
-  assert.equal(paneMode({ items: [], active: INFO_TAB, mode: "maximized" }, false, true), "closed");
+test("an empty pane is always closed until an app or tab is opened", () => {
+  assert.equal(paneMode(EMPTY_PANE, true, true), "closed");
+  assert.equal(paneMode({ items: [], active: "", mode: "docked" }, true, true), "closed");
+  assert.equal(paneMode({ items: [], active: "", mode: "maximized" }, false, true), "closed");
+  assert.equal(paneMode({ ...withPage, mode: "docked" }, true, true), "docked");
 });
 
 test("Session info never fills the window", () => {
-  assert.equal(paneMode({ items: [page], active: INFO_TAB, mode: "maximized" }, true, true), "docked");
-  assert.equal(paneMode({ items: [page], active: "p1", mode: "maximized" }, true, true), "maximized");
-  assert.equal(paneMode({ items: [], active: INFO_TAB, mode: "maximized" }, true, true), "docked");
+  assert.equal(paneMode({ items: [info, page], active: INFO_TAB, mode: "maximized" }, true, true), "docked");
+  assert.equal(paneMode({ items: [info, page], active: "p1", mode: "maximized" }, true, true), "maximized");
 });
 
-test("closing the last tab on Home folds the pane away", () => {
-  const p = withoutItem({ ...withPage, mode: "maximized" }, "p1", false);
-  assert.deepEqual(p, { items: [], active: INFO_TAB, mode: "closed" });
-});
-
-test("closing the last tab on a session shows its info, docked", () => {
-  assert.deepEqual(withoutItem({ ...withPage, mode: "maximized" }, "p1", true), { items: [], active: INFO_TAB, mode: "docked" });
-  assert.deepEqual(withoutItem({ ...withPage, mode: "closed" }, "p1", true), { items: [], active: INFO_TAB, mode: "closed" });
+test("closing the last tab always folds the pane away", () => {
+  assert.deepEqual(withoutItem({ ...withPage, mode: "maximized" }, "p1", false), { items: [], active: "", mode: "closed" });
+  assert.deepEqual(withoutItem({ ...withPage, mode: "docked" }, "p1", true), { items: [], active: "", mode: "closed" });
+  assert.deepEqual(withoutItem({ items: [info], active: INFO_TAB, mode: "docked" }, INFO_TAB, true), { items: [], active: "", mode: "closed" });
 });
 
 test("closing the tab in front brings its neighbour forward", () => {
@@ -67,7 +59,6 @@ test("a pick in a New tab takes its place", () => {
   const filled = withItem(p, files, { from: "n1" });
   assert.deepEqual(filled.items.map((i) => i.id), ["p1", "files-1"]);
   assert.equal(filled.active, "files-1");
-  // There is one files list: picking it again only drops the New tab.
   const again = withItem(withNewTab(filled, "n2"), files, { from: "n2" });
   assert.deepEqual(again.items.map((i) => i.id), ["p1", "files-1"]);
 });
@@ -84,23 +75,20 @@ test("an item added in the background leaves the front alone", () => {
 });
 
 test("the front is the first tab, or a fresh New tab", () => {
-  assert.equal(withFront({ items: [page, files], active: INFO_TAB }).active, "p1");
+  assert.equal(withFront({ items: [page, files], active: "" }).active, "p1");
   const p = withFront(EMPTY_PANE);
   assert.equal(p.items.length, 1);
   assert.equal(p.items[0].kind, "new");
 });
 
-test("Ctrl+B opens to the workspace, jumps from info, closes from a tab", () => {
-  const shut: PaneState = { items: [page], active: INFO_TAB, mode: "closed" };
+test("Ctrl+B opens the pane with a New tab when empty, or toggles it closed", () => {
+  const shut: PaneState = { items: [page], active: "p1", mode: "closed" };
   const open = toggledPane(shut, false);
   assert.deepEqual([open.mode, open.active], ["docked", "p1"]);
-  const fromInfo = toggledPane({ ...open, active: INFO_TAB }, true);
-  assert.deepEqual([fromInfo.mode, fromInfo.active], ["docked", "p1"]);
   assert.equal(toggledPane(open, true).mode, "closed");
-  // On Home with nothing in it, opening brings a New tab, never an empty pane.
-  const home = toggledPane({ ...EMPTY_PANE, mode: "closed" }, false);
-  assert.equal(home.items[0].kind, "new");
-  assert.equal(paneMode(home, false, false), "docked");
+  const fresh = toggledPane({ ...EMPTY_PANE, mode: "closed" }, false);
+  assert.equal(fresh.items[0].kind, "new");
+  assert.equal(paneMode(fresh, false, false), "docked");
 });
 
 test("Ctrl+B keeps a full pane full", () => {
@@ -108,10 +96,11 @@ test("Ctrl+B keeps a full pane full", () => {
   assert.equal(toggledPane({ ...withPage, mode: "maximized" }, true).mode, "closed");
 });
 
-test("Ctrl+J opens to info, jumps to it, closes from it", () => {
+test("Ctrl+J opens the Session sidebar app as a tab, jumps to it, and closes when active", () => {
   const shut: PaneState = { items: [page], active: "p1", mode: "closed" };
   const open = toggledInfo(shut, false);
   assert.deepEqual([open.mode, open.active], ["docked", INFO_TAB]);
+  assert.equal(open.items.some((i) => i.kind === "info"), true);
   assert.equal(toggledInfo({ ...open, active: "p1" }, true).active, INFO_TAB);
   assert.equal(toggledInfo(open, true).mode, "closed");
   assert.equal(toggledInfo(open, true, true).mode, "docked");
@@ -129,13 +118,7 @@ test("opening keeps a full pane full and opens a closed one", () => {
   assert.equal(opened(withPage).mode, "docked");
 });
 
-test("a fold made on Home is not carried into the session", () => {
-  assert.equal(gainedInfo({ ...withPage, mode: "closed" }).mode, undefined);
-  assert.equal(gainedInfo({ ...withPage, mode: "docked" }).mode, "docked");
-});
-
 test("terminals that are gone leave the pane, from an earlier run of the app too", () => {
-  const page: PaneItem = { id: "p1", kind: "browser" };
   const old: PaneItem = { id: "term-tm-1-5", kind: "terminal", terminal: "tm-1" };
   const now: PaneItem = { id: "term-tm-1-9", kind: "terminal", terminal: "tm-1" };
   const p = { items: [page, old, now], active: old.id, mode: "docked" as const };
@@ -149,7 +132,7 @@ test("terminals that are gone leave the pane, from an earlier run of the app too
 test("a session pane item is one per session and docks open", () => {
   const item = sessionPaneItem("s1", "Fix the parser");
   assert.deepEqual(item, { id: "session-s1", kind: "session", session: "s1", title: "Fix the parser" });
-  const p = opened(withItem({ ...EMPTY_PANE, active: INFO_TAB }, item));
+  const p = opened(withItem(EMPTY_PANE, item));
   assert.equal(p.mode, "docked");
   assert.equal(p.active, item.id);
   assert.equal(paneMode(p, false, false), "docked");
