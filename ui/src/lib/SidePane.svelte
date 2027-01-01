@@ -286,7 +286,6 @@
           <PlanView {plan} on:openFile={(e) => dispatch("openFile", { path: e.detail.path })} />
         {:else if !current || current.kind === "new"}
           <LauncherActions
-            variant="pane"
             hasChat={!!chat}
             {hasInfo}
             planCount={steps.length}

@@ -6,6 +6,7 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+- Kept the main stage card steady in place across Home and sessions (no more sliding up and down), smoothly shifting wallpaper blur and card tint instead, and removed the Browser/Files/Terminal pills below the Home composer.
 - Moved Session info out of the pinned sidebar tab into a regular closeable `Session` app in the side pane launcher (still opens with `Ctrl+J`), so sessions start clean and full-width with no forced sidebar.
 - Made chat text calmer and easier to scan: tighter editorial column width (`704px`), airier `1.7` line height, softer body ink with crisp headings and bold lead-ins, subtle chapter dividers before `##` sections, gentle fade-in on newly streamed blocks, quieter list markers and `Worked` fold lines, and wider spacing between turns.
 - Required `state` on `plan_write` step items in the tool schema so models using strict schema generation keep step states intact.

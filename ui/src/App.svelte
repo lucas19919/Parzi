@@ -19,7 +19,6 @@
   import SidePane from "./lib/SidePane.svelte";
   import TerminalView from "./lib/TerminalView.svelte";
   import FilesBrowser from "./lib/FilesBrowser.svelte";
-  import LauncherActions from "./lib/LauncherActions.svelte";
   import QuoteSelection from "./lib/QuoteSelection.svelte";
   import { bindMainComposer } from "./lib/composerQuotes";
   import { addQuote } from "./lib/quotes";
@@ -35,7 +34,7 @@
   import { nextOf, terminalNotice } from "./lib/noticeRules";
   import { forget, showWaiting, watchNotices } from "./lib/notices";
   import { homeless, paneIdOf, waitingFor, wants } from "./lib/terminalRules";
-  import { focusOn, opened as terminalOpened, terminalList, terminalsById, terminalsKnown, watchTerminals } from "./lib/terminals";
+  import { focusOn, terminalList, terminalsById, terminalsKnown, watchTerminals } from "./lib/terminals";
   import FileReader from "./lib/FileReader.svelte";
   import FindBar from "./lib/FindBar.svelte";
   import ImageViewer from "./lib/ImageViewer.svelte";
@@ -70,7 +69,6 @@
   import { covered, setOverlay } from "./lib/overlay";
 
   import { deskRows } from "./lib/desk";
-  import { rise, sink } from "./lib/rise";
   import { appActions, onKey, shortcut, type CommandHost } from "./lib/commands";
   import { announce, answerProposal, bindSessionHost, clearFinishedSessions, compact, dropQueued, fillDraft, keepDraft, moveQueued, noteBranch, noteThreads, permissionMode, persistDrafts, pinSession, relocated, remove, resumeQueue, retryLast, rewindTo, send, sendHeldNow, sendReply, session, settle, showDraft, showSession, sideTask, startDraft, stop, threadList, unhold } from "./lib/sessionController";
 
@@ -329,17 +327,6 @@
   $: paneDrawer = isNarrow && mode === "docked";
   $: paneMax = mode === "maximized";
   $: infoShown = paneShown && paneShowingInfo;
-  // Home with the pane folded: no card, only the composer on the picture.
-  $: bareStage = tab.kind === "session" && !sessionHasInfo && (!paneShown || paneDrawer);
-  // Leaving a card for bare Home, the card slides back down.
-  let stageCard: HTMLElement | null = null;
-  let stageWas = { bare: bareStage, page: pageStage };
-  $: stageMoves(bareStage, pageStage);
-  function stageMoves(bare: boolean, page: boolean) {
-    const was = stageWas;
-    stageWas = { bare, page };
-    if (bare && !was.bare && !was.page && stageCard) sink(stageCard);
-  }
   $: activePaneWidth = paneShowingInfo ? $infoWidth : $paneWidth;
   // The pane's left edge, from the window's right: its width, the card's border and margin.
   $: paneSpan = (paneDrawer ? Math.min(activePaneWidth, innerWidth - DRAWER_ROOM) : activePaneWidth) + 1 + 8;
@@ -578,19 +565,6 @@
     void tick().then(() => omnibar?.focus());
   }
 
-  function replaceHomeOrAdd(t: Tab) {
-    t.composer = ensureComposer(t.composer);
-    const bareHome = tab.kind === "session" && !tab.sessionId && !hasSession && !coverOn;
-    if (bareHome) {
-      const next: Tab = { ...t, id: tab.id, group: undefined, owner: undefined };
-      tabs.set($tabs.map((x) => (x.id === tab.id ? next : x)));
-      selectTab(next.id);
-    } else {
-      $tabs = placeTab($tabs, t, $activeId, null);
-      selectTab(t.id);
-    }
-  }
-
   function openMainPage(url: string) {
     if (!url) return;
     comp.input = "";
@@ -599,21 +573,6 @@
     t.composer = ensureComposer(t.composer);
     $tabs = placeTab($tabs, t, $activeId, null);
     selectTab(t.id);
-  }
-
-  async function onHomeLaunch(kind: string) {
-    const cwd = folder || tab.cwd || recentFolder() || "";
-    if (kind === "browser") replaceHomeOrAdd(pageTab(""));
-    else if (kind === "files") replaceHomeOrAdd(filesTab(cwd || undefined));
-    else if (kind === "terminal") {
-      try {
-        const info = terminalOpened(await terminal.open(cwd));
-        replaceHomeOrAdd(terminalTab(info.id, info.title || "Terminal", cwd || undefined));
-        focusOn.set(info.id);
-      } catch (e) {
-        toastError(e);
-      }
-    }
   }
 
   function closeOtherMainTabs(id: string) {
@@ -1157,7 +1116,7 @@
            pane stay mounted as tabs change and the pane opens or closes. -->
       {#if paneKey || pageStage}
         <div class="stagerow">
-          <div class="stage-card" class:sheet={!bareStage} class:bare={bareStage} bind:this={stageCard} use:rise={{ bare: bareStage, page: pageStage }}>
+          <div class="stage-card sheet" class:home-open={overArt}>
             {#if pageStage}
             <div class="page-host">
               {#key tab.id}
@@ -1294,7 +1253,7 @@
               maxWidth={paneShowingInfo ? INFO_MAX : PANE_MAX}
               open={paneShown}
               maximized={paneMax}
-              joined={!bareStage}
+              joined={true}
               handle={paneHere}
               drawer={isNarrow && !paneMax}
               key={paneKey}
@@ -1403,11 +1362,6 @@
         />
       </div>
       {/if}
-      {#if tab.kind === "session" && !hasSession && !coverOn && !paneMax && !tab.filePath}
-        <div class="home-launch" style:--shift="{shift}px" style:--dock="{dockHeight}px">
-          <LauncherActions variant="home" on:pick={(e) => void onHomeLaunch(e.detail.kind)} />
-        </div>
-      {/if}
     {/if}
     </main>
   </div>
@@ -1493,7 +1447,7 @@
     min-height: 0;
     display: flex;
   }
-  /* One big card for the session and its side pane, split inside by a quiet hairline. */
+  /* One steady card for Home, sessions, and side pane: never slides up or down, only shifts glass. */
   .stage-card {
     position: relative;
     flex: 1;
@@ -1502,24 +1456,13 @@
     display: flex;
     margin: 0 var(--gap);
     overflow: hidden;
+    transition:
+      background-color var(--dur-slow) var(--ease-even),
+      border-color var(--dur-slow) var(--ease-even);
   }
-  /* Home: no card behind the composer, only the pane's own glass on the right. */
-  .stage-card.bare {
-    margin-left: 0;
-    margin-right: 0;
-  }
-  /* The copy that slides down as the card closes (rise.ts). */
-  .stagerow > :global(.stage-card.sinking) {
-    position: absolute;
-    z-index: 1;
-    margin: 0;
-    pointer-events: none;
-  }
-  .stagerow > :global(.stage-card.sinking *) {
-    animation: none !important;
-    transition: none !important;
-    /* Real heights at once, not estimates: it is scrolled to where the card was. */
-    content-visibility: visible !important;
+  /* On Home over a wallpaper, let the crisp picture show through the card frame until focus dims it. */
+  .stage-card.home-open {
+    background: transparent;
   }
   .session {
     position: relative;
@@ -1603,19 +1546,6 @@
 
     width: min(var(--read), calc(100% - 64px - 2 * var(--shift, 0px)));
     transform: translate(calc(-50% - var(--shift, 0px)), 0);
-  }
-  /* Quiet row below the centred Home composer: pills and Continue sit on the wallpaper. */
-  .home-launch {
-    position: absolute;
-    left: 50%;
-    top: calc(50% + var(--dock, 110px) / 2 + var(--space) * 4);
-    z-index: 19;
-    width: min(var(--read), calc(100% - 64px - 2 * var(--shift, 0px)));
-    transform: translateX(calc(-50% - var(--shift, 0px)));
-    transition:
-      width var(--dur-move) var(--ease-out),
-      top var(--dur-move) var(--ease-out),
-      transform var(--dur-move) var(--ease-out);
   }
   @keyframes dock-in {
     from {

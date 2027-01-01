@@ -55,10 +55,12 @@ const SHOTS = {
     },
   },
   files: {
-    query: "view=home",
+    query: "view=session",
     async prepare(page) {
-      await page.locator(".home-launch button").filter({ hasText: "Files" }).first().click();
-      await page.waitForTimeout(400);
+      await page.locator(".pane .edge").click();
+      await page.waitForTimeout(300);
+      await page.locator(".pane .launch button").filter({ hasText: "Files" }).first().click();
+      await page.waitForTimeout(350);
     },
   },
   manager: {
@@ -149,6 +151,8 @@ try {
     page.on("console", onConsole);
     try {
       await page.goto(`${baseUrl}?${SHOTS[name].query}`, { waitUntil: "load", timeout: 15000 });
+      await page.evaluate(() => localStorage.clear());
+      await page.reload({ waitUntil: "load", timeout: 15000 });
       await page.waitForSelector("html[data-app-ready]", { timeout: 15000 });
       await SHOTS[name].prepare(page);
       const file = join(outDir, `${name}.png`);
