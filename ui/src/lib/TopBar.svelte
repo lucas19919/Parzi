@@ -52,7 +52,7 @@
 
 <!-- svelte-ignore a11y-no-static-element-interactions -->
 <div class="chrome">
-<header class="topbar" use:snapIcons on:mousedown={startWindowDrag}>
+<header class="topbar" style:--end-w="{endWidth}px" use:snapIcons on:mousedown={startWindowDrag}>
   <div class="left">
       <button
         class="icon-btn"
@@ -177,13 +177,17 @@
     background: var(--accent);
   }
   .drop-pill {
-    flex: none;
+    position: absolute;
+    right: calc(var(--end-w, 120px) + var(--space));
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 5;
+    pointer-events: none;
     display: inline-flex;
     align-items: center;
     gap: var(--space);
     height: var(--h);
     padding: 0 calc(var(--space) * 2);
-    margin-right: var(--space);
     background: var(--mark);
     border-radius: var(--radius-ctl);
     color: var(--text);

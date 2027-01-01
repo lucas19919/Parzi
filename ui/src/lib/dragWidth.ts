@@ -48,5 +48,14 @@ export function dragWidth(el: HTMLElement, opts: Drag) {
   el.addEventListener("pointerup", up);
   el.addEventListener("pointercancel", cancel);
   el.addEventListener("click", click, true);
-  return { update: (next: Drag) => void (opts = next) };
+  return {
+    update: (next: Drag) => void (opts = next),
+    destroy() {
+      el.removeEventListener("pointerdown", down);
+      el.removeEventListener("pointermove", move);
+      el.removeEventListener("pointerup", up);
+      el.removeEventListener("pointercancel", cancel);
+      el.removeEventListener("click", click, true);
+    },
+  };
 }

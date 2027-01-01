@@ -166,20 +166,35 @@
   }
   let addBtn: HTMLButtonElement;
   let availW = 0;
+  let compact = false;
+  let tight = false;
+  function measureAvail() {
+    const strip = addBtn?.parentElement;
+    if (!strip) return;
+    const info = strip.querySelector<HTMLElement>(".info");
+    availW = Math.max(0, strip.clientWidth - (info?.offsetWidth ?? 0) - 36);
+  }
   onMount(() => {
     const strip = addBtn?.parentElement;
     if (!strip || typeof ResizeObserver === "undefined") return;
-    const measure = () => {
-      const info = strip.querySelector<HTMLElement>(".info");
-      availW = Math.max(0, strip.clientWidth - (info?.offsetWidth ?? 0) - 36);
-    };
-    measure();
-    const ro = new ResizeObserver(measure);
+    measureAvail();
+    const ro = new ResizeObserver(measureAvail);
     ro.observe(strip);
-    return () => ro.disconnect();
+    const mo = new MutationObserver(measureAvail);
+    mo.observe(strip, { childList: true });
+    return () => {
+      ro.disconnect();
+      mo.disconnect();
+    };
   });
-  $: compact = availW > 0 && shown.length > 0 && availW / shown.length < 136;
-  $: tight = availW > 0 && shown.length > 0 && availW / shown.length < 104;
+  $: if (!dragId && availW > 0 && shown.length > 0) {
+    const per = availW / shown.length;
+    compact = compact ? per < 148 : per < 136;
+    tight = tight ? per < 108 : per < 96;
+  } else if (!dragId && shown.length === 0) {
+    compact = false;
+    tight = false;
+  }
 </script>
 
 {#each shown as item (item.id)}
@@ -288,10 +303,16 @@
     color: var(--bad);
   }
   .tab {
+    position: relative;
     flex: 0 1 auto;
     min-width: 72px;
     max-width: 220px;
-    padding-right: var(--space);
+    padding: 0;
+  }
+  .tab.compact {
+    flex: 1 1 0;
+    min-width: 68px;
+    max-width: 180px;
   }
   .tab.dragging {
     cursor: grabbing;
@@ -304,7 +325,7 @@
     display: flex;
     align-items: center;
     gap: calc(var(--space) * 2);
-    padding: 0 calc(var(--space) * 2) 0 calc(var(--space) * 3);
+    padding: 0 var(--h) 0 calc(var(--space) * 3);
     background: none;
     border-radius: var(--radius-ctl);
     color: inherit;
@@ -337,6 +358,7 @@
     flex: none;
     border-radius: 50%;
     background: var(--accent);
+    transition: opacity var(--dur) ease;
   }
   .dot.done {
     background: var(--ok);
@@ -363,9 +385,15 @@
     cursor: pointer;
   }
   .x {
+    position: absolute;
+    right: var(--space);
+    top: 50%;
+    transform: translateY(-50%);
     width: 18px;
     height: 18px;
     opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--dur) ease, background var(--dur) ease, color var(--dur) ease;
   }
   .add {
     width: var(--h);
@@ -375,6 +403,7 @@
   .tab:hover .x,
   .tab.active .x {
     opacity: 1;
+    pointer-events: auto;
   }
   .x:hover {
     background: var(--top);
@@ -391,13 +420,24 @@
     padding: 0 calc(var(--space) * 2);
     gap: var(--space);
   }
-  .tab.compact:hover .kind:not(.is-busy) {
-    display: inline-flex;
+  .tab.compact:hover .title,
+  .tab.compact:not(.tight).active .title {
+    -webkit-mask-image: linear-gradient(to right, currentColor calc(100% - 32px), transparent calc(100% - 16px));
+    mask-image: linear-gradient(to right, currentColor calc(100% - 32px), transparent calc(100% - 16px));
   }
-  .tab.tight .x {
-    display: none;
+  .tab.compact:hover .x:hover,
+  .tab.compact.active .x:hover {
+    background: var(--top);
   }
-  .tab.tight:hover .x {
-    display: inline-flex;
+  .tab.compact:hover .dot,
+  .tab.compact.active .dot {
+    opacity: 0;
+  }
+  .tab.tight.active:not(:hover) .x {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .tab.tight.active:not(:hover) .dot {
+    opacity: 1;
   }
 </style>

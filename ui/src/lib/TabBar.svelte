@@ -105,9 +105,17 @@
     return () => ro.disconnect();
   });
 
+  let compact = false;
+  let tight = false;
   $: shown = order ? order.map((id) => tabs.find((t) => t.id === id)).filter((t): t is Tab => !!t) : tabs;
-  $: compact = availW > 0 && shown.length > 0 && availW / shown.length < 140;
-  $: tight = availW > 0 && shown.length > 0 && availW / shown.length < 104;
+  $: if (!dragId && availW > 0 && shown.length > 0) {
+    const per = availW / shown.length;
+    compact = compact ? per < 152 : per < 140;
+    tight = tight ? per < 108 : per < 96;
+  } else if (!dragId && shown.length === 0) {
+    compact = false;
+    tight = false;
+  }
   $: markOf = (sessionId?: string | null) => (sessionId ? $sessionMarks[sessionId] : undefined);
   const MARK_WORDS: Record<string, string> = { waiting: "waiting for you", running: "working", done: "finished", failed: "failed" };
   $: markTitle = (title: string, sessionId?: string | null) => {
@@ -359,6 +367,10 @@
     gap: var(--space);
     min-width: 0;
     overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .tabs::-webkit-scrollbar {
+    display: none;
   }
   .tabs.none {
     display: none;
@@ -368,12 +380,18 @@
     border-radius: var(--radius-ctl);
   }
   .tab {
+    position: relative;
     max-width: 220px;
     flex: 0 1 auto;
     min-width: 72px;
-    padding: 0 var(--space) 0 0;
+    padding: 0;
     cursor: pointer;
     user-select: none;
+  }
+  .tabs.compact .tab {
+    flex: 1 1 0;
+    min-width: 68px;
+    max-width: 180px;
   }
   .tab.dragging {
     position: relative;
@@ -390,7 +408,7 @@
     display: flex;
     align-items: center;
     gap: calc(var(--space) * 2);
-    padding: 0 calc(var(--space) * 2) 0 calc(var(--space) * 3);
+    padding: 0 var(--h) 0 calc(var(--space) * 3);
   }
   .pick:focus-visible {
     outline: none;
@@ -414,6 +432,7 @@
     flex: none;
     border-radius: 50%;
     background: var(--accent);
+    transition: opacity var(--dur) ease;
   }
   .dot.done {
     background: var(--ok);
@@ -432,6 +451,10 @@
     text-overflow: ellipsis;
   }
   .close {
+    position: absolute;
+    right: var(--space);
+    top: 50%;
+    transform: translateY(-50%);
     width: 18px;
     height: 18px;
     flex: none;
@@ -444,10 +467,13 @@
     color: var(--muted);
     cursor: pointer;
     opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--dur) ease, background var(--dur) ease, color var(--dur) ease;
   }
   .tab:hover .close,
   .tab.active .close {
     opacity: 1;
+    pointer-events: auto;
   }
   .close:hover {
     background: var(--top);
@@ -477,13 +503,24 @@
     padding: 0 calc(var(--space) * 2);
     gap: var(--space);
   }
-  .tabs.compact .tab:hover .kind:not(.is-busy) {
-    display: inline-flex;
+  .tabs.compact .tab:hover .title,
+  .tabs.compact:not(.tight) .tab.active .title {
+    -webkit-mask-image: linear-gradient(to right, currentColor calc(100% - 32px), transparent calc(100% - 16px));
+    mask-image: linear-gradient(to right, currentColor calc(100% - 32px), transparent calc(100% - 16px));
   }
-  .tabs.tight .close {
-    display: none;
+  .tabs.compact .tab:hover .close:hover,
+  .tabs.compact .tab.active .close:hover {
+    background: var(--top);
   }
-  .tabs.tight .tab:hover .close {
-    display: inline-flex;
+  .tabs.compact .tab:hover .dot,
+  .tabs.compact .tab.active .dot {
+    opacity: 0;
+  }
+  .tabs.tight .tab.active:not(:hover) .close {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .tabs.tight .tab.active:not(:hover) .dot {
+    opacity: 1;
   }
 </style>

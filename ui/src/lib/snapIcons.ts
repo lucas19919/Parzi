@@ -9,6 +9,7 @@ export function snapIcons(node: HTMLElement) {
     const snap = (v: number) => Math.round(v * dpr) / dpr - v;
     for (const s of icons) {
       const r = s.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) continue;
       const dx = snap(r.x);
       const dy = snap(r.y);
       if (Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01) s.style.translate = `${dx}px ${dy}px`;

@@ -1,12 +1,17 @@
+<script context="module" lang="ts">
+  let seq = 0;
+</script>
+
 <script lang="ts">
-  import { PROVIDER_MARKS } from "./providerMarks";
+  import { PROVIDER_MARKS, markBody } from "./providerMarks";
 
   export let provider: string;
   export let size = 14;
   export let mono = false;
 
+  const uid = ++seq;
   $: mark = PROVIDER_MARKS[provider];
-  $: body = mark && mono ? mark.body.replace(/fill="(?!#(?:fff|ffffff)\b)[^"]*"/gi, 'fill="currentColor"') : mark?.body;
+  $: body = mark ? markBody(provider, mono, uid) : "";
 </script>
 
 {#if mark}

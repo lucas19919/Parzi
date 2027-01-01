@@ -6,6 +6,9 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+- Fixed Antigravity provider icons breaking across the window when tabs collapsed in the top bar (switched monochrome Antigravity mark to a clean single vector path and scoped SVG IDs per instance).
+- Eliminated top bar and side pane tab jumping on hover, resize, and drag: compact tabs now share equal widths with hysteresis, keep non-busy icons collapsed cleanly, fade titles under an overlaid close button with zero layout shift, hide titlebar scrollbars, and remove drag transition lag and drop-pill reflow.
+
 ## 2.2.0 (2027-01-01)
 
 - Dynamic Main and Side workspace: drag tabs between Main and Side, swap panes with `Ctrl+Shift+X` or the side handle, right-click any tab to move, swap, or close others, and double-click the side handle to maximize or restore.

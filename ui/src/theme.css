@@ -272,6 +272,7 @@ input[type="color"] { background: transparent; border-radius: var(--radius-ctl);
 }
 .top-tab:hover { background: var(--surface-hover); color: var(--text); }
 .top-tab:is(.active, .dragging) { background: var(--surface); border-color: var(--rim); color: var(--text); }
+.top-tab.dragging { transition: none; }
 /* Raised glass over the page, and the same floating above it. */
 .glass, .float, .pop, .tip {
   background: var(--surface-raised); border-radius: var(--radius);
