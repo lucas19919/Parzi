@@ -6,6 +6,8 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+## 2.2.0 (2027-01-01)
+
 - Dynamic Main and Side workspace: drag tabs between Main and Side, swap panes with `Ctrl+Shift+X` or the side handle, right-click any tab to move, swap, or close others, and double-click the side handle to maximize or restore.
 - Launch Browser, Files, or Terminal directly from the Home screen as full Main tabs, and collapse narrow tab icons cleanly until hovered.
 - Model capability hover cards in the model picker showing provider, context size, and Image, PDF, Audio, Video, Reasoning, and Tools support.
