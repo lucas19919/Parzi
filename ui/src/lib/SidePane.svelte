@@ -1,6 +1,5 @@
 <script lang="ts">
   import { createEventDispatcher, onDestroy, tick } from "svelte";
-  import Icon from "./Icon.svelte";
   import PageView from "./PageView.svelte";
   import FileReader from "./FileReader.svelte";
   import FilesBrowser from "./FilesBrowser.svelte";
@@ -15,7 +14,6 @@
   import type { SessionMeta } from "./api";
   import { INFO_TAB, type PaneState } from "./sidePane";
   import type { ArtifactDoc, Tab } from "./tabs";
-  import { tooltip } from "./tooltip";
   import { fade } from "svelte/transition";
   import { DUR, EASE_OUT, MOVE } from "./motion";
   import { DRAWER_ROOM, paneDoc } from "./paneStore";
@@ -124,7 +122,6 @@
     close: { id: string };
     launcher: void;
     maximize: void;
-    swap: void;
     dismiss: void;
     reveal: void;
     resize: { width: number };
@@ -148,10 +145,6 @@
 
   $: steps = plan?.items ?? [];
   $: canMax = !showingInfo && items.length > 0;
-  $: swappable =
-    open && !!current &&
-    (current.kind === "session" || current.kind === "browser" || current.kind === "file" || current.kind === "files" ||
-      (current.kind === "terminal" && !!current.terminal) || (current.kind === "chat" && !!current.session));
   let snapZone: "max" | "min" | null = null;
   let clickTimer: ReturnType<typeof setTimeout> | undefined;
   function edgeClick(e: MouseEvent) {
@@ -202,27 +195,19 @@
 >
   {#if sizes}<ResizeGrip label="Resize side pane" {width} min={minWidth} max={maxWidth} on:resize />{/if}
   {#if handle}
-    <div class="edge-zone">
-      {#if open && swappable}
-        <button class="swap" aria-label="Swap main and side pane" use:tooltip={"Swap with main tab (Ctrl+Shift+X)"} on:click={() => dispatch("swap")}>
-          <Icon name="arrowLeft" size={12} />
-        </button>
-      {/if}
-      <button
-        class="edge"
-        class:sizes
-        class:snapping={snapZone !== null}
-        class:calls={(infoCount > 0 || asked) && !open}
-        aria-label={maximized ? "Restore side pane" : open ? "Collapse side pane" : asked ? "Open side pane, a terminal is waiting for you" : infoCount > 0 ? `Open side pane, ${infoCount} running` : "Open side pane"}
-        aria-expanded={open}
-        use:dragWidth={{ width, min: minWidth, max: maxWidth, on: sizes, resize: (to) => dispatch("resize", { width: to }), snap: { canMax, change: (z) => (snapZone = z), commit: edgeSnap } }}
-        use:tooltip={maximized ? "Click to restore split" : !open ? "Side pane (Ctrl+B / Ctrl+J)" : canMax ? "Drag to resize or snap, double-click to maximize, click to collapse" : sizes ? "Drag to resize, click to collapse" : "Collapse"}
-        on:click={edgeClick}
-        on:dblclick={edgeDblClick}
-      >
-        <i />
-      </button>
-    </div>
+    <button
+      class="edge"
+      class:sizes
+      class:snapping={snapZone !== null}
+      class:calls={(infoCount > 0 || asked) && !open}
+      aria-label={maximized ? "Restore side pane" : open ? "Collapse side pane" : asked ? "Open side pane, a terminal is waiting for you" : infoCount > 0 ? `Open side pane, ${infoCount} running` : "Open side pane"}
+      aria-expanded={open}
+      use:dragWidth={{ width, min: minWidth, max: maxWidth, on: sizes, resize: (to) => dispatch("resize", { width: to }), snap: { canMax, change: (z) => (snapZone = z), commit: edgeSnap } }}
+      on:click={edgeClick}
+      on:dblclick={edgeDblClick}
+    >
+      <i />
+    </button>
   {/if}
   <div class="card sheet" bind:this={card} inert={!open} tabindex="-1" data-pane-focus>
     {#if showingInfo}
@@ -418,21 +403,12 @@
   .pane.drawer.shut .card {
     box-shadow: none;
   }
-  /* The pane's handle zone: vertical bar + hover-only swap button with zero mouse gap. */
-  .edge-zone {
+  /* The pane's handle: a quiet vertical bar centered on the left edge. */
+  .edge {
     position: absolute;
     top: 50%;
     left: calc(var(--space) * -4);
     z-index: 4;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    transform: translateY(-50%);
-  }
-  .pane.max .edge-zone {
-    left: 0;
-  }
-  .edge {
     width: calc(var(--space) * 4);
     height: 64px;
     display: flex;
@@ -441,33 +417,10 @@
     padding: 0;
     background: none;
     cursor: pointer;
+    transform: translateY(-50%);
   }
-  .swap {
-    position: absolute;
-    bottom: 100%;
-    width: var(--h-sm);
-    height: var(--h-sm);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0;
-    background: var(--surface-raised);
-    border-radius: var(--radius-ctl);
-    box-shadow: var(--shadow-float);
-    color: var(--muted);
-    cursor: pointer;
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity var(--dur) ease, color var(--dur) ease;
-  }
-  .edge-zone:hover .swap,
-  .edge-zone:focus-within .swap {
-    opacity: 1;
-    pointer-events: auto;
-  }
-  .swap:hover,
-  .swap:focus-visible {
-    color: var(--text);
+  .pane.max .edge {
+    left: 0;
   }
   .edge.sizes {
     cursor: ew-resize;

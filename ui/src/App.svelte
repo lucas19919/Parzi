@@ -1322,7 +1322,6 @@
               on:close={(e) => paneClose(e.detail.id)}
               on:launcher={() => paneNewTab()}
               on:maximize={() => setPaneMode(paneMax ? "docked" : "maximized")}
-              on:swap={() => swapMainAndSide()}
               on:dismiss={() => togglePane(false)}
               on:resize={(e) => resizePane(e.detail.width, paneShowingInfo)}
               on:openFile={(e) => paneOpenFile(e.detail.path)}
