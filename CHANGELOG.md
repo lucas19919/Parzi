@@ -6,6 +6,8 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+## 2.2.2 (2027-01-01)
+
 - Removed the outer outline from the model capability hover card (matching Parzi's borderless glass popups) and added spacing between rows in the model picker and popup menus.
 - Fixed session threads occasionally getting stuck and refusing to scroll down: moved `container-type: size` off the scroll container onto its wrapper, removed Chromium display-locking (`content-visibility: hidden` / nested `content-visibility: auto`) from threads, used `overflow: clip` on outer stage shells, and cancelled overlapping scroll restores.
 - Move a working agent to the side pane (`Ctrl+Shift+M`, tab drag, or right-click `Move to side pane`) even when it is your only tab, immediately opening a fresh Main chat beside it, and removed the Browser/Files/Terminal pills below the Home composer.
