@@ -1490,7 +1490,7 @@
     min-height: 0;
     display: flex;
     margin: 0 var(--gap);
-    overflow: hidden;
+    overflow: clip;
   }
   /* Home: no card behind the composer, only the pane's own glass on the right. */
   .stage-card.bare {
@@ -1507,8 +1507,6 @@
   .stagerow > :global(.stage-card.sinking *) {
     animation: none !important;
     transition: none !important;
-    /* Real heights at once, not estimates: it is scrolled to where the card was. */
-    content-visibility: visible !important;
   }
   .session {
     position: relative;
@@ -1516,7 +1514,7 @@
     flex: 1;
     min-height: 0;
     display: flex;
-    overflow: hidden;
+    overflow: clip;
   }
   .page-host {
     position: relative;
@@ -1536,7 +1534,8 @@
     flex: 1;
     min-height: 0;
     display: flex;
-    container-type: inline-size;
+    container-name: thread-scroll;
+    container-type: size;
   }
 
   /* In a session the composers sit on the session's card, over a picture that is blurred
@@ -1547,8 +1546,7 @@
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
-  /* Kept but not in front: out of the flow, not drawn, its layout and
-     scroll place held for when it comes back. */
+  /* Kept but not in front: out of the flow and hidden without display-locking the scroller. */
   .session.away,
   .workarea.away,
   .scroll.asleep {
@@ -1556,16 +1554,15 @@
     inset: 0;
     visibility: hidden;
     pointer-events: none;
-    content-visibility: hidden;
   }
   .scroll {
     --foot: calc(var(--dock) + var(--space) * 8 - var(--tuck));
     flex: 1;
+    min-width: 0;
+    min-height: 0;
     margin-bottom: var(--tuck);
     overflow-x: hidden;
     overflow-y: auto;
-    container-name: thread-scroll;
-    container-type: size;
     padding-bottom: var(--foot);
     user-select: text;
     /* The picture is blurred already. Frosting cards in the thread again halved the frame rate. */

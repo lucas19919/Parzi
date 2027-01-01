@@ -413,17 +413,19 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
+    container-name: thread-scroll;
+    container-type: size;
   }
   /* The thread and its composer are a session's: the same reading column, centred, so a side
      chat filling the window reads like a session. */
   .scroll {
     --foot: calc(var(--ask) + var(--space) * 8 - var(--tuck));
     flex: 1;
+    min-width: 0;
     margin-bottom: var(--tuck);
     min-height: 0;
+    overflow-x: hidden;
     overflow-y: auto;
-    container-name: thread-scroll;
-    container-type: size;
     padding-bottom: var(--foot);
     user-select: text;
     --blur: none;

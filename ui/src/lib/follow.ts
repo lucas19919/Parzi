@@ -90,10 +90,10 @@ export function follower(onBelow?: (below: boolean) => void): Follower {
     look();
   }
 
-  const REACHES = ["wheel", "pointerdown", "keydown"] as const;
+  const REACHES = ["wheel", "pointerdown", "touchstart", "keydown"] as const;
 
   function attach(node: HTMLElement) {
-    el = node;
+    if (!el || !node.classList.contains("asleep")) el = node;
     let cachedFoot = footOf(node);
     const roomOf = (): Room => ({ width: node.clientWidth, foot: cachedFoot });
     let room = roomOf();
@@ -101,7 +101,7 @@ export function follower(onBelow?: (below: boolean) => void): Follower {
     let scrollFrame = 0;
     const measureScroll = () => {
       scrollFrame = 0;
-      if (el !== node) return;
+      if (el !== node || !node.clientHeight) return;
       // Scrolled by the browser as the room changed: the observer, next, still has to know.
       if (!keepsEnd(true, room, roomOf())) ended = hidden(node) <= 2;
       look();
@@ -112,11 +112,11 @@ export function follower(onBelow?: (below: boolean) => void): Follower {
     };
     const reach = () => el === node && release();
     const ro = new ResizeObserver(() => {
+      if (el !== node || !node.clientHeight) return;
       cachedFoot = footOf(node);
       const now = roomOf();
       const keep = keepsEnd(ended, room, now);
       room = now;
-      if (el !== node) return;
       if (settling) node.scrollTop = end();
       else if (keep && !glide) node.scrollTop += Math.max(0, hidden(node));
       ended = hidden(node) <= 2;

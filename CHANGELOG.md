@@ -6,6 +6,7 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+- Fixed session threads occasionally getting stuck and refusing to scroll down: moved `container-type: size` off the scroll container onto its wrapper, removed Chromium display-locking (`content-visibility: hidden` / nested `content-visibility: auto`) from threads, used `overflow: clip` on outer stage shells, and cancelled overlapping scroll restores.
 - Move a working agent to the side pane (`Ctrl+Shift+M`, tab drag, or right-click `Move to side pane`) even when it is your only tab, immediately opening a fresh Main chat beside it, and removed the Browser/Files/Terminal pills below the Home composer.
 - Moved Session info out of the pinned sidebar tab into a regular closeable `Session` app in the side pane launcher (still opens with `Ctrl+J`), so sessions start clean and full-width with no forced sidebar.
 - Made chat text calmer and easier to scan: tighter editorial column width (`704px`), airier `1.7` line height, softer body ink with crisp headings and bold lead-ins, subtle chapter dividers before `##` sections, gentle fade-in on newly streamed blocks, quieter list markers and `Worked` fold lines, and wider spacing between turns.

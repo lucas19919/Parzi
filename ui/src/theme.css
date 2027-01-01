@@ -573,13 +573,6 @@ button.info-line.row:hover { background: var(--hover); }
 .msg li::marker { font-variant-numeric: lining-nums tabular-nums; }
 .msg p { margin: 0 0 1.05em; }
 .msg p:last-child { margin-bottom: 0; }
-/* Lays out only the visible blocks of a long turn. The clip margin lets tall inline math reach
-   past its line. */
-.msg:has(> :nth-child(24)) > :is(p, ul, ol, blockquote, .md-math, h1, h2, h3, h4) {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 3em;
-  overflow-clip-margin: 1em;
-}
 .msg h1, .msg h2, .msg h3, .msg h4, .msg h5, .msg h6 { color: var(--text); font-weight: 600; letter-spacing: -0.012em; margin: 1.75em 0 0.55em; scroll-margin-top: calc(var(--space) * 3); border-radius: var(--radius-sm); }
 .msg .heading-target { animation: heading-flash 1200ms ease-out; }
 @keyframes heading-flash {

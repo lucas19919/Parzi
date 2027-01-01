@@ -185,12 +185,16 @@
     return null;
   }
 
+  let restoreSeq = 0;
+
   /** Back to a place from placeOf, first showing earlier turns if it is among them. */
   export async function restore(scroller: HTMLElement, place: Place, yields = false) {
+    const seq = ++restoreSeq;
     const at = turns.findIndex((t) => t.key === place.key);
     if (at < 0) return;
     if (at < firstShown) visibleTurns = turns.length - at;
     await tick();
+    if (seq !== restoreSeq) return;
     /** Puts it back; false when it was there already. */
     const put = () => {
       const el = col?.querySelector<HTMLElement>(`[data-turn="${CSS.escape(place.key)}"]`);
@@ -206,14 +210,14 @@
     };
     let taken = false;
     const take = () => (taken = true);
-    const REACHES = ["wheel", "pointerdown", "keydown"] as const;
+    const REACHES = ["wheel", "pointerdown", "touchstart", "keydown"] as const;
     for (const e of REACHES) addEventListener(e, take, { capture: true, passive: true });
     put();
     let was = scroller.scrollTop;
     const moved = () => yields && Math.abs(scroller.scrollTop - was) > 1;
     // Heights found while a frame is laid out are made up for before it is painted.
     const ro = new ResizeObserver(() => {
-      if (taken || moved()) return;
+      if (taken || seq !== restoreSeq || moved()) return;
       put();
       was = scroller.scrollTop;
     });
@@ -221,7 +225,7 @@
     const until = performance.now() + SETTLE_MS;
     for (let still = 0; still < SETTLED && performance.now() < until; ) {
       await new Promise((r) => requestAnimationFrame(() => r(null)));
-      if (taken || !scroller.isConnected) break;
+      if (taken || seq !== restoreSeq || !scroller.isConnected) break;
       if (moved()) break;
       still = put() ? 0 : still + 1;
       was = scroller.scrollTop;
@@ -681,17 +685,13 @@
     gap: calc(var(--space) * 3);
     min-width: 0;
     scroll-margin-top: calc(var(--space) * 6);
-    /* Turns out of view are not laid out or painted, so a long thread costs a streaming reply
-       nothing. The clip margin leaves room for a wide table that reaches past the column. */
-    content-visibility: auto;
-    contain-intrinsic-size: auto 400px;
-    overflow-clip-margin: 240px;
+    /* Isolate turn relayout without display-locking, which can stall scrolling in Chromium. */
+    contain: layout style;
   }
   /* The latest message sits at the top of the view with room for the reply under it. Both are
      laid over the page, not in it, so cards that follow the turn stay right below it. */
   .turn.room {
     position: relative;
-    content-visibility: visible;
   }
   .turn.room::before,
   .turn.room > .row.user::after {
@@ -703,14 +703,14 @@
   }
   .turn.room::before {
     top: 0;
-    height: calc(100cqh + var(--foot) - var(--space) * 6);
+    height: calc(100cqh - var(--tuck) + var(--foot) - var(--space) * 6);
   }
   .turn.room > .row.user {
     position: relative;
   }
   .turn.room > .row.user::after {
     top: 100%;
-    height: calc(50cqh + var(--foot));
+    height: calc(50cqh - var(--tuck) / 2 + var(--foot));
   }
   .turn + .turn {
     margin-top: calc(var(--space) * 6);
