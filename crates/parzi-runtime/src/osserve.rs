@@ -14,14 +14,12 @@ use tokio_util::sync::CancellationToken;
 
 use crate::desk;
 
-mod gateway;
 use crate::handler::ui_event;
 use crate::orchestrator::Orchestrator;
 use crate::rpc::{self, fail, str_arg, tokens_equal};
 use crate::tools::{
     humanize_tool_call, Approval, Approver, AskRequest, Asker, AutoApprover, ToolCallInfo,
 };
-pub use gateway::{GatewayConfig, DEFAULT_PORT as GATEWAY_PORT};
 
 const MAX_REQUEST: u64 = 16 * 1024 * 1024;
 const EVENTS_PAGE: usize = 400;
@@ -235,9 +233,6 @@ struct State {
 #[must_use]
 pub struct Daemon {
     pub port: u16,
-    /// Where the gateway listens, when it is on.
-    pub gateway: Option<std::net::SocketAddr>,
-    gateway_task: Option<JoinHandle<()>>,
     pub approver: Arc<ParkedApprover>,
     cancel: CancellationToken,
     accept: Option<JoinHandle<()>>,
@@ -259,9 +254,6 @@ impl Drop for Daemon {
             task.abort();
         }
         if let Some(task) = self.pump.take() {
-            task.abort();
-        }
-        if let Some(task) = self.gateway_task.take() {
             task.abort();
         }
         let _ = std::fs::remove_file(&self.file);
@@ -314,21 +306,6 @@ pub async fn start(orch: Arc<Orchestrator>) -> Result<Daemon, String> {
         events,
         stop: cancel.clone(),
     });
-    let gateway_cfg = GatewayConfig::load();
-    let gateway = if gateway_cfg.enabled {
-        match gateway::start(state.clone(), &gateway_cfg).await {
-            Ok(g) => {
-                tracing::info!("gateway listening on {}", g.addr);
-                Some(g)
-            }
-            Err(e) => {
-                tracing::warn!("{e}; running without the gateway");
-                None
-            }
-        }
-    } else {
-        None
-    };
     let accept_cancel = cancel.clone();
     let slots = Arc::new(tokio::sync::Semaphore::new(MAX_CONNECTIONS));
     let accept = tokio::spawn(async move {
@@ -358,14 +335,8 @@ pub async fn start(orch: Arc<Orchestrator>) -> Result<Daemon, String> {
         pump_orch.kick().await;
         pump_orch.pump_loop().await;
     });
-    let (gateway, gateway_task) = match gateway {
-        Some(g) => (Some(g.addr), Some(g.task)),
-        None => (None, None),
-    };
     Ok(Daemon {
         port: addr.port(),
-        gateway,
-        gateway_task,
         approver,
         cancel,
         accept: Some(accept),
@@ -503,7 +474,7 @@ async fn answer(sock: tokio::net::TcpStream, state: &State) -> Result<(), String
 }
 
 /// Everything a follower sees, in order: run events and the side events
-/// (approvals, questions). Shared by the local socket and the gateway.
+/// (approvals, questions).
 struct EventFeed {
     runs: broadcast::Receiver<(String, crate::handler::RunEvent)>,
     side: broadcast::Receiver<Value>,

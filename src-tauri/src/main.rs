@@ -399,18 +399,6 @@ fn main() {
                 app: app.handle().clone(),
                 pending: app.state::<AppState>().pending.clone(),
             }));
-            // Project plans became drafts: an old plan.md is moved once, then archived.
-            {
-                let store = o.store().clone();
-                tauri::async_runtime::spawn_blocking(move || {
-                    if let Ok(vault) = parzi_core::brain::Vault::open() {
-                        let made = parzi_core::plan::to_drafts(&vault, &store);
-                        if made > 0 {
-                            tracing::info!("old project plans moved to {made} drafts");
-                        }
-                    }
-                });
-            }
             let ctl_app = app.handle().clone();
             let ctl_orch = o.clone();
             let ctl_pending = app.state::<AppState>().pending.clone();

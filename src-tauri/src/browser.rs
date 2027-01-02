@@ -23,7 +23,7 @@ const POPUP_PREFIX: &str = "popup-";
 pub const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required --enable-features=NetworkServiceInProcess2";
 const OFFSCREEN: f64 = -30_000.0;
 
-const PAGE_CAP: usize = 20;
+const PAGE_CAP: usize = 8;
 const TRIM_AFTER: Duration = Duration::from_secs(30);
 const SLEEP_AFTER: Duration = Duration::from_mins(5);
 const REFIT_AFTER: Duration = Duration::from_millis(300);

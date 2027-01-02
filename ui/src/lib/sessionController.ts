@@ -281,7 +281,7 @@ function showDraft() {
 
 // Keep recently opened get(threadList) warm in memory so switching sessions is instant without
 // fading out or jumping; the fresh disk read reconciles quietly right behind it.
-const THREAD_CACHE_MAX = 24;
+const THREAD_CACHE_MAX = 8;
 const threadCache = new Map<string, { meta: SessionMeta; events: ChatEvent[] }>();
 function cacheThread(id: string, m: SessionMeta, ev: ChatEvent[]) {
   if (!id) return;

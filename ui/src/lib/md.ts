@@ -570,7 +570,7 @@ md.core.ruler.push("parzi-heading-ids", (state) => {
 
 const mdCache = new Map<string, string>();
 // Replies are cached block by block: room for a long thread's worth.
-const MD_CACHE_MAX = 3000;
+const MD_CACHE_MAX = 1000;
 
 const LOCAL_IMAGE = /^(data:image\/|asset:|https?:\/\/asset\.localhost\/)/i;
 

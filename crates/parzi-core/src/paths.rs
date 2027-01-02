@@ -203,7 +203,6 @@ pub(crate) const BUILTIN_PACKS: &[(&str, &str)] = &[
 pub(crate) const DEFAULT_PACK: &str = "journal";
 
 fn seed_builtin_packs(root: &std::path::Path) -> Result<()> {
-    retire_legacy_packs(root);
     for (name, toml) in BUILTIN_PACKS {
         let dir = root.join("themes").join(name);
         let marker = dir.join("theme.toml");
@@ -238,92 +237,6 @@ const OLD_SEEDS: &[(&str, &str)] = &[
         "light",
         "[font]\nfamily = \"Inter\"\nsize = 14\nmono = \"JetBrains Mono\"\nmono_size = 13\n\n[colors]\nsidebar = \"#F3EEE6\"\nstage = \"#F3EEE6\"\ncard = \"#FBF8F3\"\nraised = \"#FFFFFF\"\noutline = \"#DDD3C5\"\naccent = \"#4A4238\"\ntext = \"#3A342C\"\ntext_dim = \"#70685E\"\nbar = \"#FBF8F3\"\nborder = \"#DDD3C5\"\n\n[background]\nimage = \"\"\n",
     ),
-    // The built-in packs before the six colours (background, card, raised,
-    // outline, text, accent).
-    (
-        "dark",
-        "[font]\nfamily = \"Inter\"\nsize = 14\nmono = \"JetBrains Mono\"\nmono_size = 13\n\n\
-[colors]\nsidebar = \"#000000\"\nstage = \"#000000\"\naccent = \"#E8E8E8\"\ntext = \"#F2F2F2\"\n\
-text_dim = \"#8A8A8A\"\nbar = \"#0A0A0A\"\nborder = \"#1F1F1F\"\n\n\
-[background]\nimage = \"\"\n",
-    ),
-    (
-        "graphite",
-        "[font]\nfamily = \"Inter\"\nsize = 14\nmono = \"JetBrains Mono\"\nmono_size = 13\n\n\
-[colors]\nsidebar = \"#0F0F0F\"\nstage = \"#161616\"\naccent = \"#E8E8E8\"\ntext = \"#ECECEC\"\n\
-text_dim = \"#9B9B9B\"\nbar = \"#1C1C1C\"\nborder = \"#2A2A2A\"\n\n\
-[background]\nimage = \"\"\n",
-    ),
-    (
-        "light",
-        "[font]\nfamily = \"Inter\"\nsize = 14\nmono = \"JetBrains Mono\"\nmono_size = 13\n\n\
-[colors]\nsidebar = \"#F6F0E6\"\nstage = \"#F6F0E6\"\naccent = \"#4A4238\"\ntext = \"#4A4238\"\n\
-text_dim = \"#70685E\"\nbar = \"#FBF7F1\"\nborder = \"#E6DCCE\"\npanel = \"#FBF7F1\"\n\n\
-[background]\nimage = \"\"\n",
-    ),
-    (
-        "tokyo-night",
-        "[font]\nfamily = \"Inter\"\nsize = 14\nmono = \"JetBrains Mono\"\nmono_size = 13\n\n\
-[colors]\nsidebar = \"#16161E\"\nstage = \"#1A1B26\"\naccent = \"#7AA2F7\"\ntext = \"#C0CAF5\"\n\
-text_dim = \"#9AA5CE\"\nbar = \"#16161E\"\nborder = \"#3B4261\"\n\n\
-[background]\nimage = \"\"\n",
-    ),
-    (
-        "light",
-        "[font]\nfamily = \"Inter\"\nsize = 14\nmono = \"JetBrains Mono\"\nmono_size = 13\n\n\
-[colors]\nsidebar = \"#F2F3F5\"\nstage = \"#FFFFFF\"\naccent = \"#4F5EE0\"\ntext = \"#1A1D24\"\n\
-text_dim = \"#5B6472\"\nbar = \"#E9EBEF\"\nborder = \"#D5D9E0\"\n\n\
-[background]\nimage = \"\"\ndim = 0.50\nvignette = 0.35\nblur = 0.0\n",
-    ),
-    (
-        "light",
-        "[font]\nfamily = \"Inter\"\nsize = 14\nmono = \"JetBrains Mono\"\nmono_size = 13\n\n\
-[colors]\nsidebar = \"#F2F3F5\"\nstage = \"#FFFFFF\"\naccent = \"#4F5EE0\"\ntext = \"#1A1D24\"\n\
-text_dim = \"#5B6472\"\nbar = \"#E9EBEF\"\nborder = \"#D5D9E0\"\n\n\
-[background]\nimage = \"\"\ndim = 0.40\nvignette = 0.12\nblur = 0.0\n",
-    ),
-    (
-        "light",
-        "[font]\nfamily = \"Inter\"\nsize = 14\nmono = \"JetBrains Mono\"\nmono_size = 13\n\n\
-[colors]\nsidebar = \"#E9EBEF\"\nstage = \"#FFFFFF\"\naccent = \"#2A2E35\"\ntext = \"#16181D\"\n\
-text_dim = \"#4B5563\"\nbar = \"#E2E5EA\"\nborder = \"#C9CFD8\"\n\n\
-[background]\nimage = \"\"\ndim = 0.40\nvignette = 0.12\nblur = 0.0\n",
-    ),
-    (
-        "light",
-        "[font]\nfamily = \"Inter\"\nsize = 14\nmono = \"JetBrains Mono\"\nmono_size = 13\n\n\
-[colors]\nsidebar = \"#FAFAFA\"\nstage = \"#FFFFFF\"\naccent = \"#000000\"\ntext = \"#171717\"\n\
-text_dim = \"#666666\"\nbar = \"#FAFAFA\"\nborder = \"#EAEAEA\"\n\n\
-[background]\nimage = \"\"\ndim = 0.40\nvignette = 0.12\nblur = 0.0\n",
-    ),
-    (
-        "light",
-        "[font]\nfamily = \"Inter\"\nsize = 14\nmono = \"JetBrains Mono\"\nmono_size = 13\n\n\
-[colors]\nsidebar = \"#FAFAFA\"\nstage = \"#FFFFFF\"\naccent = \"#000000\"\ntext = \"#171717\"\n\
-text_dim = \"#666666\"\nbar = \"#FAFAFA\"\nborder = \"#EAEAEA\"\n\n\
-[background]\nimage = \"\"\ndim = 0.40\nvignette = 0.08\nblur = 0.0\ngrain = 0.0\n",
-    ),
-    (
-        "light",
-        "[font]\nfamily = \"Inter\"\nsize = 14\nmono = \"JetBrains Mono\"\nmono_size = 13\n\n\
-[colors]\nsidebar = \"#F4F4F5\"\nstage = \"#F4F4F5\"\naccent = \"#18181B\"\ntext = \"#18181B\"\n\
-text_dim = \"#71717A\"\nbar = \"#FFFFFF\"\nborder = \"#E4E4E7\"\npanel = \"#FFFFFF\"\n\n\
-[background]\nimage = \"\"\ndim = 0.16\nvignette = 0.04\nblur = 0.0\ngrain = 0.0\n",
-    ),
-    (
-        "light",
-        "[font]\nfamily = \"Inter\"\nsize = 14\nmono = \"JetBrains Mono\"\nmono_size = 13\n\n\
-[colors]\nsidebar = \"#FFFFFF\"\nstage = \"#FFFFFF\"\naccent = \"#18181B\"\ntext = \"#18181B\"\n\
-text_dim = \"#71717A\"\nbar = \"#FFFFFF\"\nborder = \"#ECECEE\"\npanel = \"#FFFFFF\"\n\n\
-[background]\nimage = \"\"\ndim = 0.06\nvignette = 0.02\nblur = 0.0\ngrain = 0.0\n",
-    ),
-    (
-        "light",
-        "[font]\nfamily = \"Inter\"\nsize = 14\nmono = \"JetBrains Mono\"\nmono_size = 13\n\n\
-[colors]\nsidebar = \"#F6F0E6\"\nstage = \"#F6F0E6\"\naccent = \"#6B6156\"\ntext = \"#6B6156\"\n\
-text_dim = \"#9A8C7A\"\nbar = \"#FBF7F1\"\nborder = \"#E6DCCE\"\npanel = \"#FBF7F1\"\n\n\
-[background]\nimage = \"\"\n",
-    ),
 ];
 
 const GLASS_TAIL: &str = "\n[glass]\nopacity = 0.85\nradius = 12\nblur_px = 20\nshadow = true\n";
@@ -345,50 +258,6 @@ fn refresh_builtin_defaults(root: &std::path::Path) {
                 .and_then(|()| std::fs::remove_dir(&dir))
                 .map_err(Into::into),
         };
-    }
-}
-
-fn retire_legacy_packs(root: &std::path::Path) {
-    const LEGACY: &[(&str, &str)] = &[
-        ("ember", "accent = \"#E5484D\""),
-        ("slate", "accent = \"#CBD5E1\""),
-        ("grey", "accent = \"#E6E8EE\""),
-        ("full-dark", "accent = \"#5EEAD4\""),
-        ("midnight", "accent = \"#7C8CFF\""),
-        ("forest", "accent = \"#34D399\""),
-        ("grape", "accent = \"#A78BFA\""),
-        ("sand", "accent = \"#E8B64C\""),
-        ("eva-crosses", "accent = \"#E5484D\""),
-        ("moody-midnight", "accent = \"#7C8CFF\""),
-        ("catppuccin-mocha", "accent = \"#CBA6F7\""),
-        ("dracula", "accent = \"#BD93F9\""),
-        ("nordic-frost", "accent = \"#88C0D0\""),
-        ("oled-black", "accent = \"#10B981\""),
-        ("rose-pine", "accent = \"#EB6F92\""),
-        ("asuka", "image = \"backgrounds/asuka.png\""),
-        ("eva-end", "image = \"backgrounds/eva-end.webp\""),
-        ("eva-unit01", "image = \"backgrounds/eva-unit01.webp\""),
-        ("shinkai-city", "image = \"backgrounds/shinkai-city.jpg\""),
-        ("rei", "image = \"backgrounds/rei.jpg\""),
-        ("code-geass", "image = \"backgrounds/code-geass.jpg\""),
-        ("death-note", "image = \"backgrounds/death-note.jpg\""),
-        ("itachi", "image = \"backgrounds/itachi.jpg\""),
-        ("rei", "image = \"backgrounds/rei-dark.jpg\""),
-        ("uchiha", "image = \"backgrounds/uchiha.jpg\""),
-        ("cyberpunk-noir", "accent = \"#00F0FF\""),
-        ("emerald-matrix", "text_dim = \"#6EE7B7\""),
-    ];
-    for (name, signature) in LEGACY {
-        let dir = root.join("themes").join(name);
-        let Ok(raw) = std::fs::read_to_string(dir.join("theme.toml")) else {
-            continue;
-        };
-        let extras = std::fs::read_dir(&dir)
-            .map(|rd| rd.flatten().count())
-            .unwrap_or(0);
-        if raw.contains(signature) && extras == 1 {
-            let _ = std::fs::remove_dir_all(&dir);
-        }
     }
 }
 
@@ -490,12 +359,8 @@ mod tests {
 
         std::fs::create_dir_all(root.path().join("themes").join("light")).unwrap();
         let marker = root.path().join("themes").join("light").join("theme.toml");
-        let first_light = OLD_SEEDS
-            .iter()
-            .find(|(n, s)| *n == "light" && s.contains("#4F5EE0"))
-            .unwrap()
-            .1;
-        let touched = first_light.replace("#4F5EE0", "#FF0000");
+        let first_light = OLD_SEEDS.iter().find(|(n, _)| *n == "light").unwrap().1;
+        let touched = first_light.replace("#F3EEE6", "#FF0000");
         std::fs::write(&marker, &touched).unwrap();
         refresh_builtin_defaults(root.path());
         assert_eq!(std::fs::read_to_string(&marker).unwrap(), touched);

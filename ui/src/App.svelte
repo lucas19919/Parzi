@@ -93,7 +93,6 @@
   let branch = "";
 
   let model = "";
-  const warmed = new Set<string>();
   let policy = "";
   $: working = workingSet(sends);
   $: sending = phaseOf(sends, tab.sessionId ?? tabKey(tab.id)) === "sending";
@@ -203,7 +202,6 @@
   $: deskKey, syncDesk($tabs, $activeId);
   $: pageVisible = tab.kind === "page";
   $: toastsUp = pageVisible && !immersive;
-  const LAST_PAGE = "parzi.lastPage";
   let lastPageVisible: boolean | null = null;
   $: if (pageVisible !== lastPageVisible) {
     lastPageVisible = pageVisible;
@@ -288,7 +286,6 @@
         if (next.sessionId) void showSession(next.sessionId);
         else showDraft();
       }
-      if (next.kind === "page") writeStore(LAST_PAGE, next.id);
     },
     // Sessions of another machine ("r:", "m:" ids) are not in this list, so they are taken as still there.
     sessionExists: (id) => /^[a-z]:/.test(id) || threads.some((t) => t.id === id),
@@ -847,15 +844,6 @@
     await threadRef.restore(scrollEl, place);
   }
 
-  $: warm(model.split("/")[0]);
-  $: warm(meta?.model.split("/")[0] ?? "");
-
-  function warm(provider: string) {
-    if (!provider || provider === "auto" || warmed.has(provider)) return;
-    warmed.add(provider);
-    void api.warmAgent(provider).catch(() => {});
-  }
-
   // An agent that is not running starts with the first words of a message, not once it is sent.
   $: startAhead(!!comp.input.trim(), shown);
   function startAhead(typing: boolean, session: string | null) {
@@ -997,13 +985,6 @@
   // Page events from the native browser (lib/pageEvents).
   const onPage = pageEventHandler((on) => setImmersive(on));
 
-  async function warmPages() {
-    await new Promise((r) => setTimeout(r, 1500));
-    const last = readStore(LAST_PAGE) ?? "";
-    const t =$tabs.find((x) => x.id === last && x.kind === "page" && x.url && x.id !== $activeId);
-    if (t) await api.browserPrepare(t.id, t.url ?? "", t.owner ?? null).catch(() => {});
-  }
-
   /** The tool policy from the config: the default permission mode. */
   function applyPolicy(cfg: Awaited<ReturnType<typeof api.getConfig>>) {
     policy = cfg.lanes?.default_mode ?? "";
@@ -1041,7 +1022,6 @@
     void hydrateRestoredFiles();
     void drainPendingFiles();
     if (!$onboarded) openSettings("setup");
-    void warmPages();
     const unClear = provideClearSessions(clearFinishedSessions);
     const unUsage = pollUsage();
     const letGoTimer = setInterval(letGo, 60_000);

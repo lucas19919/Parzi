@@ -8,7 +8,6 @@ pub mod error;
 pub mod hash;
 pub mod hooks;
 pub mod paths;
-pub mod plan;
 pub mod store;
 pub mod system;
 pub mod text;

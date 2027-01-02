@@ -621,7 +621,7 @@ impl Provider for Acp {
                 commands: opened.commands,
                 conn,
             };
-            park_live(l, self.agent.slow_start);
+            park_live(l);
         } else {
             self.release(program, conn, reusable).await;
         }

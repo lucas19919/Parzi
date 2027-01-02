@@ -3,7 +3,6 @@ mod bench;
 pub mod connector_cli;
 pub mod connector_icon;
 pub mod desk;
-pub mod devices;
 pub mod doctor;
 mod gitmark;
 pub mod handler;

@@ -12,9 +12,8 @@ use tokio::sync::mpsc;
 use crate::jsonrpc::{Incoming, Peer};
 use crate::process::Proc;
 
-const WARM_FOR: Duration = Duration::from_secs(15 * 60);
-/// One started in a folder, for a message being written there.
-const WARM_IN_FOLDER_FOR: Duration = Duration::from_secs(3 * 60);
+/// A spare is for the message being written: an agent left open takes 100 to 300 MB.
+const WARM_FOR: Duration = Duration::from_secs(3 * 60);
 
 pub(super) static WARMING: AtomicBool = AtomicBool::new(false);
 
@@ -104,10 +103,7 @@ pub(super) struct Reused {
 
 pub(super) static LIVE: Mutex<Vec<Live>> = Mutex::new(Vec::new());
 const LIVE_FOR: Duration = Duration::from_secs(10 * 60);
-/// How long the last one used of a slow agent stays: reading a long answer takes more than ten
-/// minutes, and starting over costs the next message most of a minute.
-const SLOW_LIVE_FOR: Duration = Duration::from_secs(60 * 60);
-const LIVE_MAX: usize = 4;
+const LIVE_MAX: usize = 3;
 
 pub(super) fn is_live(program: &Path, sid: &str) -> bool {
     LIVE.lock()
@@ -159,7 +155,7 @@ pub fn drop_live_in(cwd: &Path) -> usize {
     before - live.len()
 }
 
-pub(super) fn park_live(mut l: Live, slow: bool) {
+pub(super) fn park_live(mut l: Live) {
     l.id = WARM_ID.fetch_add(1, Ordering::Relaxed);
     let id = l.id;
     let Ok(mut live) = LIVE.lock() else {
@@ -171,23 +167,14 @@ pub(super) fn park_live(mut l: Live, slow: bool) {
     }
     drop(live);
     tokio::spawn(async move {
-        let mut idle = Duration::ZERO;
-        let stale = loop {
-            tokio::time::sleep(LIVE_FOR).await;
-            idle += LIVE_FOR;
-            let Ok(mut live) = LIVE.lock() else {
-                return;
-            };
-            let Some(i) = live.iter().position(|l| l.id == id) else {
-                return;
-            };
-            let last = !live[i + 1..].iter().any(|l| l.program == live[i].program);
-            if !(slow && last && idle < SLOW_LIVE_FOR) {
-                break live.remove(i);
-            }
-        };
-        let mut l = stale;
-        l.conn.proc.kill().await;
+        tokio::time::sleep(LIVE_FOR).await;
+        let stale = LIVE.lock().ok().and_then(|mut live| {
+            let i = live.iter().position(|l| l.id == id)?;
+            Some(live.remove(i))
+        });
+        if let Some(mut l) = stale {
+            l.conn.proc.kill().await;
+        }
     });
 }
 
@@ -228,12 +215,9 @@ pub(super) fn park(program: PathBuf, folder: Option<PathBuf>, conn: Conn) {
     let Ok(mut warm) = WARM.lock() else {
         return;
     };
-    let keep = if folder.is_some() {
+    if folder.is_some() {
         warm.retain(|s| s.folder.is_none());
-        WARM_IN_FOLDER_FOR
-    } else {
-        WARM_FOR
-    };
+    }
     warm.push(Spare {
         id,
         program,
@@ -242,7 +226,7 @@ pub(super) fn park(program: PathBuf, folder: Option<PathBuf>, conn: Conn) {
     });
     drop(warm);
     tokio::spawn(async move {
-        tokio::time::sleep(keep).await;
+        tokio::time::sleep(WARM_FOR).await;
         let stale = WARM.lock().ok().and_then(|mut warm| {
             let i = warm.iter().position(|s| s.id == id)?;
             Some(warm.remove(i).conn)

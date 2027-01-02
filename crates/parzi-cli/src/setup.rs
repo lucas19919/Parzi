@@ -29,9 +29,6 @@ pub(crate) async fn cmd_serve() -> Result<()> {
         eprintln!("token file: {}", path.display());
     }
     eprintln!("this socket is local. A remote machine is reached through SSH.");
-    if let Some(addr) = daemon.gateway {
-        eprintln!("gateway for paired devices on {addr}");
-    }
     tokio::select! {
         r = tokio::signal::ctrl_c() => r.context("waiting for ctrl-c")?,
         () = terminated() => {}

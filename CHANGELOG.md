@@ -14,6 +14,9 @@ a full release moves it under its version. See `docs/releasing.md`.
 - OpenCode, Grok and Cursor start while you type in an open session, so the answer begins sooner. Before, only Antigravity did.
 - An agent that quits while it starts is started once more instead of failing your message.
 - Deleting a session also removes its scratch folder when that is empty.
+- Less memory: no agent or web page is started when Parzi opens, an idle agent is closed after 10 minutes (Antigravity stayed for an hour), and fewer web pages and chats are kept ready.
+- Removed: the gateway for phones and device pairing (`parzi gateway`, `parzi devices`). Linking a server over SSH is unchanged.
+- Removed: moving project plans and themes over from versions before 2.0. The files stay where they are.
 - Removed code nothing used any more, and a 1.6 MB test picture that shipped with the app.
 
 ## 2.2.3 (2027-01-01)

@@ -13,7 +13,7 @@ mod tab;
 mod window;
 
 use doctor::{cmd_doctor, cmd_providers};
-use remote::{cmd_devices, cmd_gateway, cmd_remote};
+use remote::cmd_remote;
 use session::{cmd_approval, cmd_session};
 use setup::{cmd_agent, cmd_init, cmd_serve, cmd_setup};
 use tab::{cmd_open, cmd_tab};
@@ -122,46 +122,6 @@ enum Cmd {
         #[command(subcommand)]
         action: RemoteCmd,
     },
-    #[command(about = "The door phones and other devices use into parzi serve")]
-    Gateway {
-        #[command(subcommand)]
-        action: GatewayCmd,
-    },
-    #[command(about = "Devices paired with this machine's engine, such as a phone")]
-    Devices {
-        #[command(subcommand)]
-        action: DevicesCmd,
-    },
-}
-
-#[derive(Subcommand)]
-enum GatewayCmd {
-    #[command(about = "Turn the gateway on. It listens on this machine only unless --lan")]
-    On {
-        #[arg(long, help = "Open it to the local network, unencrypted")]
-        lan: bool,
-        #[arg(long, help = "The port. Default 7337")]
-        port: Option<u16>,
-    },
-    #[command(about = "Turn the gateway off")]
-    Off,
-    #[command(about = "Whether the gateway is on, and where")]
-    Status,
-}
-
-#[derive(Subcommand)]
-enum DevicesCmd {
-    #[command(about = "Paired devices and when each was last seen")]
-    List,
-    #[command(about = "Pair a device and print its token, shown only this once")]
-    Add {
-        #[arg(help = "A name you will recognise, like \"Pixel\"")]
-        name: String,
-        #[arg(long, default_value = "operate", help = "read, operate or admin")]
-        scope: String,
-    },
-    #[command(about = "Unpair a device by id or name; its token stops working")]
-    Revoke { which: String },
 }
 
 #[derive(Subcommand)]
@@ -452,8 +412,6 @@ async fn main() -> Result<()> {
         Cmd::Approval { action } => cmd_approval(action).await,
         Cmd::Agent { action } => cmd_agent(action).await,
         Cmd::Remote { action } => cmd_remote(action).await,
-        Cmd::Gateway { action } => cmd_gateway(action).await,
-        Cmd::Devices { action } => cmd_devices(action),
     }
 }
 

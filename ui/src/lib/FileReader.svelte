@@ -47,7 +47,7 @@
     return brainRootPromise;
   }
 
-  const INLINE_IMG_MAX = 64;
+  const INLINE_IMG_MAX = 24;
   const inlineImgCache = new Map<string, string>();
   function cacheInlineImg(key: string, url: string) {
     inlineImgCache.delete(key);
