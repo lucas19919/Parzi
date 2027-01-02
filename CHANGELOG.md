@@ -6,6 +6,11 @@ a full release moves it under its version. See `docs/releasing.md`.
 
 ## Unreleased
 
+- The file reader only reads again: editing and saving files in it is gone, because it could lose or overwrite changes. Highlights and notes stay.
+- Moving or swapping tabs no longer hides a session behind a web page. Web pages have no side pane, so a page there moves to main instead of swapping.
+- A wait goes on after a restart even when GitHub can't be reached at first, and tells the agent about checks that failed while Parzi was closed.
+- An agent still at work is told when you stop its wait.
+
 ## 2.2.3 (2027-01-01)
 
 - Added a Back button in the file viewer header (both Main file tabs and side-pane files) beside "Open in file explorer".

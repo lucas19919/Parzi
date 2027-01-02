@@ -58,6 +58,15 @@ pub struct Watch {
     /// How far it is: "3 of 5 checks done".
     #[serde(default)]
     pub(crate) note: String,
+    /// Everything was looked at once, so a later failure to look is only the connection.
+    #[serde(default)]
+    pub(crate) looked: bool,
+    /// The targets whose checks had failed before the wait began: that is no news.
+    #[serde(default)]
+    pub(crate) red: Vec<usize>,
+    /// The call that asked is still open and hears for itself how it ends.
+    #[serde(skip)]
+    pub(crate) held: bool,
 }
 
 /// A wait as the window shows it.
@@ -90,6 +99,9 @@ impl Watch {
             since,
             deadline: since.saturating_add(u64::try_from(timeout.as_millis()).unwrap_or(u64::MAX)),
             note: String::new(),
+            looked: false,
+            red: vec![],
+            held: false,
         }
     }
 
@@ -163,6 +175,27 @@ pub(crate) fn note(id: &str, text: &str) {
     if let Some((w, _)) = live().iter_mut().find(|(w, _)| w.id == id) {
         w.note = text.to_string();
     }
+}
+
+/// The call that asked has gone on: from now the session is told.
+pub(crate) fn let_go(id: &str) {
+    if let Some((w, _)) = live().iter_mut().find(|(w, _)| w.id == id) {
+        w.held = false;
+    }
+}
+
+/// Keeps what the first look found, for the watch to go on with after a restart.
+fn first_look(id: &str, red: Vec<usize>) {
+    let session = {
+        let mut all = live();
+        let Some((w, _)) = all.iter_mut().find(|(w, _)| w.id == id) else {
+            return;
+        };
+        w.looked = true;
+        w.red = red;
+        w.session.clone()
+    };
+    save(&session);
 }
 
 /// Ends one wait; gives back what it was, or nothing when it had ended already.
@@ -368,17 +401,19 @@ impl Eyes {
         let mut going: Vec<Going> = w
             .targets
             .iter()
-            .map(|target| Going {
+            .enumerate()
+            .map(|(i, target)| Going {
                 target,
                 next: 0,
-                looked: false,
+                looked: w.looked,
                 done: None,
                 note: String::new(),
-                failed_before: false,
+                failed_before: w.red.contains(&i),
             })
             .collect();
         let mut said = w.note.clone();
         let mut ok = true;
+        let mut first = !w.looked;
         loop {
             for g in &mut going {
                 if g.done.is_some() || parzi_core::now_ms() < g.next {
@@ -399,6 +434,11 @@ impl Eyes {
                 }
                 g.looked = true;
                 g.next = parzi_core::now_ms() + 1_000 * every(g.target);
+            }
+            if std::mem::take(&mut first) {
+                let red = going.iter().enumerate();
+                let red = red.filter(|(_, g)| g.failed_before).map(|(i, _)| i);
+                first_look(&w.id, red.collect());
             }
             let over = going.iter().filter(|g| g.done.is_some()).count();
             let finished = over == going.len() || (w.any && over > 0);

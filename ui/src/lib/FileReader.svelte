@@ -110,20 +110,14 @@
   let userScrolled = false;
   let headings: HeadingItem[] = [];
   let activeHeading = 0;
-  let editing = false;
-  let draft = "";
-  let saving = false;
-  let editEl: HTMLTextAreaElement | null = null;
   let selBar: { x: number; y: number; text: string; section?: string } | null = null;
   let popState: { id: string; x: number; y: number } | null = null;
   let noteDraft = "";
   let markSeq = 0;
 
   $: hlItems = $highlights[doc?.id ?? ""] ?? [];
-  $: editable = markdown && (onDisk || isNote);
   $: activeHl = hlItems.find((h) => h.id === popState?.id);
-  $: dirty = editing && !!doc && draft !== doc.content;
-  $: if (mounted) queueMarks(doc?.id, doc?.content, doc?.version, $richReady, editing, markdown, hlItems);
+  $: if (mounted) queueMarks(doc?.id, doc?.content, doc?.version, $richReady, markdown, hlItems);
 
   $: minLevel = headings.length ? Math.min(...headings.map((h) => h.level)) : 1;
 
@@ -371,7 +365,7 @@
   function queueMarks(..._deps: unknown[]) {
     const my = ++markSeq;
     void tick().then(() => {
-      if (!mounted || editing || !docEl || my !== markSeq) return;
+      if (!mounted || !docEl || my !== markSeq) return;
       applyHighlights(docEl, hlItems);
     });
   }
@@ -386,7 +380,7 @@
   }
 
   function placeSelectionBar() {
-    if (editing || !markdown || !docEl || !doc) {
+    if (!markdown || !docEl || !doc) {
       selBar = null;
       return;
     }
@@ -501,38 +495,6 @@
     popState = null;
   }
 
-  function startEdit() {
-    if (!editable || !doc) return;
-    draft = doc.content;
-    selBar = null;
-    popState = null;
-    editing = true;
-    void tick().then(() => editEl?.focus());
-  }
-
-  function togglePreview() {
-    editing = false;
-    void tick().then(() => queueMarks());
-  }
-
-  async function saveEdit() {
-    if (!editable || !doc || saving) return;
-    const id = doc.id;
-    const content = draft;
-    saving = true;
-    try {
-      if (onDisk) await api.writeTextFile(id, content);
-      else await brain.write(id, content);
-      dispatch("update", { id, content });
-      editing = false;
-      toast("Saved");
-    } catch (e) {
-      toastError(e);
-    } finally {
-      saving = false;
-    }
-  }
-
   function focusInput(node: HTMLInputElement) {
     node.focus();
     return {};
@@ -545,13 +507,6 @@
     } else if (e.key === "Escape") {
       e.stopPropagation();
       popState = null;
-    }
-  }
-
-  function onEditKey(e: KeyboardEvent) {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
-      e.preventDefault();
-      void saveEdit();
     }
   }
 
@@ -648,7 +603,7 @@
     <div class="bar">
       <span class="title t-section" use:tooltip={doc.id}>{doc.title}</span>
       <span class="actions">
-        {#if markdown && !editing && hlItems.length}
+        {#if markdown && hlItems.length}
           <span class="hl-tray">
             <button class="btn sm primary hl-send" on:click={sendAllHighlights} use:tooltip={"Send all highlights and notes to the agent"}>
               <span class="truncate">{hlItems.length} highlight{hlItems.length === 1 ? "" : "s"} · Send to agent</span>
@@ -656,15 +611,7 @@
             <button class="mini-btn" aria-label="Clear highlights" use:tooltip={"Clear highlights"} on:click={clearDocHighlights}><Icon name="close" size={12} /></button>
           </span>
         {/if}
-        {#if editable}
-          {#if dirty}
-            <button class="btn sm" disabled={saving} on:click={() => void saveEdit()}>{saving ? "Saving…" : "Save"}</button>
-          {/if}
-          <button class="icon-btn" aria-label={editing ? "Preview" : "Edit"} use:tooltip={editing ? "Preview" : "Edit"} on:click={() => (editing ? togglePreview() : startEdit())}>
-            <Icon name={editing ? "check" : "pencil"} />
-          </button>
-        {/if}
-        {#if !image && !editing}
+        {#if !image}
           <button class="icon-btn" aria-label={copied ? "Copied" : "Copy"} use:tooltip={copied ? "Copied" : "Copy"} on:click={copy}><Icon name={copied ? "check" : "copy"} /></button>
           <button class="icon-btn" aria-label="Save as file" use:tooltip={"Save as file"} on:click={save}><Icon name="download" /></button>
         {/if}
@@ -677,9 +624,6 @@
       </span>
     </div>
     <div class="body-wrap">
-      {#if editing}
-        <textarea bind:this={editEl} class="editor" bind:value={draft} on:keydown={onEditKey} aria-label="Edit markdown" spellcheck="false"></textarea>
-      {:else}
       {#if markdown && headings.length >= 2}
         <DotNav
           label="Document sections"
@@ -720,7 +664,6 @@
           {/key}
         </div>
       </div>
-      {/if}
     </div>
   </section>
 </aside>
@@ -931,27 +874,6 @@
   }
   .hl-actions .btn.sm {
     align-self: center;
-  }
-  .editor {
-    flex: 1;
-    width: min(var(--read), 100%);
-    min-height: 0;
-    margin: 0 auto;
-    padding: calc(var(--space) * 3) calc(var(--space) * 4);
-    background: transparent;
-    border: none;
-    border-radius: var(--radius-ctl);
-    color: var(--text);
-    font-family: var(--mono);
-    font-size: var(--fs-md);
-    line-height: var(--lh);
-    box-shadow: none;
-    outline: none;
-    resize: none;
-    overflow-y: auto;
-  }
-  .editor:focus {
-    background: var(--top);
   }
   .doc :global(.doc-inner mark.md-hl) {
     background: var(--mark);

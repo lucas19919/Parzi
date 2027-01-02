@@ -928,9 +928,6 @@ const handlers: Record<string, (a: Record<string, unknown>) => unknown> = {
     const path = String(a.path);
     return mockFiles[path] ?? sampleMarkdown(path);
   },
-  write_text_file: (a) => {
-    mockFiles[String(a.path)] = String(a.content ?? "");
-  },
   file_stamp: () => "1:100",
   take_pending_files: () => [],
   resolve_local_link: (a) => {

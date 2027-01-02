@@ -90,10 +90,6 @@ pub fn humanize_tool_call(name: &str, args: &serde_json::Value) -> String {
         ),
         "session.read" => "Checking on a session".into(),
         "session.list" => "Listing sessions".into(),
-        "session.draft" => format!(
-            "Drafting a session: {}",
-            one_line(&str_arg("title").unwrap_or_else(|| "untitled".into()), 60)
-        ),
         "session.rename" => "Naming this session".into(),
         "plan.read" => "Reading the plan".into(),
         "plan.write" | "todo.write" => {

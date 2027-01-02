@@ -462,7 +462,7 @@
     paneShown && !paneShowingInfo && !!paneActive &&
     ((paneActive.kind === "session" && !!paneActive.session) ||
       (paneActive.kind === "chat" && !!paneActive.session) ||
-      paneActive.kind === "browser" || paneActive.kind === "files" ||
+      paneActive.kind === "files" ||
       (paneActive.kind === "terminal" && !!paneActive.terminal) ||
       (paneActive.kind === "file" && !!paneActive.path));
 
@@ -501,7 +501,10 @@
       if (hostId && hostId !== tab.id) selectTab(hostId);
     } else {
       const existingHome = stripTabs.find(blankHome);
-      if (preferNew || stripTabs.length <= 1 || existingHome) {
+      const idx = stripTabs.findIndex((x) => x.id === t.id);
+      // A web page has no side pane: what is put beside one could not be seen.
+      const neighbour = stripTabs.slice(idx + 1).find(canHostPane) ?? stripTabs.slice(0, idx).reverse().find(canHostPane);
+      if (preferNew || existingHome || !neighbour) {
         if (existingHome) {
           hostId = existingHome.id;
           selectTab(hostId);
@@ -515,10 +518,8 @@
         }
         focusNew = true;
       } else {
-        const idx = stripTabs.findIndex((x) => x.id === t.id);
-        const nb = stripTabs.slice(idx + 1).find(canHostPane) ?? stripTabs.slice(0, idx).reverse().find(canHostPane) ?? stripTabs[idx + 1] ?? stripTabs[idx - 1];
-        hostId = nb?.id ?? "";
-        if (hostId) selectTab(hostId);
+        hostId = neighbour.id;
+        selectTab(hostId);
       }
     }
     if (!hostId || hostId === t.id) return;
@@ -647,10 +648,10 @@
     const mainPath = M.filePath ?? M.doc?.id ?? "";
     const mainDoc = mainPath ? ($paneDocs[`file:${mainPath}`] ?? M.doc) : undefined;
     const mainKindOk =
-      (M.kind === "session" && (!!M.sessionId || !!mainDoc)) || M.kind === "page" || (M.kind === "artifact" && !!M.doc) ||
+      (M.kind === "session" && (!!M.sessionId || !!mainDoc)) || (M.kind === "artifact" && !!M.doc) ||
       M.kind === "files" || (M.kind === "terminal" && !!M.terminalId);
     if (!paneShown || paneShowingInfo || !canSwapWorkspace || !S || !hostKey || !mainKindOk) {
-      toast("Open a session, file, or page in the side pane to swap");
+      toast("Open a session or file in the side pane to swap");
       return;
     }
     const oldItems = pane.items.filter((i) => i.id !== S.id);
@@ -659,8 +660,6 @@
     let mItem: PaneItem;
     if (M.kind === "session" && M.sessionId) {
       mItem = sessionPaneItem(M.sessionId, M.title);
-    } else if (M.kind === "page") {
-      mItem = { id: M.id, kind: "browser" };
     } else if (M.kind === "files") {
       mItem = { id: "files-side", kind: "files" };
     } else if (M.kind === "terminal" && M.terminalId) {
@@ -669,7 +668,7 @@
       paneDoc(`file:${mainPath}`, mainDoc);
       mItem = { id: `file:${mainPath}`, kind: "file", path: mainPath, note: !ABS_PATH.test(mainPath) };
     } else {
-      toast("Open a session, file, or page in the side pane to swap");
+      toast("Open a session or file in the side pane to swap");
       return;
     }
     const cleanOld = oldItems.filter((i) => i.id !== mItem.id);
@@ -682,10 +681,6 @@
     if ((S.kind === "session" || S.kind === "chat") && S.session) {
       const sid = S.session;
       incoming = sessionTab(sid, threads.find((x) => x.id === sid)?.title || S.title || "Session");
-    } else if (S.kind === "browser") {
-      const pt = $tabs.find((x) => x.id === S.id);
-      if (!pt) return;
-      incoming = { ...pt, pane: false, group: null };
     } else if (S.kind === "file" && S.path && $paneDocs[S.id]) {
       incoming = artifactTab($paneDocs[S.id], null, true);
     } else if (S.kind === "files") {
@@ -693,7 +688,7 @@
     } else if (S.kind === "terminal" && S.terminal) {
       incoming = terminalTab(S.terminal, S.title || "Terminal", folder || undefined);
     } else {
-      toast("Open a session, file, or page in the side pane to swap");
+      toast("Open a session or file in the side pane to swap");
       return;
     }
     const newMainId = incoming.id;
@@ -703,9 +698,7 @@
       const rest = list
         .filter((t) => t.id !== M.id && t.id !== S.id)
         .map((t) => (t.pane && t.group === hostKey ? { ...t, group: newMainId } : t));
-      const extra: Tab[] = M.kind === "page" ? [{ ...M, pane: true, group: newMainId }] : [];
-      const next = [...rest.slice(0, mi), incoming, ...extra, ...rest.slice(mi)];
-      return next;
+      return [...rest.slice(0, mi), incoming, ...rest.slice(mi)];
     });
     panes.update((all) => {
       const { [hostKey]: _, ...rest } = all;

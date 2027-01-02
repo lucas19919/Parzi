@@ -167,12 +167,14 @@ impl ToolHost {
         let any = bool_arg(args, "any").unwrap_or(false);
         let sid = &self.p.session_id;
         let cwd = PathBuf::from(self.shell_home());
-        let watch = Watch::new(sid, label.clone(), cwd.clone(), targets, any, limit);
+        let mut watch = Watch::new(sid, label.clone(), cwd.clone(), targets, any, limit);
+
+        watch.held = true;
+        let wid = watch.id.clone();
 
         let outlives_the_turn = crate::desk::attached() || crate::orchestrator::headless();
         let harness = self.p.harness.as_ref().filter(|_| outlives_the_turn);
         let Some(mut outcome) = harness.and_then(|h| h.keep_waiting(watch.clone())) else {
-            let mut watch = watch;
             let open = u64::try_from(LONGEST_OPEN.as_millis()).unwrap_or(u64::MAX);
             watch.deadline = watch.deadline.min(watch.since + open);
             let eyes = Eyes {
@@ -191,7 +193,10 @@ impl ToolHost {
         match tokio::time::timeout(INLINE, &mut outcome).await {
             Ok(Ok(news)) => return news,
             Ok(Err(_)) => return stopped(),
-            Err(_) => outcome.close(),
+            Err(_) => {
+                crate::waits::let_go(&wid);
+                outcome.close();
+            }
         }
         // It may have ended in the very moment the call gave up on it.
         match outcome.try_recv() {

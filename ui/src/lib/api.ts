@@ -301,7 +301,6 @@ export const api = {
   artifactFrame: (html: string) => invoke<string>("artifact_frame", { html }),
   readImageDataUrl: (path: string, cwd: string) => invoke<string>("read_image_data_url", { path, cwd }),
   readTextFile: (path: string) => invoke<string>("read_text_file", { path }),
-  writeTextFile: (path: string, content: string) => invoke<void>("write_text_file", { path, content }),
   fileStamp: (path: string) => invoke<string | null>("file_stamp", { path }),
   resolveLocalLink: (target: string, baseDir: string, workspaceDir: string) =>
     invoke<string | null>("resolve_local_link", { target, baseDir, workspaceDir }),

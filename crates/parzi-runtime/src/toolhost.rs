@@ -299,7 +299,7 @@ impl ToolHost {
             .unwrap_or_else(|e| (false, e.to_string()));
         }
         if is_session_tool(name) {
-            if !matches!(name, "session.read" | "session.list" | "session.draft") {
+            if !matches!(name, "session.read" | "session.list") {
                 if let Err(why) = self.approved(id, name, args).await {
                     return self.refused(name, why);
                 }

@@ -526,12 +526,7 @@ pub fn is_plan_tool(name: &str) -> bool {
 pub fn is_session_tool(name: &str) -> bool {
     matches!(
         name,
-        "session.spawn"
-            | "session.send"
-            | "session.read"
-            | "session.list"
-            | "session.rename"
-            | "session.draft"
+        "session.spawn" | "session.send" | "session.read" | "session.list" | "session.rename"
     )
 }
 

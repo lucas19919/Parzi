@@ -226,7 +226,8 @@ impl Pump {
         rx
     }
 
-    /// The person ended a wait: the session reads so with its next message, and sleeps on.
+    /// The person ended a wait. A session at work reads so when its turn ends, a sleeping one
+    /// with its next message.
     pub(super) async fn stop_waiting(&self, id: &str) -> bool {
         let Some(w) = waits::end(id) else {
             return false;
@@ -237,7 +238,7 @@ impl Pump {
             h.retain(|_, x| !x.finished());
             h.contains_key(&w.session)
         };
-        if live {
+        if live && w.held {
             return true;
         }
         if let Ok(meta) = self.store.get(&w.session) {
@@ -246,7 +247,9 @@ impl Pump {
                 inter::InterSessionMessage::new(waits::FROM, meta.project, InterKind::Text, body);
             self.tell_and_wake(&w.session, &msg, false).await;
         }
-        self.report_to_parent(&w.session, false).await;
+        if !live {
+            self.report_to_parent(&w.session, false).await;
+        }
         true
     }
 

@@ -11,48 +11,7 @@ use crate::handler::SpawnSpec;
 use crate::tools::{bool_arg, int_arg, ApprovalMode, AskRequest};
 
 impl ToolHost {
-    /// `session.draft`: work for later, in the caller's project and folder,
-    /// on the caller's model. Nothing runs.
-    fn draft_session(&self, args: &Value) -> (bool, String) {
-        let text = |k: &str| {
-            args.get(k)
-                .and_then(|v| v.as_str())
-                .map(str::trim)
-                .unwrap_or("")
-                .to_string()
-        };
-        let (title, brief) = (text("title"), text("brief"));
-        if title.is_empty() || brief.is_empty() {
-            return (false, "session.draft needs a `title` and a `brief`".into());
-        }
-        let title: String = title.chars().take(80).collect();
-        let plan = args.get("plan").and_then(|p| {
-            parzi_core::store::SessionPlan::from_payload(&serde_json::json!({ "items": p }))
-        });
-        let me = match self.p.store.get(&self.p.session_id) {
-            Ok(m) => m,
-            Err(e) => return (false, e.to_string()),
-        };
-        match self
-            .p
-            .store
-            .create_draft(&title, &me.project, &me.model, &me.cwd, &brief, plan)
-        {
-            Ok(d) => (
-                true,
-                format!(
-                    "drafted \"{}\" ({}); the person sees it under Drafts and starts it when they choose",
-                    d.title, d.id
-                ),
-            ),
-            Err(e) => (false, e.to_string()),
-        }
-    }
-
     pub(super) async fn execute_session_tool(&self, name: &str, args: &Value) -> (bool, String) {
-        if name == "session.draft" {
-            return self.draft_session(args);
-        }
         let Some(bridge) = &self.p.harness else {
             return (false, "session tools unavailable in this run".into());
         };

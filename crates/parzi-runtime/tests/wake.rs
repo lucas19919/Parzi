@@ -383,3 +383,19 @@ async fn a_wake_asks_the_person_only_for_a_session_that_had_them() {
     );
     let _ = store;
 }
+
+#[tokio::test]
+async fn a_working_session_is_told_that_the_person_stopped_its_wait() {
+    let rig = rig(1).await;
+    let child = rig.children().remove(0);
+    let wait = Watch::delay(&child, Duration::from_secs(60));
+    drop(rig.orch.harness().keep_waiting(wait));
+    let mine = |w: &WaitView| w.session == child;
+    let id = rig.orch.waits().into_iter().find(mine).unwrap().id;
+    assert!(rig.orch.stop_wait(&id).await);
+    let told = rig.store.events(&child).unwrap().into_iter().any(
+        |e| matches!(e, Event::System { text } if text.contains("The person stopped the wait")),
+    );
+    assert!(told);
+    rig.release.add_permits(2);
+}

@@ -126,6 +126,44 @@ fn the_same_wait_twice_is_one_wait() {
     assert!(!pending(sid));
 }
 
+#[tokio::test]
+async fn only_the_very_first_look_may_give_up() {
+    let dir = tempfile::tempdir().unwrap();
+    let target = pr_target("12", PrGoal::Merged).unwrap();
+    let limit = Duration::from_secs(1);
+    let mut w = Watch::new(
+        "s",
+        "x".into(),
+        dir.path().into(),
+        vec![target],
+        false,
+        limit,
+    );
+    let eyes = Eyes {
+        store: SessionStore::open().unwrap(),
+        shell: None,
+        session: "s".into(),
+        cwd: dir.path().into(),
+    };
+    assert!(!eyes.watch(&w, |_| ()).await.0, "no such pull request");
+    // As after a restart without a connection.
+    w.looked = true;
+    w.deadline = parzi_core::now_ms() + 1_000;
+    let (ok, said) = eyes.watch(&w, |_| ()).await;
+    assert!(ok && said.contains("still trying"), "{said}");
+}
+
+#[test]
+fn what_the_first_look_found_is_kept() {
+    let w = Watch::delay("first-look", Duration::from_secs(600));
+    keep(&w);
+    first_look(&w.id, vec![0]);
+    let kept = end(&w.id).unwrap();
+    let raw = serde_json::to_string(&kept).unwrap();
+    let back: Watch = serde_json::from_str(&raw).unwrap();
+    assert!(back.looked && back.red == [0]);
+}
+
 /// Against GitHub itself: `cargo test -p parzi-runtime --lib github_live -- --ignored`.
 #[tokio::test]
 #[ignore = "needs gh, signed in, in a repository with CI"]

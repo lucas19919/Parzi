@@ -562,7 +562,6 @@ fn main() {
                     files::git_branch,
                     files::read_image_data_url,
                     files::read_text_file,
-                    files::write_text_file,
                     files::file_stamp,
                     files::resolve_local_link,
                     files::take_pending_files,
