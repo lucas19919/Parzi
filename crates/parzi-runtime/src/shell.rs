@@ -10,10 +10,8 @@ use parzi_providers::process;
 #[cfg(windows)]
 use parzi_providers::process::CREATE_NO_WINDOW;
 
-mod hosts;
 mod urls;
 
-use hosts::{load_saved_hosts, next_host_seq, save_hosts_file};
 use urls::extract_loopback_urls;
 
 pub const FOREGROUND_DEFAULT_TIMEOUT: Duration = Duration::from_secs(120);
@@ -151,37 +149,9 @@ pub struct ShellJob {
     pub ms: u64,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub urls: Vec<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub host_id: Option<String>,
-}
-
-#[derive(Debug, Clone, serde::Serialize)]
-pub struct HostJob {
-    pub id: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub job_id: Option<String>,
-    pub cmd: String,
-    pub workdir: String,
-    pub urls: Vec<String>,
-    pub running: bool,
-    pub exit: Option<i32>,
-    pub started: i64,
-    pub ms: u64,
-}
-
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-struct SavedHost {
-    id: String,
-    cmd: String,
-    workdir: String,
-    urls: Vec<String>,
-    updated: i64,
-    #[serde(skip)]
-    job_id: Option<String>,
 }
 
 const FG_KEEP: usize = 30;
-const MAX_SAVED_HOSTS: usize = 16;
 
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct LogTail {
@@ -193,8 +163,6 @@ pub struct LogTail {
 
 struct LiveShell {
     cmd: String,
-    workdir: PathBuf,
-    host_id: Option<String>,
     started_at: i64,
     child: Option<Child>,
     buf: Vec<u8>,
@@ -209,11 +177,9 @@ struct LiveShell {
 }
 
 impl LiveShell {
-    fn reserved(cmd: &str, workdir: PathBuf, host_id: Option<String>) -> Self {
+    fn reserved(cmd: &str) -> Self {
         Self {
             cmd: cmd.to_string(),
-            workdir,
-            host_id,
             started_at: parzi_core::now_ms_i64(),
             child: None,
             buf: Vec::new(),
@@ -262,23 +228,20 @@ impl LiveShell {
         (false, None)
     }
 
-    fn ingest(&mut self, chunk: &[u8]) -> bool {
+    fn ingest(&mut self, chunk: &[u8]) {
         ingest_output(&mut self.buf, &mut self.spill, &mut self.spilled, chunk);
         self.total += chunk.len() as u64;
-        let mut changed = false;
         if self.urls.len() < MAX_JOB_URLS {
             let text = String::from_utf8_lossy(chunk);
             for url in extract_loopback_urls(&text) {
                 if !self.urls.contains(&url) {
                     self.urls.push(url);
-                    changed = true;
                     if self.urls.len() >= MAX_JOB_URLS {
                         break;
                     }
                 }
             }
         }
-        changed
     }
 }
 
@@ -286,8 +249,6 @@ impl LiveShell {
 struct Registry {
     shells: HashMap<String, LiveShell>,
     seq: u64,
-    host_seq: u64,
-    hosts: Vec<SavedHost>,
     foreground: Vec<ShellJob>,
     /// The session's tool server, for `parzi connector` in its commands.
     link: Option<String>,
@@ -318,87 +279,9 @@ fn lock(inner: &Mutex<Registry>) -> MutexGuard<'_, Registry> {
     inner.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn normalize_workdir_key(path: &str) -> String {
-    let trimmed = path.trim().replace('\\', "/");
-    let trimmed = trimmed.trim_end_matches('/');
-    if cfg!(windows) {
-        trimmed.to_ascii_lowercase()
-    } else {
-        trimmed.to_string()
-    }
-}
-
-fn append(inner: &Mutex<Registry>, sid: &str, id: &str, chunk: &[u8]) {
-    let snapshot = {
-        let mut reg = lock(inner);
-        let meta = {
-            let Some(sh) = reg.shells.get_mut(id) else {
-                return;
-            };
-            if !sh.ingest(chunk) || sh.urls.is_empty() {
-                None
-            } else {
-                Some((
-                    sh.cmd.clone(),
-                    sh.workdir.to_string_lossy().into_owned(),
-                    sh.urls.clone(),
-                    sh.host_id.clone(),
-                ))
-            }
-        };
-        let Some((cmd, workdir, urls, existing_hid)) = meta else {
-            return;
-        };
-        let now = parzi_core::now_ms_i64();
-        let cmd_trim = cmd.trim();
-        let wd_key = normalize_workdir_key(&workdir);
-        let found_idx = existing_hid
-            .as_deref()
-            .and_then(|hid| reg.hosts.iter().position(|h| h.id == hid))
-            .or_else(|| {
-                reg.hosts.iter().position(|h| {
-                    h.cmd.trim() == cmd_trim && normalize_workdir_key(&h.workdir) == wd_key
-                })
-            });
-        let hid = if let Some(idx) = found_idx {
-            let h = &mut reg.hosts[idx];
-            h.urls = urls;
-            h.updated = now;
-            h.job_id = Some(id.to_string());
-            h.id.clone()
-        } else {
-            reg.host_seq += 1;
-            let hid = format!("host-{}", reg.host_seq);
-            reg.hosts.push(SavedHost {
-                id: hid.clone(),
-                cmd,
-                workdir,
-                urls,
-                updated: now,
-                job_id: Some(id.to_string()),
-            });
-            hid
-        };
-        if let Some(sh) = reg.shells.get_mut(id) {
-            sh.host_id = Some(hid);
-        }
-        while reg.hosts.len() > MAX_SAVED_HOSTS {
-            let drop_idx = reg
-                .hosts
-                .iter()
-                .position(|h| {
-                    h.job_id
-                        .as_deref()
-                        .and_then(|jid| reg.shells.get(jid))
-                        .is_none_or(|sh| sh.exit.is_some())
-                })
-                .unwrap_or(0);
-            reg.hosts.remove(drop_idx);
-        }
-        Some(reg.hosts.clone())
-    };
-    if let Some(hosts) = snapshot {
-        save_hosts_file(sid, &hosts);
+fn append(inner: &Mutex<Registry>, id: &str, chunk: &[u8]) {
+    if let Some(sh) = lock(inner).shells.get_mut(id) {
+        sh.ingest(chunk);
     }
 }
 
@@ -410,14 +293,8 @@ pub struct ShellRegistry {
 
 impl ShellRegistry {
     pub fn new(sid: &str) -> Self {
-        let hosts = load_saved_hosts(sid);
-        let host_seq = next_host_seq(&hosts);
         Self {
-            inner: Arc::new(Mutex::new(Registry {
-                hosts,
-                host_seq,
-                ..Registry::default()
-            })),
+            inner: Arc::default(),
             sid: sid.to_string(),
         }
     }
@@ -549,7 +426,6 @@ impl ShellRegistry {
                 started: parzi_core::now_ms_i64(),
                 ms: 0,
                 urls: Vec::new(),
-                host_id: None,
             });
             id
         };
@@ -568,12 +444,11 @@ impl ShellRegistry {
         let mut ring: Vec<u8> = Vec::new();
         let mut spilled: u64 = 0;
         let err_keep = Arc::new(Mutex::new(ErrSink::default()));
-        let (err_sink, err_inner, err_sid) =
-            (err_keep.clone(), self.inner.clone(), self.sid.clone());
+        let (err_sink, err_inner) = (err_keep.clone(), self.inner.clone());
         let mut err_task = drain_stderr(stderr, move |chunk| {
             let mut s = err_sink.lock().unwrap_or_else(PoisonError::into_inner);
             if let Some(id) = s.moved.as_deref() {
-                return append(&err_inner, &err_sid, id, chunk);
+                return append(&err_inner, id, chunk);
             }
             s.kept.extend_from_slice(chunk);
             if s.kept.len() > STDERR_KEEP {
@@ -616,7 +491,7 @@ impl ShellRegistry {
                     ring.extend_from_slice(b"\n[stderr]\n");
                     ring.extend_from_slice(&err.kept);
                 }
-                let mut sh = LiveShell::reserved(cmd, workdir.to_path_buf(), None);
+                let mut sh = LiveShell::reserved(cmd);
                 sh.child = Some(child);
                 sh.total = ring.len() as u64;
                 sh.buf.clone_from(&ring);
@@ -629,13 +504,7 @@ impl ShellRegistry {
                 String::from_utf8_lossy(&ring).into_owned()
             };
             keep_tail(&mut text, OUTPUT_CAP);
-            tokio::spawn(pump(
-                self.inner.clone(),
-                self.sid.clone(),
-                id.clone(),
-                stdout,
-                err_task,
-            ));
+            tokio::spawn(pump(self.inner.clone(), id.clone(), stdout, err_task));
             return Ok(ExecResult {
                 exit: None,
                 timed_out,
@@ -710,20 +579,8 @@ impl ShellRegistry {
     }
 
     pub fn start(&self, cmd: &str, workdir: &std::path::Path) -> std::io::Result<String> {
-        self.start_linked(cmd, workdir, None)
-    }
-
-    fn start_linked(
-        &self,
-        cmd: &str,
-        workdir: &std::path::Path,
-        explicit_host_id: Option<String>,
-    ) -> std::io::Result<String> {
         let dir = self.dir()?;
-        let wd_str = workdir.to_string_lossy().into_owned();
-        let wd_key = normalize_workdir_key(&wd_str);
-        let cmd_trim = cmd.trim();
-        let (id, linked_host, prev_job) = {
+        let id = {
             let mut reg = self.reg();
             let running = reg.shells.values().filter(|s| s.exit.is_none()).count();
             if running >= MAX_BACKGROUND_PER_SESSION {
@@ -731,32 +588,10 @@ impl ShellRegistry {
                     "already running {running} background shells; kill one first"
                 )));
             }
-            let linked = explicit_host_id.or_else(|| {
-                reg.hosts
-                    .iter()
-                    .find(|h| {
-                        h.cmd.trim() == cmd_trim
-                            && normalize_workdir_key(&h.workdir) == wd_key
-                            && h.job_id
-                                .as_deref()
-                                .and_then(|jid| reg.shells.get(jid))
-                                .is_none_or(|sh| sh.exit.is_some())
-                    })
-                    .map(|h| h.id.clone())
-            });
             reg.seq += 1;
             let id = format!("sh-{}", reg.seq);
-            reg.shells.insert(
-                id.clone(),
-                LiveShell::reserved(cmd, workdir.to_path_buf(), linked.clone()),
-            );
-            let prev_job = linked.as_deref().and_then(|hid| {
-                reg.hosts.iter_mut().find(|h| h.id == hid).map(|h| {
-                    h.updated = parzi_core::now_ms_i64();
-                    h.job_id.replace(id.clone())
-                })
-            });
-            (id, linked, prev_job.flatten())
+            reg.shells.insert(id.clone(), LiveShell::reserved(cmd));
+            id
         };
         let spill = std::fs::File::create(dir.join(format!("{id}.log"))).ok();
         let spawned = self.spawn_shell(cmd, workdir);
@@ -765,13 +600,6 @@ impl ShellRegistry {
             Ok(parts) => parts,
             Err(e) => {
                 reg.shells.remove(&id);
-                if let Some(hid) = linked_host.as_deref() {
-                    if let Some(h) = reg.hosts.iter_mut().find(|h| h.id == hid) {
-                        if h.job_id.as_deref() == Some(id.as_str()) {
-                            h.job_id = prev_job;
-                        }
-                    }
-                }
                 return Err(e);
             }
         };
@@ -789,17 +617,11 @@ impl ShellRegistry {
             }
         }
         drop(reg);
-        let (err_inner, err_session, err_id) = (self.inner.clone(), self.sid.clone(), id.clone());
+        let (err_inner, err_id) = (self.inner.clone(), id.clone());
         let err_task = drain_stderr(stderr, move |chunk| {
-            append(&err_inner, &err_session, &err_id, chunk);
+            append(&err_inner, &err_id, chunk);
         });
-        tokio::spawn(pump(
-            self.inner.clone(),
-            self.sid.clone(),
-            id.clone(),
-            stdout,
-            err_task,
-        ));
+        tokio::spawn(pump(self.inner.clone(), id.clone(), stdout, err_task));
         Ok(id)
     }
 
@@ -868,7 +690,6 @@ impl ShellRegistry {
                 started: sh.started_at,
                 ms: u64::try_from(ms.as_millis()).unwrap_or(u64::MAX),
                 urls: sh.urls.clone(),
-                host_id: sh.host_id.clone(),
             }
         }));
         drop(reg);
@@ -907,7 +728,6 @@ impl ShellRegistry {
 
 async fn pump(
     inner: Arc<Mutex<Registry>>,
-    sid: String,
     id: String,
     mut stdout: ChildStdout,
     mut err_task: tokio::task::JoinHandle<()>,
@@ -919,7 +739,7 @@ async fn pump(
             biased;
             n = stdout.read(&mut buf), if out_open => match n {
                 Ok(0) | Err(_) => out_open = false,
-                Ok(n) => append(&inner, &sid, &id, &buf[..n]),
+                Ok(n) => append(&inner, &id, &buf[..n]),
             },
             () = tokio::time::sleep(Duration::from_millis(250)) => {}
         }
@@ -940,7 +760,7 @@ async fn pump(
             if n == 0 {
                 break;
             }
-            append(&inner, &sid, &id, &buf[..n]);
+            append(&inner, &id, &buf[..n]);
         }
     }
     let _ = tokio::time::timeout(DRAIN_FOR, &mut err_task).await;

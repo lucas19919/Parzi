@@ -289,19 +289,7 @@ pub fn shell_jobs(
     state.orch.shell_jobs(&session)
 }
 
-// These two can read a file or wait on taskkill: off the main thread, which
-// would otherwise freeze the window meanwhile.
-#[tauri::command]
-pub async fn shell_hosts(
-    state: State<'_, AppState>,
-    session: String,
-) -> Result<Vec<parzi_runtime::shell::HostJob>, String> {
-    let orch = state.orch.clone();
-    tauri::async_runtime::spawn_blocking(move || orch.shell_hosts(&session))
-        .await
-        .map_err(|e| e.to_string())
-}
-
+// It can wait on taskkill: off the main thread, which would otherwise freeze the window.
 #[tauri::command]
 pub async fn shell_kill(
     state: State<'_, AppState>,
@@ -370,9 +358,22 @@ pub async fn warm_agent(
     session: Option<String>,
 ) -> Result<(), String> {
     let own = session
-        .and_then(|id| parzi_runtime::orchestrator::run_session(&id))
+        .as_deref()
+        .and_then(parzi_runtime::orchestrator::run_session)
         .and_then(|s| s.resume.get("session_id")?.as_str().map(str::to_string));
-    parzi_providers::warm(&provider, &state.orch.config(), own.as_deref());
+    let folder = session.and_then(|id| {
+        let cwd = state.orch.store().get(&id).ok()?.cwd;
+        if cwd.trim().is_empty() {
+            return parzi_core::paths::scratch_dir(&id).ok();
+        }
+        Some(std::path::PathBuf::from(cwd))
+    });
+    parzi_providers::warm(
+        &provider,
+        &state.orch.config(),
+        own.as_deref(),
+        folder.as_deref(),
+    );
     Ok(())
 }
 

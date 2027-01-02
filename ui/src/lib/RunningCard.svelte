@@ -42,7 +42,7 @@
     | { key: string; at: number; kind: "job"; job: ShellJob };
 
   $: rawSteps = $runLogs.get(session)?.steps ?? [];
-  $: commands = jobs.filter((j) => !j.host_id);
+  $: commands = jobs;
   // Dedupe shell tool steps that already have a richer ShellJob row at the same time.
   $: steps = rawSteps.filter((s) => {
     if (!isShellStepLabel(s.label)) return true;

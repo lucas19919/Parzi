@@ -176,14 +176,6 @@ impl Orchestrator {
         reg.map(|r| r.jobs()).unwrap_or_default()
     }
 
-    pub fn shell_hosts(&self, sid: &str) -> Vec<crate::shell::HostJob> {
-        let reg = self.shells.lock().ok().and_then(|m| m.get(sid).cloned());
-        match reg {
-            Some(r) => r.hosts(),
-            None => crate::shell::ShellRegistry::hosts_saved(sid),
-        }
-    }
-
     pub fn shell_kill(&self, sid: &str, id: &str) -> bool {
         let reg = self.shells.lock().ok().and_then(|m| m.get(sid).cloned());
         reg.is_some_and(|r| r.kill(id))

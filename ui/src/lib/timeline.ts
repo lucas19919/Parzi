@@ -371,20 +371,6 @@ export function subagentAnswer(output: string): string {
   return text.trim();
 }
 
-/** The first words of a text as one plain line, its markdown left out. */
-export function gist(text: string, max = 200): string {
-  const lines = text.split("\n").map((l) => l.trim());
-  const says = (l: string) => /[\p{L}\p{N}]/u.test(l) && !/^(```|~~~|\|)/.test(l);
-  // A heading only names what follows: the line after it says more.
-  const line = lines.find((l) => says(l) && !/^#{1,6}\s/.test(l)) ?? lines.find(says) ?? "";
-  const plain = line
-    .replace(/^(?:#{1,6}|>|[-*+]|\d+[.)])\s+/, "")
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/(\*\*|__|`)(.+?)\1/g, "$2")
-    .trim();
-  return plain.length > max ? `${plain.slice(0, max - 1).trimEnd()}…` : plain;
-}
-
 /** Claude's reply to starting a subagent in the background: not an answer. */
 const LAUNCHED = /^Async agent launched/;
 const awayRunning = (parsed: Record<string, unknown> | null, spawn: boolean): boolean => spawn && parsed?.status === "running";

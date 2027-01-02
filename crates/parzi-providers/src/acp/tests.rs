@@ -1928,3 +1928,14 @@ async fn an_agent_that_has_the_message_is_never_started_over() {
     assert!(!matches!(end, Ok(TurnEnd::Completed)), "{end:?}");
     assert_eq!(started, 1);
 }
+
+#[tokio::test]
+async fn an_agent_that_quits_while_starting_is_started_once_more() {
+    let (end, started, notes) = turn_on_dying_agent("Busy", "initialize", 1).await;
+    assert!(matches!(end, Ok(TurnEnd::Completed)), "{end:?}");
+    assert_eq!((started, notes.len()), (2, 0));
+
+    let (end, started, _) = turn_on_dying_agent("Gone", "initialize", 9).await;
+    assert_eq!(end.unwrap_err().class, ErrorClass::Process);
+    assert_eq!(started, 2);
+}

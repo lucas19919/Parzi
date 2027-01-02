@@ -399,8 +399,7 @@ fn main() {
                 app: app.handle().clone(),
                 pending: app.state::<AppState>().pending.clone(),
             }));
-            // Project plans became drafts (docs/plans/session-plans.md): an
-            // old plan.md is moved once, then archived.
+            // Project plans became drafts: an old plan.md is moved once, then archived.
             {
                 let store = o.store().clone();
                 tauri::async_runtime::spawn_blocking(move || {
@@ -522,7 +521,6 @@ fn main() {
                     settings::waits,
                     settings::wait_stop,
                     settings::shell_jobs,
-                    settings::shell_hosts,
                     sessions::rewind_thread,
                     sessions::set_session_environment,
                     sessions::set_session_pinned,

@@ -482,30 +482,7 @@ const browserPrefs = {
   windows: true,
 };
 
-const mockHosts = [
-  {
-    id: "host-1",
-    job_id: "sh-1",
-    cmd: "npm run dev",
-    workdir: "D:\\Repos\\Parzi\\ui",
-    urls: ["http://localhost:1420"],
-    running: true,
-    exit: null as number | null,
-    started: now - 8_220_000,
-    ms: 8_220_000,
-  },
-  {
-    id: "host-2",
-    job_id: null as string | null,
-    cmd: "python -m http.server 8000",
-    workdir: "D:\\Repos\\Parzi",
-    urls: ["http://localhost:8000"],
-    running: false,
-    exit: 0 as number | null,
-    started: now - 900_000,
-    ms: 0,
-  },
-];
+let serving = true;
 
 /** A slide with the file's name on it. */
 function mockPicture(path: string): string {
@@ -817,15 +794,10 @@ const handlers: Record<string, (a: Record<string, unknown>) => unknown> = {
   shell_jobs: () => [
     { id: "fg-1", cmd: "cargo test -p parzi-runtime", background: false, running: false, exit: 0, started: now - 600_000, ms: 48_000 },
     { id: "fg-2", cmd: "npm run lint:ui", background: false, running: false, exit: 1, started: now - 300_000, ms: 18_000 },
-    { id: "sh-1", cmd: "npm run dev", background: true, running: true, exit: null, started: now - 8_220_000, ms: 8_220_000, urls: ["http://localhost:1420"], host_id: "host-1" },
+    { id: "sh-1", cmd: "npm run dev", background: true, running: serving, exit: serving ? null : -1, started: now - 8_220_000, ms: 8_220_000, urls: ["http://localhost:1420"] },
   ],
-  shell_hosts: () => mockHosts.map((h) => ({ ...h })),
-  shell_kill: (a) => {
-    const h = mockHosts.find((x) => x.job_id === a.id);
-    if (h) {
-      h.running = false;
-      h.exit = -1;
-    }
+  shell_kill: () => {
+    serving = false;
     return true;
   },
   git_branches: () => ({ current: "main", all: ["main", "plan/sidebar-polish", "release/0.1"] }),
@@ -868,12 +840,6 @@ const handlers: Record<string, (a: Record<string, unknown>) => unknown> = {
   desk_answer: (a) => {
     const w = window as unknown as { __deskAnswers?: Record<string, unknown> };
     (w.__deskAnswers ??= {})[String(a.id)] = a.result;
-    return null;
-  },
-  // Lets a check change the mock's theme the way an agent's desk_theme would.
-  mock_set_theme: (a) => {
-    Object.assign(theme.colors, (a.colors ?? {}) as object);
-    Object.assign(theme.background, (a.background ?? {}) as object);
     return null;
   },
   tool_image: (a) => mockPicture(String(a.path)),

@@ -322,7 +322,6 @@ export const api = {
   waits: () => invoke<WaitView[]>("waits"),
   stopWait: (id: string) => invoke<boolean>("wait_stop", { id }),
   shellJobs: (session: string) => invoke<ShellJob[]>("shell_jobs", { session }),
-  shellHosts: (session: string) => invoke<HostJob[]>("shell_hosts", { session }),
   shellKill: (session: string, id: string) => invoke<boolean>("shell_kill", { session, id }),
   contextParts: (cwd: string) => invoke<{ instructions: number; notes: number; tools: number }>("context_parts", { cwd }),
   connectorCheck: (name: string) => invoke<number>("connector_check", { name }),
@@ -382,19 +381,6 @@ export interface ShellJob {
   started: number;
   ms: number;
   urls?: string[];
-  host_id?: string | null;
-}
-
-export interface HostJob {
-  id: string;
-  job_id?: string | null;
-  cmd: string;
-  workdir: string;
-  urls: string[];
-  running: boolean;
-  exit: number | null;
-  started: number;
-  ms: number;
 }
 
 export interface NoteMeta {

@@ -13,6 +13,8 @@ use crate::jsonrpc::{Incoming, Peer};
 use crate::process::Proc;
 
 const WARM_FOR: Duration = Duration::from_secs(15 * 60);
+/// One started in a folder, for a message being written there.
+const WARM_IN_FOLDER_FOR: Duration = Duration::from_secs(3 * 60);
 
 pub(super) static WARMING: AtomicBool = AtomicBool::new(false);
 
@@ -23,18 +25,34 @@ pub(super) struct Conn {
     pub(super) init: Value,
 }
 
-static WARM: Mutex<Vec<(u64, PathBuf, Conn)>> = Mutex::new(Vec::new());
-static WARM_ID: AtomicU64 = AtomicU64::new(0);
-
-pub(super) fn is_warm(program: &Path) -> bool {
-    WARM.lock()
-        .is_ok_and(|warm| warm.iter().any(|(_, p, _)| p == program))
+struct Spare {
+    id: u64,
+    program: PathBuf,
+    /// The folder it started in, when it only serves that one.
+    folder: Option<PathBuf>,
+    conn: Conn,
 }
 
-pub(super) fn take_warm(program: &Path) -> Option<Conn> {
+impl Spare {
+    fn fits(&self, program: &Path, folder: &Path) -> bool {
+        self.program == program && self.folder.as_deref().is_none_or(|f| f == folder)
+    }
+}
+
+static WARM: Mutex<Vec<Spare>> = Mutex::new(Vec::new());
+static WARM_ID: AtomicU64 = AtomicU64::new(0);
+
+pub(super) fn is_warm(program: &Path, folder: Option<&Path>) -> bool {
+    WARM.lock().is_ok_and(|warm| {
+        warm.iter()
+            .any(|s| s.program == program && s.folder.as_deref() == folder)
+    })
+}
+
+pub(super) fn take_warm(program: &Path, folder: &Path) -> Option<Conn> {
     let mut warm = WARM.lock().ok()?;
-    while let Some(i) = warm.iter().position(|(_, p, _)| p == program) {
-        let (_, _, mut conn) = warm.remove(i);
+    while let Some(i) = warm.iter().position(|s| s.fits(program, folder)) {
+        let mut conn = warm.remove(i).conn;
         if !matches!(conn.proc.child.try_wait(), Ok(None)) {
             continue;
         }
@@ -204,18 +222,30 @@ pub(super) fn is_replay(m: &Incoming) -> bool {
         )
 }
 
-pub(super) fn park(program: PathBuf, conn: Conn) {
+/// Keeps a spare. There is one at a time of those that serve a single folder.
+pub(super) fn park(program: PathBuf, folder: Option<PathBuf>, conn: Conn) {
     let id = WARM_ID.fetch_add(1, Ordering::Relaxed);
     let Ok(mut warm) = WARM.lock() else {
         return;
     };
-    warm.push((id, program, conn));
+    let keep = if folder.is_some() {
+        warm.retain(|s| s.folder.is_none());
+        WARM_IN_FOLDER_FOR
+    } else {
+        WARM_FOR
+    };
+    warm.push(Spare {
+        id,
+        program,
+        folder,
+        conn,
+    });
     drop(warm);
     tokio::spawn(async move {
-        tokio::time::sleep(WARM_FOR).await;
+        tokio::time::sleep(keep).await;
         let stale = WARM.lock().ok().and_then(|mut warm| {
-            let i = warm.iter().position(|(n, ..)| *n == id)?;
-            Some(warm.remove(i).2)
+            let i = warm.iter().position(|s| s.id == id)?;
+            Some(warm.remove(i).conn)
         });
         if let Some(mut conn) = stale {
             conn.proc.kill().await;

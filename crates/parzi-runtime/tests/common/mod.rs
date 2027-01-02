@@ -63,16 +63,6 @@ impl Fake {
     }
 
     /// One whose status offers a big and a small ("-mini") model.
-    pub fn with_small(id: &'static str, script: Script) -> Arc<Self> {
-        Arc::new(Self {
-            id,
-            script,
-            turns: Arc::default(),
-            gated: true,
-            models: vec![format!("{id}-big"), format!("{id}-mini")],
-        })
-    }
-
     pub fn ungated(id: &'static str, script: Script) -> Arc<Self> {
         Arc::new(Self {
             id,

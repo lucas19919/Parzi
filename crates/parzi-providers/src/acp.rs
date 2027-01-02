@@ -46,6 +46,8 @@ const SIGN_IN_WAIT: Duration = Duration::from_secs(300);
 /// thread says so; past `START_LIMIT` it is not coming.
 const START_SLOW: Duration = Duration::from_secs(75);
 const START_LIMIT: Duration = Duration::from_secs(150);
+const START_AGAIN: Duration = Duration::from_millis(700);
+const QUIT_EARLY: Duration = Duration::from_secs(20);
 
 #[derive(Clone, Copy)]
 pub struct Agent {
@@ -238,11 +240,21 @@ impl Acp {
     }
 
     async fn connect(&self, program: &Path, cwd: &Path) -> Result<Conn, ProviderError> {
-        if self.agent.slow_start {
-            if let Some(conn) = take_warm(program) {
-                return Ok(conn);
-            }
+        if let Some(conn) = take_warm(program, cwd) {
+            return Ok(conn);
         }
+        let began = std::time::Instant::now();
+        let first = match self.open(program, cwd).await {
+            Err(e) if e.class == ErrorClass::Process && began.elapsed() < QUIT_EARLY => e,
+            other => return other,
+        };
+        // It quit by itself and was asked nothing yet: often its files were busy for a moment.
+        tracing::warn!(
+            provider = self.agent.id,
+            "starting again: {}",
+            first.message
+        );
+        tokio::time::sleep(START_AGAIN).await;
         self.open(program, cwd).await
     }
 
@@ -267,7 +279,7 @@ impl Acp {
 
     async fn release(&self, program: PathBuf, mut conn: Conn, reusable: bool) {
         if reusable && self.agent.slow_start {
-            park(program, conn);
+            park(program, None, conn);
         } else {
             conn.proc.kill().await;
         }
@@ -350,22 +362,37 @@ impl Acp {
         }
     }
 
-    /// Starts a slow agent ahead of a message, unless one is up already: a
-    /// spare, or the one that holds this conversation (`sid`).
-    pub fn warm(&self, sid: Option<&str>) {
-        if !self.agent.slow_start {
+    /// Starts an agent ahead of a message, unless one is up already: a spare, or the one that
+    /// holds this conversation (`sid`). Only a slow one starts before its folder is known.
+    pub fn warm(&self, sid: Option<&str>, folder: Option<&Path>) {
+        let Some(program) = self.program() else {
+            return;
+        };
+        if sid.is_some_and(|sid| is_live(&program, sid)) {
             return;
         }
-        if let Some(program) = self.program() {
-            if sid.is_some_and(|sid| is_live(&program, sid)) {
-                return;
-            }
+        if self.agent.slow_start {
             self.warm_up(program);
+        } else if let Some(folder) = folder.filter(|f| f.is_dir()) {
+            self.warm_in(program, folder.to_path_buf());
         }
     }
 
+    fn warm_in(&self, program: PathBuf, folder: PathBuf) {
+        if is_warm(&program, Some(&folder)) || WARMING.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let acp = Acp::new(self.agent, &self.binary, self.billing);
+        tokio::spawn(async move {
+            if let Ok(conn) = acp.open(&program, &folder).await {
+                park(program, Some(folder), conn);
+            }
+            WARMING.store(false, Ordering::SeqCst);
+        });
+    }
+
     fn warm_up(&self, program: PathBuf) {
-        if is_warm(&program) || WARMING.swap(true, Ordering::SeqCst) {
+        if is_warm(&program, None) || WARMING.swap(true, Ordering::SeqCst) {
             return;
         }
         let acp = Acp::new(self.agent, &self.binary, self.billing);

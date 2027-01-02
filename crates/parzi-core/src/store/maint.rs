@@ -90,6 +90,8 @@ impl SessionStore {
         let mut gone = vec![];
         for id in ids {
             if std::fs::remove_dir_all(self.dir(&id)).is_ok() {
+                // Only an empty one goes: what the agent left in it stays.
+                let _ = crate::paths::scratch_dir(&id).map(std::fs::remove_dir);
                 gone.push(id.clone());
             }
             self.cache().forget(&id);

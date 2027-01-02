@@ -104,11 +104,11 @@ pub fn login_script(id: &str, cfg: &ParziConfig) -> Option<String> {
     setup::login_script(id, &binary(id, cfg), billing(id, cfg))
 }
 
-/// Starts a slow agent ahead of a message. `sid`: the agent's own session the
-/// message will go on, if any.
-pub fn warm(id: &str, cfg: &ParziConfig, sid: Option<&str>) {
+/// Starts an agent ahead of a message. `sid`: the agent's own session the message will go on,
+/// if any; `folder`: where it will work, when that is known.
+pub fn warm(id: &str, cfg: &ParziConfig, sid: Option<&str>, folder: Option<&std::path::Path>) {
     if let Some((id, agent)) = canonical_id(id).and_then(|id| Some((id, acp::agent(id)?))) {
-        acp::Acp::new(agent, &binary(id, cfg), billing(id, cfg)).warm(sid);
+        acp::Acp::new(agent, &binary(id, cfg), billing(id, cfg)).warm(sid, folder);
     }
 }
 

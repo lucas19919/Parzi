@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { ChatEvent } from "../src/lib/api.ts";
-import { buildTurns, foldTurn, gist, headline, runFolds, seedOf, subagentAnswer, subagentsOf, workedLine } from "../src/lib/timeline.ts";
+import { buildTurns, foldTurn, headline, runFolds, seedOf, subagentAnswer, subagentsOf, workedLine } from "../src/lib/timeline.ts";
 import { describeTool, groupLine, runLine } from "../src/lib/toolWords.ts";
 import { addCall, addReasoning, addResult, addText, emptyLive, reconcile, reveal, sameEvents, settle } from "../src/lib/liveEvents.ts";
 
@@ -329,14 +329,6 @@ test("a subagent's answer reads without what Claude wraps it in", () => {
   assert.equal(subagentAnswer("Plain.\n\n  indented"), "Plain.\n\n  indented");
   assert.equal(subagentAnswer("It prints <usage>x</usage> first.\nThen stops."), "It prints <usage>x</usage> first.\nThen stops.");
   assert.equal(subagentAnswer(""), "");
-});
-
-test("the gist of an answer is its first plain line", () => {
-  assert.equal(gist("## Findings\n\n**Two** callers use `autosize`, see [the list](a.md).\nMore."), "Two callers use autosize, see the list.");
-  assert.equal(gist("# Only a heading"), "Only a heading");
-  assert.equal(gist("```\n---\n"), "");
-  assert.equal(gist("- 3 files"), "3 files");
-  assert.equal(gist("a".repeat(300)).length, 200);
 });
 
 test("a read of the same history keeps its events, a new turn adds only itself", () => {

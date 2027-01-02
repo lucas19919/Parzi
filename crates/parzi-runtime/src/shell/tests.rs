@@ -116,7 +116,7 @@ fn tails_cut_on_char_boundaries() {
 #[test]
 fn logs_tail_never_splits_a_char() {
     let reg = ShellRegistry::new("test-utf8");
-    let mut sh = LiveShell::reserved("test", tmp(), None);
+    let mut sh = LiveShell::reserved("test");
     sh.ingest("é".repeat(100).as_bytes());
     sh.exit = Some(0);
     sh.drained = true;
@@ -210,57 +210,25 @@ async fn background_stderr_reaches_the_log() {
 }
 
 #[tokio::test]
-async fn hosts_persist_restart_and_remove() {
-    let sid = format!("test-hosts-{}", std::process::id());
-    scrub(&sid);
+async fn a_server_is_listed_with_its_address() {
+    let sid = format!("test-address-{}", std::process::id());
     let cmd = if cfg!(windows) {
         "Write-Output 'Local: http://localhost:5199/'; Start-Sleep -Seconds 30"
     } else {
         "echo 'Local: http://localhost:5199/'; sleep 30"
     };
     let reg = ShellRegistry::new(&sid);
-    let first_job = reg.start(cmd, &tmp()).unwrap();
-    let mut found = Vec::new();
+    let id = reg.start(cmd, &tmp()).unwrap();
     for _ in 0..1200 {
-        found = reg.hosts();
-        if !found.is_empty() {
+        if !reg.jobs()[0].urls.is_empty() {
             break;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    assert_eq!(
-        found.len(),
-        1,
-        "host should be discovered from server banner"
-    );
-    assert!(found[0].running);
-    assert_eq!(found[0].urls, vec!["http://localhost:5199"]);
-    assert_eq!(found[0].job_id.as_deref(), Some(first_job.as_str()));
-    let host_id = found[0].id.clone();
-
-    // Stopping keeps the host entry available for restart.
-    assert!(reg.kill(&first_job));
-    let stopped = reg.hosts();
-    assert_eq!(stopped.len(), 1);
-    assert!(!stopped[0].running);
-
-    // Fresh registry (simulating Parzi restart) loads the persisted host.
-    let saved = ShellRegistry::hosts_saved(&sid);
-    assert_eq!(saved.len(), 1);
-    assert_eq!(saved[0].id, host_id);
-    assert!(!saved[0].running);
-
-    let reg2 = ShellRegistry::new(&sid);
-    let restarted = reg2.restart_host(&host_id).await.unwrap();
-    assert!(restarted.running);
-    assert_eq!(restarted.urls, vec!["http://localhost:5199"]);
-    assert!(restarted.job_id.is_some());
-
-    // Removing stops the live process and deletes the persisted host.
-    assert!(reg2.remove_host(&host_id));
-    assert!(reg2.hosts().is_empty());
-    assert!(ShellRegistry::hosts_saved(&sid).is_empty());
-    reg2.kill_all();
+    let job = reg.jobs().remove(0);
+    assert!(job.running && job.id == id);
+    assert_eq!(job.urls, ["http://localhost:5199"]);
+    reg.kill_all();
     scrub(&sid);
 }
 

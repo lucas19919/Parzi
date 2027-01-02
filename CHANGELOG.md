@@ -10,6 +10,11 @@ a full release moves it under its version. See `docs/releasing.md`.
 - Moving or swapping tabs no longer hides a session behind a web page. Web pages have no side pane, so a page there moves to main instead of swapping.
 - A wait goes on after a restart even when GitHub can't be reached at first, and tells the agent about checks that failed while Parzi was closed.
 - An agent still at work is told when you stop its wait.
+- Dev servers an agent leaves running show in the session's running list again, with a button to stop them.
+- OpenCode, Grok and Cursor start while you type in an open session, so the answer begins sooner. Before, only Antigravity did.
+- An agent that quits while it starts is started once more instead of failing your message.
+- Deleting a session also removes its scratch folder when that is empty.
+- Removed code nothing used any more, and a 1.6 MB test picture that shipped with the app.
 
 ## 2.2.3 (2027-01-01)
 

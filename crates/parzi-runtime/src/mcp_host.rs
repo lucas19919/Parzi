@@ -289,7 +289,7 @@ async fn dispatch(msg: &Value, host: &ToolHost) -> Option<Value> {
             // These wait on people or long commands by design; the rest should be quick.
             let waits = name.starts_with("shell.")
                 || name.starts_with("ask.")
-                || matches!(name.as_str(), "session.spawn" | "session.send");
+                || matches!(name.as_str(), "wait" | "session.spawn" | "session.send");
             let call = host.call_seeing(&name, &args);
             tokio::pin!(call);
             let (ok, output, pictures) = loop {
